@@ -275,6 +275,12 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 See [SECURITY.md](SECURITY.md). Do not commit `.env` files, credentials, or customer evidence.
 
+Install the secret-scanning pre-commit hook once per clone:
+
+```bash
+git config core.hooksPath .githooks
+```
+
 ## License
 
 GRCompliance Core is licensed under the GNU Affero General Public License version 3.0 only (AGPL-3.0-only). Copyright is held by GRCompliance contributors. See [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md).
