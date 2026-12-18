@@ -1,14 +1,20 @@
 # GRCompliance
 
-Open-source, self-hosted governance, risk, and compliance. This repository is Core. Premium is a paid edition you run on your own host, and it is not open source.
+Self-hosted governance, risk and compliance (GRC) for ISO 27001 and NIS2. Move your risk register, controls, policies and evidence out of spreadsheets and into one system you run on your own server, with prices published on the website instead of quotes.
+
+This repository is Core, the free, open-source Community edition. Premium is a paid edition you also run on your own host, and it is not open source.
 
 [![CI](https://github.com/Sectutor/GRCompliance-Core/actions/workflows/ci.yml/badge.svg)](https://github.com/Sectutor/GRCompliance-Core/actions/workflows/ci.yml)
 [![License: AGPL-3.0-only](https://img.shields.io/badge/License-AGPL--3.0--only-blue.svg)](LICENSE)
 [![Container image](https://img.shields.io/badge/ghcr.io-grcompliance--core-2496ED)](https://github.com/Sectutor/GRCompliance-Core/pkgs/container/grcompliance-core)
 
-Project site: [grcompliance.com](https://grcompliance.com/).
+[Try the live demo](https://demo.grcompliance.com/) · [Pricing](https://grcompliance.com/pricing.html) · [Project site](https://grcompliance.com/)
 
-The demo at [demo.grcompliance.com](https://demo.grcompliance.com) is a public sample instance. Data there may be reset.
+![GRCompliance dashboard on demo.grcompliance.com using fictional demo data](docs/images/grcompliance-iso27001-dashboard.png)
+
+*Dashboard on [demo.grcompliance.com](https://demo.grcompliance.com/). The organisation and the figures are fictional demo data. The demo is a public sample instance, and data there may be reset.*
+
+## Quick start
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Sectutor/GRCompliance-Core/main/install.sh | bash
@@ -16,11 +22,51 @@ curl -fsSL https://raw.githubusercontent.com/Sectutor/GRCompliance-Core/main/ins
 
 Docker and the Docker Compose plugin are required. The installer creates `~/grcompliance`, writes a private `.env`, and starts the containers. Windows, a custom address, and a manual Compose install are below.
 
-Core keeps a control library, a risk register, policies, evidence linked to controls, and an audit workspace in one place. Optional model calls stay in Core and run only after an administrator stores a provider key in the app. The service supports OpenAI, Anthropic, and Google Gemini.
+## What Core keeps in one place
+
+- A control library
+- A risk register
+- Policies
+- Evidence linked to controls
+- An audit workspace
+
+Optional model calls stay in Core and run only after an administrator stores a provider key in the app. The service supports OpenAI, Anthropic, and Google Gemini.
+
+## Community and Premium at a glance
+
+| | Community (Core) | Premium | Lifetime |
+| :--- | :--- | :--- | :--- |
+| **Price** | €0, free forever | €1,990 per year, or €199 per month (cancel any time) | €4,990 one-time, no renewals |
+| **Licence** | Open source (`AGPL-3.0-only`) | Paid, self-hosted, not open source | Paid, self-hosted, not open source |
+| **Where it runs** | Your own server or computer | Your own server | Your own server |
+| **Workspaces** | The seeded sample workspace, plus 1 workspace of your own | Unlimited workspaces, for internal teams or client portfolios | Unlimited users and workspaces |
+| **Core GRC modules** | Risks, controls, policies, evidence, audit workspace, and the full framework catalogue | Everything in Community | Everything in Premium |
+| **Support** | Community support on GitHub | 1 year of software updates and support included | Lifetime software updates; 1 year of priority support, renewable optionally at €790 per year |
+| **Founding offer** | Not applicable | `FOUNDING20` takes 20% off the first yearly payment | `FOUNDING20` takes 20% off this payment |
+
+Premium builds on Community with unlimited workspaces, GitHub and AWS evidence collectors and scanner add-ons (Prowler, Trivy), vendor risk management and security reviews, an AI policy generator and security questionnaire responder, white-label reports and evidence export binders, and priority support.
+
+**Optional extras, priced separately:**
+
+- **Standard install**, €499 once. Docker deploy, domain and TLS (the certificate that enables HTTPS), and automated backups. It is optional and not included with a licence.
+- **[Spreadsheet to GRC](https://grcompliance.com/spreadsheet-to-grc/)**, €499 fixed price. Up to 3 spreadsheets moved into a GRCompliance install on your own server within 15 days, for one framework (ISO 27001 by control ID, or NIS2), with a gap snapshot and a one-year licence you keep.
+- **[24-Hour Deal Rescue](https://grcompliance.com/deal-rescue/)**, €500 one-time. A call about the gap, a written action plan within 24 hours, and 72-hour follow-up support.
+
+Full details and the five-year cost table are on the [pricing page](https://grcompliance.com/pricing.html).
+
+## Useful links
+
+- Live demo: [demo.grcompliance.com](https://demo.grcompliance.com/)
+- Pricing: [grcompliance.com/pricing.html](https://grcompliance.com/pricing.html)
+- Self-hosted vs SaaS: [grcompliance.com/compare/](https://grcompliance.com/compare/)
+- Spreadsheet to GRC: [grcompliance.com/spreadsheet-to-grc/](https://grcompliance.com/spreadsheet-to-grc/)
+- How an auditor uses GRCompliance, with a sample evidence pack: [grcompliance.com/auditor-evidence/](https://grcompliance.com/auditor-evidence/)
+- Questions and support: [GitHub Issues](https://github.com/Sectutor/GRCompliance-Core/issues)
+- Install guide: [INSTALL.md](INSTALL.md)
 
 ## Frameworks
 
-A fresh install does not show a four-framework list. `packages/core/src/data/frameworks/index.ts` exports 27 catalogue names. Frameworks Library keeps the entries that leave `isObligation` unset (`packages/core/src/pages/FrameworksDashboard.tsx`). That is 14 cards. The other 13 set `isObligation: true` and appear on Compliance Obligations (`packages/core/src/pages/RegulationsDashboard.tsx`). None of the 27 are Premium-only. Which control text is bundled is recorded in [docs/framework-licensing.md](docs/framework-licensing.md).
+A fresh install does not show a four-framework list. `packages/core/src/data/frameworks/index.ts` exports 27 catalogue names. Frameworks Library keeps the entries that leave `isObligation` unset (`packages/core/src/pages/FrameworksDashboard.tsx`). That is 14 cards. The other 13 set `isObligation: true` and appear on Compliance Obligations (`packages/core/src/pages/RegulationsDashboard.tsx`). None of the 27 are Premium-only — the framework catalogue is available in both Community and Premium. Dedicated modules for GDPR (Privacy Center), NIS2, and DORA live in their own workspaces rather than as cards on the Compliance Obligations page. Which control text is bundled is recorded in [docs/framework-licensing.md](docs/framework-licensing.md).
 
 Frameworks Library, in catalogue order:
 
