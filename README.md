@@ -5,6 +5,7 @@ Open-source, self-hosted governance, risk, and compliance. This repository is Co
 [![CI](https://github.com/Sectutor/GRCompliance-Core/actions/workflows/ci.yml/badge.svg)](https://github.com/Sectutor/GRCompliance-Core/actions/workflows/ci.yml)
 [![License: AGPL-3.0-only](https://img.shields.io/badge/License-AGPL--3.0--only-blue.svg)](LICENSE)
 [![Container image](https://img.shields.io/badge/ghcr.io-grcompliance--core-2496ED)](https://github.com/Sectutor/GRCompliance-Core/pkgs/container/grcompliance-core)
+[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/Sectutor/GRCompliance-Core?hide_repo_select=true)
 
 Project site: [grcompliance.com](https://grcompliance.com/).
 
@@ -17,6 +18,14 @@ curl -fsSL https://raw.githubusercontent.com/Sectutor/GRCompliance-Core/main/ins
 Docker and the Docker Compose plugin are required. The installer creates `~/grcompliance`, writes a private `.env`, and starts the containers. Windows, a custom address, and a manual Compose install are below.
 
 Core keeps a control library, a risk register, policies, evidence linked to controls, and an audit workspace in one place. Optional model calls stay in Core and run only after an administrator stores a provider key in the app. The service supports OpenAI, Anthropic, and Google Gemini.
+
+## Try it in the browser
+
+[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/Sectutor/GRCompliance-Core?hide_repo_select=true)
+
+Open in GitHub Codespaces launches a private copy of GRCompliance Core on GitHub's free 2-core, 8 GB machine. A free GitHub account is enough. GitHub runs the containers, and the app port stays private to that account.
+
+The first start takes a few minutes. The codespace pulls the published images and waits until `/health` returns HTTP 200. The Codespace terminal then prints the app address and the generated administrator email and password. Sign in with those. The first start loads the Latore LTD demo workspace. Further accounts are created by an administrator. Stopping the codespace and starting it again keeps the same database and the same administrator login.
 
 ## Frameworks
 
@@ -78,6 +87,8 @@ For the container install:
 On Windows, use Docker Desktop and PowerShell. `install.ps1` generates secrets with the Windows cryptography API. It exits before it writes secrets when it is not running on Windows.
 
 A Node checkout needs Node.js 20 or newer, npm, PostgreSQL 15 or newer, and git. The container database image is `pgvector/pgvector:pg16`. Redis in Compose is `redis:7-alpine` and starts with a password.
+
+A GitHub Codespace runs this same container stack in the browser. See [Try it in the browser](#try-it-in-the-browser).
 
 ### Linux and macOS
 
