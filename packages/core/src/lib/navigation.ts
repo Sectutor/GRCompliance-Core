@@ -9,7 +9,7 @@ export const clientSpecificMenuItems = [
 
     { icon: ClipboardCheck, label: "Evidence", path: "/evidence" },
     { icon: AlertTriangle, label: "Risk Management", path: "/risks" },
-    { icon: Code, label: "Threat Modeling", path: "/dev/projects", isPremium: true },
+    { icon: Code, label: "Threat Modeling", path: "/dev/projects" },
     { icon: Activity, label: "Gap Analysis", path: "/gap-analysis" },
     { icon: ShieldCheck, label: "Audit Manager", path: "/audit-manager" },
     { icon: Compass, label: "Compliance Journey", path: "/journey" },

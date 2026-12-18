@@ -3,11 +3,13 @@ import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { controls } from "../../schema";
 import * as schema from "../../schema";
-import { eq, and, isNull, sql, asc, or, ilike } from "drizzle-orm";
+import { eq, and, isNull, sql, asc, desc, or, ilike, like } from "drizzle-orm";
 import * as db from "../../db";
 import * as XLSX from 'xlsx';
 import { nistAiRmfControls } from '../../data/frameworks/nist_ai_rmf';
 import { requireWorkspaceRole } from "../recordAccess";
+import { ensureThreatModelMethodologyColumn } from "./threatModels";
+import { ASSURANCE_FRAMEWORK_NAMES, matchesAssuranceThreatScope, normalizeAssuranceSlug } from "../../lib/assuranceThreatBridge";
 
 export const createFrameworksRouter = (t: any, protectedProcedure: any) => {
     console.log('[FrameworksRouter] Initializing createFrameworksRouter...');
@@ -685,6 +687,131 @@ export const createFrameworksRouter = (t: any, protectedProcedure: any) => {
 
                 curated.sort((a: any, b: any) => String(a.name).localeCompare(String(b.name)));
                 return curated;
+            }),
+
+        getAssuranceThreatBridge: protectedProcedure
+            .input(z.object({
+                clientId: z.number(),
+                frameworkId: z.string(),
+            }))
+            .query(async ({ ctx, input }: any) => {
+                await requireWorkspaceRole({ user: ctx.user, clientId: input.clientId, minRole: "viewer" });
+                const slug = normalizeAssuranceSlug(input.frameworkId);
+                if (!slug) {
+                    return {
+                        slug: null,
+                        frameworkName: input.frameworkId,
+                        matchedRisks: [],
+                        linkedThreatModels: [],
+                        mappedProjectCount: 0,
+                        tmEvidence: [],
+                        relevantMonitors: [],
+                    };
+                }
+
+                const dbConn = await db.getDb();
+                await ensureThreatModelMethodologyColumn(dbConn);
+                const frameworkName = ASSURANCE_FRAMEWORK_NAMES[slug];
+
+                const [riskRows, modelRows, mappingRows, evidenceRows] = await Promise.all([
+                    dbConn.select({
+                        id: schema.riskAssessments.id,
+                        title: schema.riskAssessments.title,
+                        threatDescription: schema.riskAssessments.threatDescription,
+                        inherentRisk: schema.riskAssessments.inherentRisk,
+                        status: schema.riskAssessments.status,
+                        category: schema.riskAssessments.category,
+                        owaspCategory: schema.riskAssessments.owaspCategory,
+                    }).from(schema.riskAssessments).where(eq(schema.riskAssessments.clientId, input.clientId)).orderBy(desc(schema.riskAssessments.updatedAt)).limit(200),
+                    dbConn.select().from(schema.threatModels).where(eq(schema.threatModels.clientId, input.clientId)).orderBy(desc(schema.threatModels.updatedAt)),
+                    dbConn.select().from(schema.projectComplianceMappings).where(ilike(schema.projectComplianceMappings.framework, `%${slug.toUpperCase()}%`)),
+                    dbConn.select({
+                        id: schema.evidence.id,
+                        evidenceId: schema.evidence.evidenceId,
+                        description: schema.evidence.description,
+                        status: schema.evidence.status,
+                        framework: schema.evidence.framework,
+                        location: schema.evidence.location,
+                        controlCode: schema.controls.controlId,
+                    }).from(schema.evidence)
+                        .innerJoin(schema.clientControls, eq(schema.evidence.clientControlId, schema.clientControls.id))
+                        .innerJoin(schema.controls, eq(schema.clientControls.controlId, schema.controls.id))
+                        .where(and(
+                            eq(schema.evidence.clientId, input.clientId),
+                            or(like(schema.evidence.evidenceId, "TM-%"), ilike(schema.controls.framework, `%${slug}%`))
+                        ))
+                        .orderBy(desc(schema.evidence.updatedAt))
+                        .limit(30),
+                ]);
+
+                const matchedRisks = (riskRows as any[])
+                    .filter((r) => matchesAssuranceThreatScope(slug, r))
+                    .slice(0, 12);
+
+                const prefixUpper = slug === "openssf" ? "OSPS-" : `${slug.toUpperCase()}-`;
+                const tmEvidence = (evidenceRows as any[]).filter(
+                    (ev) =>
+                        String(ev.controlCode || "").toUpperCase().startsWith(prefixUpper) ||
+                        matchesAssuranceThreatScope(slug, { title: ev.description, category: ev.framework })
+                );
+
+                return {
+                    slug,
+                    frameworkName,
+                    matchedRisks,
+                    linkedThreatModels: modelRows,
+                    mappedProjectCount: (mappingRows as any[]).length,
+                    tmEvidence,
+                    relevantMonitors: [],
+                };
+            }),
+
+        launchAssuranceThreatModel: protectedProcedure
+            .input(z.object({
+                clientId: z.number(),
+                frameworkId: z.string(),
+            }))
+            .mutation(async ({ ctx, input }: any) => {
+                await requireWorkspaceRole({ user: ctx.user, clientId: input.clientId, minRole: "editor" });
+                const slug = normalizeAssuranceSlug(input.frameworkId) || "scvs";
+                const dbConn = await db.getDb();
+                await ensureThreatModelMethodologyColumn(dbConn);
+
+                const isMobile = slug === "masvs";
+                const targetAppName = isMobile ? "Mobile AppSec Scope (MASVS)" : "Software Supply Chain & CI/CD Scope (SCVS / OpenSSF)";
+                const existingApps = await dbConn.select().from(schema.devProjects).where(eq(schema.devProjects.clientId, input.clientId));
+                let devApp = (existingApps as any[]).find(
+                    (a) => String(a.name || "").toLowerCase().includes(isMobile ? "mobile" : "supply chain")
+                );
+
+                if (!devApp) {
+                    const [createdApp] = await dbConn.insert(schema.devProjects).values({
+                        clientId: input.clientId,
+                        name: targetAppName,
+                        description: isMobile
+                            ? "Mobile application threat modeling scope mapped to OWASP MASVS."
+                            : "Build pipeline, SBOM, container & package supply-chain scope mapped to OWASP SCVS & OpenSSF.",
+                        owner: ctx.user?.name || "AppSec Architecture",
+                        techStack: [isMobile ? "ASSURANCE:MASVS" : "ASSURANCE:SCVS", "ASSURANCE:OPENSSF"],
+                    }).returning();
+                    devApp = createdApp;
+                }
+
+                const methodology = isMobile ? "STRIDE" : "MITRE_ATTACK";
+                const blueprintId = isMobile ? "mobile-app-masvs" : "supply-chain-scvs-openssf";
+                const [model] = await dbConn.insert(schema.threatModels).values({
+                    clientId: input.clientId,
+                    devProjectId: devApp.id,
+                    name: `${slug.toUpperCase()} Architecture Threat Model`,
+                    methodology,
+                    status: "active",
+                } as any).returning();
+
+                return {
+                    devProjectId: devApp.id,
+                    threatModelId: model.id,
+                    blueprintId,
+                };
             })
     });
 };

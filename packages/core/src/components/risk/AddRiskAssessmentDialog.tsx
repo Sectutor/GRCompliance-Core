@@ -14,6 +14,8 @@ import { calculateResidualRisk, type RiskLevel, type ControlEffectiveness } from
 import { RiskTreatmentForm } from './RiskTreatmentForm';
 import { RiskTreatmentCard } from './RiskTreatmentCard';
 
+import { ui } from "@/i18n/ui";
+import { useRiskScaleChoices } from "@/lib/useRiskBandThresholds";
 const LIKELIHOOD_MAP: Record<string, number> = {
     'Rare': 1,
     'Unlikely': 2,
@@ -31,19 +33,19 @@ const IMPACT_MAP: Record<string, number> = {
 };
 
 const REVERSE_LIKELIHOOD_MAP: Record<string | number, string> = {
-    1: 'Rare', '1': 'Rare',
-    2: 'Unlikely', '2': 'Unlikely',
-    3: 'Possible', '3': 'Possible',
-    4: 'Likely', '4': 'Likely',
-    5: 'Almost Certain', '5': 'Almost Certain',
+    1: 'Rare',
+    2: 'Unlikely',
+    3: 'Possible',
+    4: 'Likely',
+    get [5]() { return ui("risk:likelihood.almostCertain"); },
 };
 
 const REVERSE_IMPACT_MAP: Record<string | number, string> = {
-    1: 'Low', '1': 'Low',
-    2: 'Medium', '2': 'Medium',
-    3: 'High', '3': 'High',
-    4: 'Very High', '4': 'Very High',
-    5: 'Critical', '5': 'Critical',
+    1: 'Low',
+    2: 'Medium',
+    3: 'High',
+    get [4]() { return ui("veryHigh"); },
+    5: 'Critical',
 };
 
 interface AddRiskAssessmentDialogProps {
@@ -52,9 +54,11 @@ interface AddRiskAssessmentDialogProps {
     clientId: number;
     onSuccess: () => void;
     initialData?: any;
+    defaultProjectId?: number;
 }
 
-export function AddRiskAssessmentDialog({ open, onOpenChange, clientId, onSuccess, initialData }: AddRiskAssessmentDialogProps) {
+export function AddRiskAssessmentDialog({ open, onOpenChange, clientId, onSuccess, initialData, defaultProjectId }: AddRiskAssessmentDialogProps) {
+    const scaleChoices = useRiskScaleChoices(clientId);
     const [loading, setLoading] = useState(false);
     const [isResidualRiskManual, setIsResidualRiskManual] = useState(false);
     const [activeTab, setActiveTab] = useState('assessment');
@@ -166,13 +170,13 @@ export function AddRiskAssessmentDialog({ open, onOpenChange, clientId, onSucces
 
     const upsertMutation = trpc.risks.upsert.useMutation({
         onSuccess: () => {
-            toast.success(initialData ? 'Risk Assessment updated successfully' : 'Risk Assessment created successfully');
+            toast.success(initialData ? ui("riskAssessmentUpdatedSuccessfully") : ui("riskAssessmentCreatedSuccessfully"));
             onSuccess();
             onOpenChange(false);
             setLoading(false);
         },
         onError: (err) => {
-            toast.error(`Failed to save assessment: ${err.message}`);
+            toast.error(ui("failedToSaveRiskAssessment", { value1: err.message || 'Please check your connection and try again.' }));
             setLoading(false);
         }
     });
@@ -186,23 +190,23 @@ export function AddRiskAssessmentDialog({ open, onOpenChange, clientId, onSucces
                 impact: data.impact,
                 inherentRisk: data.inherentRisk
             }));
-            toast.success('Risk scored by AI', {
+            toast.success(ui("riskScoredByAi"), {
                 description: data.reasoning,
                 duration: 5000
             });
         },
         onError: (err) => {
-            toast.error(`Auto-triage failed: ${err.message}`);
+            toast.error(ui("autoTriageFailed", { message: err.message }));
         }
     });
 
     const handleAutoTriage = async () => {
         if (!formData.threatDescription || !formData.vulnerabilityDescription) {
-            toast.error('Please enter threat and vulnerability descriptions first');
+            toast.error(ui("pleaseEnterThreatAndVulnerabilityDescriptionsFirst"));
             return;
         }
 
-        toast.info('Analyzing risk scenario...');
+        toast.info(ui("analyzingRiskScenario"));
         await analyzeMutation.mutateAsync({
             clientId,
             threat: formData.threatDescription,
@@ -222,6 +226,9 @@ export function AddRiskAssessmentDialog({ open, onOpenChange, clientId, onSucces
             ...formData,
             clientId,
             id: initialData?.id,
+            ...(defaultProjectId !== undefined || initialData?.projectId !== undefined
+                ? { projectId: initialData?.projectId ?? defaultProjectId }
+                : {}),
             likelihood: likelihoodNum,
             impact: impactNum,
             controlIds: (formData.controlIds || []).filter((id: any) => typeof id === 'number'),
@@ -263,11 +270,11 @@ export function AddRiskAssessmentDialog({ open, onOpenChange, clientId, onSucces
 
     const deleteTreatmentMutation = trpc.risks.deleteRiskTreatment.useMutation({
         onSuccess: () => {
-            toast.success('Treatment deleted successfully');
+            toast.success(ui("treatmentDeletedSuccessfully"));
             refetchTreatments();
         },
         onError: (err) => {
-            toast.error(`Failed to delete treatment: ${err.message}`);
+            toast.error(ui("failedToDeleteRiskTreatment", { value1: err.message || 'Please check your connection and try again.' }));
         }
     });
 
@@ -292,17 +299,17 @@ export function AddRiskAssessmentDialog({ open, onOpenChange, clientId, onSucces
         <EnhancedDialog
             open={open}
             onOpenChange={onOpenChange}
-            title={initialData ? 'Edit Risk Assessment' : 'New Risk Assessment'}
-            description={initialData ? 'Update the details of this risk assessment.' : 'Complete the form below to create a comprehensive risk assessment.'}
+            title={initialData ? ui("editRiskAssessment") : ui("newRiskAssessment")}
+            description={initialData ? ui("updateTheDetailsOfThisRiskAssessment") : ui("completeTheFormBelowToCreateAComprehensive")}
             size="xl"
             className="max-h-[90vh]"
             footer={
                 <div className="flex w-full justify-between">
-                    <Button variant="outline" onClick={() => onOpenChange(false)}>Close Dialog</Button>
+                    <Button variant="outline" onClick={() => onOpenChange(false)}>{ui("closeDialog")}</Button>
                     <div className="flex gap-2">
                         <Button onClick={handleSubmit} disabled={loading} className="gap-2">
                             {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-                            {initialData ? 'Save Assessment Details' : 'Create Assessment'}
+                            {initialData ? ui("saveAssessmentDetails") : ui("createAssessment")}
                         </Button>
                     </div>
                 </div>
@@ -310,9 +317,9 @@ export function AddRiskAssessmentDialog({ open, onOpenChange, clientId, onSucces
         >
             <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
                 <TabsList className="grid w-full grid-cols-2">
-                    <TabsTrigger value="assessment">Assessment Details</TabsTrigger>
+                    <TabsTrigger value="assessment">{ui("assessmentDetails")}</TabsTrigger>
                     <TabsTrigger value="treatments" disabled={!initialData}>
-                        Treatments {treatments && treatments.length > 0 && `(${treatments.length})`}
+                        {ui("treatments")} {treatments && treatments.length > 0 && `(${treatments.length})`}
                     </TabsTrigger>
                 </TabsList>
 
@@ -320,23 +327,23 @@ export function AddRiskAssessmentDialog({ open, onOpenChange, clientId, onSucces
                     <div className="grid grid-cols-2 gap-6 py-4">
                         {/* Identification */}
                         <div className="space-y-4">
-                            <h3 className="font-semibold text-gray-900 border-b pb-2">Identification</h3>
+                            <h3 className="font-semibold text-gray-900 border-b pb-2">{ui("identification")}</h3>
                             <div className="grid grid-cols-2 gap-4">
                                 <div className="space-y-2">
-                                    <Label>Assessment ID</Label>
+                                    <Label>{ui("assessmentId")}</Label>
                                     <Input value={formData.assessmentId} disabled onChange={() => { }} className="border-2" />
                                 </div>
                                 <div className="space-y-2">
-                                    <Label>Date</Label>
+                                    <Label>{ui("common:common.date")}</Label>
                                     <Input type="date" value={formData.assessmentDate} onChange={(e) => setFormData({ ...formData, assessmentDate: e.target.value })} className="border-2" />
                                 </div>
                             </div>
 
                             <div className="space-y-2">
-                                <Label>Assessor</Label>
+                                <Label>{ui("assessor")}</Label>
                                 <Select onValueChange={(val) => setFormData({ ...formData, assessor: val })} value={formData.assessor}>
                                     <SelectTrigger className="border-2">
-                                        <SelectValue placeholder="Select Assessor" />
+                                        <SelectValue placeholder={ui("selectAssessor")} />
                                     </SelectTrigger>
                                     <SelectContent>
                                         {users?.map(u => (
@@ -347,7 +354,7 @@ export function AddRiskAssessmentDialog({ open, onOpenChange, clientId, onSucces
                             </div>
 
                             <div className="space-y-2">
-                                <Label>Affected Assets</Label>
+                                <Label>{ui("affectedAssets")}</Label>
                                 <div className="border-2 rounded-md p-2 h-32 overflow-y-auto space-y-1 bg-background">
                                     {assets?.map(asset => (
                                         <div
@@ -361,7 +368,7 @@ export function AddRiskAssessmentDialog({ open, onOpenChange, clientId, onSucces
                                             <span>{asset.name}</span>
                                         </div>
                                     ))}
-                                    {(!assets || assets.length === 0) && <p className="text-gray-400 text-sm p-1">No assets found</p>}
+                                    {(!assets || assets.length === 0) && <p className="text-gray-400 text-sm p-1">{ui("noAssetsFound")}</p>}
                                 </div>
                                 <div className="flex flex-wrap gap-1 mt-1">
                                     {formData.affectedAssets.map(asset => (
@@ -373,11 +380,11 @@ export function AddRiskAssessmentDialog({ open, onOpenChange, clientId, onSucces
 
                         {/* Threat & Vuln */}
                         <div className="space-y-4">
-                            <h3 className="font-semibold text-gray-900 border-b pb-2">Analysis</h3>
+                            <h3 className="font-semibold text-gray-900 border-b pb-2">{ui("analysis")}</h3>
                             <div className="space-y-2">
-                                <Label>Threat Description</Label>
+                                <Label>{ui("threatDescription")}</Label>
                                 <Textarea
-                                    placeholder="What is the thread?"
+                                    placeholder={ui("whatIsTheThread")}
                                     value={formData.threatDescription}
                                     onChange={(e) => setFormData({ ...formData, threatDescription: e.target.value })}
                                     className="border-2"
@@ -385,9 +392,9 @@ export function AddRiskAssessmentDialog({ open, onOpenChange, clientId, onSucces
 
                             </div>
                             <div className="space-y-2">
-                                <Label>Vulnerability Description</Label>
+                                <Label>{ui("vulnerabilityDescription")}</Label>
                                 <Textarea
-                                    placeholder="What is the weakness?"
+                                    placeholder={ui("whatIsTheWeakness")}
                                     value={formData.vulnerabilityDescription}
                                     onChange={(e) => setFormData({ ...formData, vulnerabilityDescription: e.target.value })}
                                     className="border-2"
@@ -405,46 +412,47 @@ export function AddRiskAssessmentDialog({ open, onOpenChange, clientId, onSucces
                                     className="gap-2 text-violet-600 border-violet-200 hover:bg-violet-50"
                                 >
                                     {analyzeMutation.isLoading ? <Loader2 className="w-3 h-3 animate-spin" /> : <Wand2 className="w-3 h-3" />}
-                                    Auto-Triage with AI
+                                    {ui("autoTriageWithAi")}
                                 </Button>
                             </div>
 
                             <div className="grid grid-cols-2 gap-4">
                                 <div className="space-y-2">
-                                    <Label>Likelihood</Label>
+                                    <Label>{ui("risk:likelihood.title")}</Label>
                                     <Select onValueChange={(val) => setFormData({ ...formData, likelihood: val })} value={formData.likelihood}>
-                                        <SelectTrigger className="border-2"><SelectValue placeholder="Likelihood" /></SelectTrigger>
+                                        <SelectTrigger className="border-2"><SelectValue placeholder={ui("risk:likelihood.title")} /></SelectTrigger>
                                         <SelectContent>
-                                            <SelectItem value="Rare">Rare</SelectItem>
-                                            <SelectItem value="Unlikely">Unlikely</SelectItem>
-                                            <SelectItem value="Possible">Possible</SelectItem>
-                                            <SelectItem value="Likely">Likely</SelectItem>
-                                            <SelectItem value="Almost Certain">Almost Certain</SelectItem>
+                                            <SelectItem value="Rare">{scaleChoices.likelihood[0].label}</SelectItem>
+                                            <SelectItem value="Unlikely">{scaleChoices.likelihood[1].label}</SelectItem>
+                                            <SelectItem value="Possible">{scaleChoices.likelihood[2].label}</SelectItem>
+                                            <SelectItem value="Likely">{scaleChoices.likelihood[3].label}</SelectItem>
+                                            <SelectItem value="Almost Certain">{scaleChoices.likelihood[4].label}</SelectItem>
                                         </SelectContent>
                                     </Select>
                                 </div>
                                 <div className="space-y-2">
-                                    <Label>Impact</Label>
+                                    <Label>{ui("risk:impact.title")}</Label>
                                     <Select onValueChange={(val) => setFormData({ ...formData, impact: val })} value={formData.impact}>
-                                        <SelectTrigger className="border-2"><SelectValue placeholder="Impact" /></SelectTrigger>
+                                        <SelectTrigger className="border-2"><SelectValue placeholder={ui("risk:impact.title")} /></SelectTrigger>
                                         <SelectContent>
-                                            <SelectItem value="Low">Low</SelectItem>
-                                            <SelectItem value="Medium">Medium</SelectItem>
-                                            <SelectItem value="High">High</SelectItem>
-                                            <SelectItem value="Very High">Very High</SelectItem>
+                                            <SelectItem value="Low">{scaleChoices.impact[0].label}</SelectItem>
+                                            <SelectItem value="Medium">{scaleChoices.impact[1].label}</SelectItem>
+                                            <SelectItem value="High">{scaleChoices.impact[2].label}</SelectItem>
+                                            <SelectItem value="Very High">{scaleChoices.impact[3].label}</SelectItem>
+                                            <SelectItem value="Critical">{scaleChoices.impact[4].label}</SelectItem>
                                         </SelectContent>
                                     </Select>
                                 </div>
                             </div>
                             <div className="space-y-2">
-                                <Label>Inherent Risk</Label>
+                                <Label>{ui("risk:inherentRisk")}</Label>
                                 <Select onValueChange={(val) => setFormData({ ...formData, inherentRisk: val })} value={formData.inherentRisk}>
-                                    <SelectTrigger className="border-2"><SelectValue placeholder="Level" /></SelectTrigger>
+                                    <SelectTrigger className="border-2"><SelectValue placeholder={ui("level")} /></SelectTrigger>
                                     <SelectContent>
-                                        <SelectItem value="Low">Low</SelectItem>
-                                        <SelectItem value="Medium">Medium</SelectItem>
-                                        <SelectItem value="High">High</SelectItem>
-                                        <SelectItem value="Very High">Very High</SelectItem>
+                                        <SelectItem value="Low">{ui("risk:levels.low")}</SelectItem>
+                                        <SelectItem value="Medium">{ui("risk:levels.medium")}</SelectItem>
+                                        <SelectItem value="High">{ui("risk:levels.high")}</SelectItem>
+                                        <SelectItem value="Very High">{ui("veryHigh")}</SelectItem>
                                     </SelectContent>
                                 </Select>
                             </div>
@@ -452,7 +460,7 @@ export function AddRiskAssessmentDialog({ open, onOpenChange, clientId, onSucces
 
                         {/* Controls */}
                         <div className="space-y-4 col-span-2">
-                            <h3 className="font-semibold text-gray-900 border-b pb-2">Existing Controls</h3>
+                            <h3 className="font-semibold text-gray-900 border-b pb-2">{ui("existingControls")}</h3>
                             <div className="border rounded-md p-4 max-h-48 overflow-y-auto grid grid-cols-2 gap-2">
                                 {controls?.map((item: any) => {
                                     const { clientControl, control } = item;
@@ -472,24 +480,24 @@ export function AddRiskAssessmentDialog({ open, onOpenChange, clientId, onSucces
                                         </div>
                                     );
                                 })}
-                                {(!controls || controls.length === 0) && <p className="text-gray-400 text-sm">No controls available in library.</p>}
+                                {(!controls || controls.length === 0) && <p className="text-gray-400 text-sm">{ui("noControlsAvailableInLibrary")}</p>}
                             </div>
 
                             <div className="grid grid-cols-3 gap-4 mt-2">
                                 <div className="space-y-2">
-                                    <Label>Control Effectiveness</Label>
+                                    <Label>{ui("controlEffectiveness")}</Label>
                                     <Select onValueChange={(val) => setFormData({ ...formData, controlEffectiveness: val })} value={formData.controlEffectiveness}>
                                         <SelectTrigger className="border-2"><SelectValue /></SelectTrigger>
                                         <SelectContent>
-                                            <SelectItem value="Effective">Effective</SelectItem>
-                                            <SelectItem value="Partially Effective">Partially Effective</SelectItem>
-                                            <SelectItem value="Ineffective">Ineffective</SelectItem>
+                                            <SelectItem value="Effective">{ui("effective")}</SelectItem>
+                                            <SelectItem value="Partially Effective">{ui("partiallyEffective")}</SelectItem>
+                                            <SelectItem value="Ineffective">{ui("ineffective")}</SelectItem>
                                         </SelectContent>
                                     </Select>
                                 </div>
                                 <div className="space-y-2">
                                     <div className="flex items-center justify-between">
-                                        <Label>Residual Risk</Label>
+                                        <Label>{ui("risk:residualRisk")}</Label>
                                         {!isResidualRiskManual && (
                                             <span className="text-xs text-blue-600 dark:text-blue-400 flex items-center gap-1">
                                                 <Calculator className="w-3 h-3" />
@@ -508,10 +516,10 @@ export function AddRiskAssessmentDialog({ open, onOpenChange, clientId, onSucces
                                             <SelectValue />
                                         </SelectTrigger>
                                         <SelectContent>
-                                            <SelectItem value="Low">Low</SelectItem>
-                                            <SelectItem value="Medium">Medium</SelectItem>
-                                            <SelectItem value="High">High</SelectItem>
-                                            <SelectItem value="Very High">Very High</SelectItem>
+                                            <SelectItem value="Low">{ui("risk:levels.low")}</SelectItem>
+                                            <SelectItem value="Medium">{ui("risk:levels.medium")}</SelectItem>
+                                            <SelectItem value="High">{ui("risk:levels.high")}</SelectItem>
+                                            <SelectItem value="Very High">{ui("veryHigh")}</SelectItem>
                                         </SelectContent>
                                     </Select>
                                     {isResidualRiskManual && (
@@ -520,17 +528,17 @@ export function AddRiskAssessmentDialog({ open, onOpenChange, clientId, onSucces
                                             onClick={() => setIsResidualRiskManual(false)}
                                             className="text-xs text-blue-600 dark:text-blue-400 hover:underline"
                                         >
-                                            Reset to auto-calculate
+                                            {ui("resetToAutoCalculate")}
                                         </button>
                                     )}
                                 </div>
                                 <div className="space-y-2">
-                                    <Label>Target Risk</Label>
+                                    <Label>{ui("targetRisk")}</Label>
                                     <Select onValueChange={(val) => setFormData({ ...formData, targetResidualRisk: val })} value={formData.targetResidualRisk}>
                                         <SelectTrigger className="border-2"><SelectValue /></SelectTrigger>
                                         <SelectContent>
-                                            <SelectItem value="Low">Low</SelectItem>
-                                            <SelectItem value="Medium">Medium</SelectItem>
+                                            <SelectItem value="Low">{ui("risk:levels.low")}</SelectItem>
+                                            <SelectItem value="Medium">{ui("risk:levels.medium")}</SelectItem>
                                         </SelectContent>
                                     </Select>
                                 </div>
@@ -539,26 +547,26 @@ export function AddRiskAssessmentDialog({ open, onOpenChange, clientId, onSucces
 
                         {/* Treatment */}
                         <div className="space-y-4 col-span-2">
-                            <h3 className="font-semibold text-gray-900 border-b pb-2">Treatment Plan</h3>
+                            <h3 className="font-semibold text-gray-900 border-b pb-2">{ui("navigation:treatmentPlan")}</h3>
                             <div className="grid grid-cols-3 gap-4">
                                 <div className="space-y-2">
-                                    <Label>Treatment Option</Label>
+                                    <Label>{ui("treatmentOption")}</Label>
                                     <Select onValueChange={(val) => setFormData({ ...formData, treatmentOption: val })} value={formData.treatmentOption}>
                                         <SelectTrigger className="border-2"><SelectValue /></SelectTrigger>
                                         <SelectContent>
-                                            <SelectItem value="None">None (Not Decided)</SelectItem>
-                                            <SelectItem value="Mitigate">Mitigate</SelectItem>
-                                            <SelectItem value="Accept">Accept</SelectItem>
-                                            <SelectItem value="Transfer">Transfer</SelectItem>
-                                            <SelectItem value="Avoid">Avoid</SelectItem>
+                                            <SelectItem value="None">{ui("noneNotDecided")}</SelectItem>
+                                            <SelectItem value="Mitigate">{ui("risk:treatment.mitigate")}</SelectItem>
+                                            <SelectItem value="Accept">{ui("risk:treatment.accept")}</SelectItem>
+                                            <SelectItem value="Transfer">{ui("risk:treatment.transfer")}</SelectItem>
+                                            <SelectItem value="Avoid">{ui("risk:treatment.avoid")}</SelectItem>
                                         </SelectContent>
                                     </Select>
                                 </div>
                                 <div className="space-y-2">
-                                    <Label>Risk Owner</Label>
+                                    <Label>{ui("risk:owner")}</Label>
                                     <Select onValueChange={(val) => setFormData({ ...formData, riskOwner: val })} value={formData.riskOwner}>
                                         <SelectTrigger className="border-2">
-                                            <SelectValue placeholder="Select Owner" />
+                                            <SelectValue placeholder={ui("selectOwner2")} />
                                         </SelectTrigger>
                                         <SelectContent>
                                             {users?.map(u => (
@@ -568,24 +576,24 @@ export function AddRiskAssessmentDialog({ open, onOpenChange, clientId, onSucces
                                     </Select>
                                 </div>
                                 <div className="space-y-2">
-                                    <Label>Priority</Label>
+                                    <Label>{ui("priority")}</Label>
                                     <Select onValueChange={(val) => setFormData({ ...formData, priority: val })} value={formData.priority}>
                                         <SelectTrigger className="border-2"><SelectValue /></SelectTrigger>
                                         <SelectContent>
-                                            <SelectItem value="Low">Low</SelectItem>
-                                            <SelectItem value="Medium">Medium</SelectItem>
-                                            <SelectItem value="High">High</SelectItem>
-                                            <SelectItem value="Critical">Critical</SelectItem>
+                                            <SelectItem value="Low">{ui("risk:levels.low")}</SelectItem>
+                                            <SelectItem value="Medium">{ui("risk:levels.medium")}</SelectItem>
+                                            <SelectItem value="High">{ui("risk:levels.high")}</SelectItem>
+                                            <SelectItem value="Critical">{ui("risk:levels.critical")}</SelectItem>
                                         </SelectContent>
                                     </Select>
                                 </div>
                             </div>
                             <div className="space-y-2">
-                                <Label>Recommended Actions</Label>
+                                <Label>{ui("recommendedActions")}</Label>
                                 <Textarea
                                     value={formData.recommendedActions}
                                     onChange={(e) => setFormData({ ...formData, recommendedActions: e.target.value })}
-                                    placeholder="Actions to take..."
+                                    placeholder={ui("actionsToTake")}
                                 />
                             </div>
                         </div>
@@ -597,7 +605,7 @@ export function AddRiskAssessmentDialog({ open, onOpenChange, clientId, onSucces
                         {showTreatmentForm ? (
                             <div className="border rounded-lg p-4 bg-gray-50">
                                 <h3 className="text-lg font-semibold mb-4 text-primary">
-                                    {selectedTreatment ? 'Edit Treatment Analysis' : 'New Treatment Analysis'}
+                                    {selectedTreatment ? ui("editTreatmentAnalysis") : ui("newTreatmentAnalysis")}
                                 </h3>
                                 <RiskTreatmentForm
                                     clientId={clientId}
@@ -608,7 +616,7 @@ export function AddRiskAssessmentDialog({ open, onOpenChange, clientId, onSucces
                                     riskContext={{
                                         threat: formData.threatDescription || '',
                                         vulnerability: formData.vulnerabilityDescription || '',
-                                        riskDetails: `Impact: ${formData.impact}, Likelihood: ${formData.likelihood}, Risk: ${formData.inherentRisk}`
+                                        riskDetails: ui("impactLikelihoodRisk", { impact: formData.impact, likelihood: formData.likelihood, inherentRisk: formData.inherentRisk })
                                     }}
                                 />
                             </div>
@@ -616,8 +624,8 @@ export function AddRiskAssessmentDialog({ open, onOpenChange, clientId, onSucces
                             <>
                                 <div className="flex justify-between items-center">
                                     <div>
-                                        <h3 className="text-lg font-semibold">Treatment Plans</h3>
-                                        <p className="text-sm text-muted-foreground">Manage risk mitigation strategies for this assessment</p>
+                                        <h3 className="text-lg font-semibold">{ui("treatmentPlans")}</h3>
+                                        <p className="text-sm text-muted-foreground">{ui("manageRiskMitigationStrategiesForThisAssessment")}</p>
                                     </div>
                                     <Button
                                         type="button"
@@ -628,7 +636,7 @@ export function AddRiskAssessmentDialog({ open, onOpenChange, clientId, onSucces
                                         className="bg-blue-600 hover:bg-blue-700"
                                     >
                                         <Plus className="w-4 h-4 mr-2" />
-                                        Add Treatment
+                                        {ui("addTreatment")}
                                     </Button>
                                 </div>
 
@@ -646,9 +654,9 @@ export function AddRiskAssessmentDialog({ open, onOpenChange, clientId, onSucces
                                 ) : (
                                     <div className="border-2 border-dashed rounded-lg p-12 text-center">
                                         <Shield className="w-12 h-12 mx-auto text-muted-foreground mb-3" />
-                                        <h4 className="font-medium mb-1">No Treatment Plans Yet</h4>
+                                        <h4 className="font-medium mb-1">{ui("noTreatmentPlansYet")}</h4>
                                         <p className="text-sm text-muted-foreground mb-4">
-                                            Create treatment plans to document how this risk will be managed
+                                            {ui("createTreatmentPlansToDocumentHowThisRisk")}
                                         </p>
                                         <Button
                                             type="button"
@@ -659,7 +667,7 @@ export function AddRiskAssessmentDialog({ open, onOpenChange, clientId, onSucces
                                             }}
                                         >
                                             <Plus className="w-4 h-4 mr-2" />
-                                            Create First Treatment
+                                            {ui("createFirstTreatment")}
                                         </Button>
                                     </div>
                                 )}

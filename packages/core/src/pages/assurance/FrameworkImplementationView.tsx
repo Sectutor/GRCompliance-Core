@@ -1,3 +1,5 @@
+import { ui } from "@/i18n/ui";
+import { controlStatusLabel } from "@/i18n/enumLabels";
 
 import React, { useState } from "react";
 import DashboardLayout from "@/components/DashboardLayout";
@@ -97,17 +99,27 @@ const categoryColors: Record<string, string> = {
     "CCM-V1": "#818CF8",
 };
 
+const FALLBACK_DOMAIN_COLORS = [
+    "#38BDF8", // Sky
+    "#60A5FA", // Blue
+    "#34D399", // Emerald
+    "#2DD4BF", // Teal
+    "#A78BFA", // Violet
+    "#FBBF24", // Amber
+];
+
 const getCategoryMeta = (cat: string, frameworkId?: string) => {
     const normalizedFID = frameworkId?.toUpperCase() || "";
 
     // Try to find a code like A.5 or V1
     const isoMatch = cat.match(/A\.\d+/);
-    const vMatch = cat.match(/V\d+/);
+    const vMatch = cat.match(/V(\d+)/);
 
-    const key = isoMatch ? isoMatch[0] : (vMatch ? `${normalizedFID}-${vMatch[0]}` : cat);
+    const key = isoMatch ? isoMatch[0] : (vMatch ? `${normalizedFID}-V${vMatch[1]}` : cat);
+    const vIndex = vMatch ? Math.max(0, (parseInt(vMatch[1], 10) - 1) % FALLBACK_DOMAIN_COLORS.length) : 0;
 
     return {
-        color: categoryColors[key] || categoryColors[cat] || "#0f172a",
+        color: categoryColors[key] || categoryColors[cat] || FALLBACK_DOMAIN_COLORS[vIndex] || "#38BDF8",
         icon: categoryIcons[key] || categoryIcons[cat] || Shield
     };
 };
@@ -115,18 +127,54 @@ const getCategoryMeta = (cat: string, frameworkId?: string) => {
 const FrameworkImplementationView: React.FC = () => {
     const { id: clientId, frameworkId } = useParams<{ id: string, frameworkId: string }>();
     const [, setLocation] = useLocation();
+    const utils = trpc.useUtils();
     const [selectedPractice, setSelectedPractice] = useState<string | null>(null);
+
+    const normalizedFrameworkSlug = (frameworkId || "").toLowerCase();
+    const frameworkDisplayTitle =
+        normalizedFrameworkSlug === "scvs"
+            ? "Software Supply Chain (SCVS)"
+            : normalizedFrameworkSlug === "openssf"
+                ? "OpenSSF Security Hygiene"
+                : normalizedFrameworkSlug === "masvs"
+                    ? "Mobile AppSec (MASVS)"
+                    : frameworkId?.toUpperCase() || "Standard";
+
+    React.useEffect(() => {
+        setSelectedPractice(null);
+    }, [frameworkId, clientId]);
 
     // AI Guidance State
     const [guidanceControl, setGuidanceControl] = useState<any | null>(null);
     const [guidanceContent, setGuidanceContent] = useState<string>("");
+
+    const isAssuranceBridgeFramework = ["scvs", "openssf", "masvs"].includes(normalizedFrameworkSlug);
+    const { data: threatBridge } = trpc.frameworks.getAssuranceThreatBridge.useQuery(
+        {
+            clientId: Number(clientId),
+            frameworkId: frameworkId || "",
+        },
+        {
+            enabled: Number(clientId) > 0 && isAssuranceBridgeFramework,
+        }
+    );
+
+    const launchThreatModelMutation = trpc.frameworks.launchAssuranceThreatModel.useMutation({
+        onSuccess: (res: any) => {
+            toast.success(`Launched ${frameworkDisplayTitle} Threat Model workbench`);
+            setLocation(`/clients/${clientId}/dev/projects/${res.devProjectId}/threat-model/${res.threatModelId}?blueprint=${encodeURIComponent(res.blueprintId)}`);
+        },
+        onError: (err: any) => {
+            toast.error(err?.message || "Failed to launch threat model");
+        },
+    });
 
     const getGuidanceMutation = trpc.advisor.getImplementationGuidance.useMutation({
         onSuccess: (data: any) => {
             setGuidanceContent(data.guidance);
         },
         onError: (err: any) => {
-            toast.error("Failed to generate guidance");
+            toast.error(ui("failedToGenerateGuidance"));
             console.error(err);
         }
     });
@@ -143,16 +191,35 @@ const FrameworkImplementationView: React.FC = () => {
     };
 
     // 1. Fetch live work data for this framework
-    const { data: workData, isLoading, refetch } = trpc.frameworks.getWorkProcessData.useQuery({
-        clientId: Number(clientId),
-        frameworkId: frameworkId || ""
-    });
+    const { data: workData, isLoading, isFetching, refetch } = trpc.frameworks.getWorkProcessData.useQuery(
+        {
+            clientId: Number(clientId),
+            frameworkId: frameworkId || ""
+        },
+        {
+            enabled: Number(clientId) > 0 && Boolean(frameworkId),
+            refetchOnMount: "always",
+        }
+    );
 
     const updateStatus = trpc.clientControls.update.useMutation({
         onSuccess: () => {
-            toast.success("Control status updated");
+            toast.success(ui("controlStatusUpdated"));
             refetch();
-        }
+            utils.clientControls.list.invalidate();
+            utils.compliance.frameworkStats.list.invalidate();
+            utils.implementation.getWorkspaceReadiness.invalidate();
+        },
+        onError: (err: any) => {
+            const msg = err?.message || "Failed to update control status.";
+            toast.error("Could not update control status", {
+                description: msg,
+                action: {
+                    label: "Attach Evidence",
+                    onClick: () => setLocation(`/clients/${clientId}/evidence`),
+                },
+            });
+        },
     });
 
     // 2. Group controls by category
@@ -166,7 +233,9 @@ const FrameworkImplementationView: React.FC = () => {
         }, {});
     }, [workData]);
 
-    const categories = Object.keys(groupedControls);
+    const categories = Object.keys(groupedControls).sort((a, b) =>
+        a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" })
+    );
     const activeCategory = selectedPractice || (categories.length > 0 ? categories[0] : null);
     const activeControls = activeCategory ? (groupedControls[activeCategory] || []) : [];
 
@@ -203,7 +272,7 @@ const FrameworkImplementationView: React.FC = () => {
                 <div className="p-8 flex items-center justify-center min-h-[60vh]">
                     <div className="flex flex-col items-center gap-4">
                         <Activity className="w-12 h-12 text-[#0284c7] animate-pulse" />
-                        <p className="text-slate-400 font-bold animate-pulse">Loading Implementation Data...</p>
+                        <p className="text-slate-400 font-bold animate-pulse">{ui("loadingImplementationData")}</p>
                     </div>
                 </div>
             </DashboardLayout>
@@ -215,8 +284,8 @@ const FrameworkImplementationView: React.FC = () => {
             <div className="p-8 space-y-8">
                 <Breadcrumb
                     items={[
-                        { label: "Assurance", href: `/clients/${clientId}/assurance` },
-                        { label: frameworkId?.toUpperCase() || "Standard" }
+                        { label: ui("assurance"), href: `/clients/${clientId}/assurance` },
+                        { label: frameworkDisplayTitle }
                     ]}
                 />
 
@@ -232,62 +301,240 @@ const FrameworkImplementationView: React.FC = () => {
                                 <Shield className="w-9 h-9 text-black" />
                             </div>
                             <div>
-                                <Label className="text-[11px] font-extrabold uppercase tracking-[0.2em] text-[#0284c7]/80 mb-1.5 block leading-none">Implementation Phase</Label>
-                                <h1 className="text-4xl font-black text-slate-900 tracking-tight leading-none mb-2">
-                                    {frameworkId?.toUpperCase()} <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#0284c7] to-blue-500">Work Process</span>
+                                <Label className="text-[11px] font-extrabold uppercase tracking-[0.2em] text-[#0284c7]/80 mb-1.5 block leading-none">{ui("implementationPhase")}</Label>
+                                <h1 className="text-3xl sm:text-4xl font-black text-slate-900 tracking-tight leading-none mb-2">
+                                    {frameworkDisplayTitle} <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#0284c7] to-blue-500">{ui("workProcess")}</span>
                                 </h1>
-                                <p className="text-slate-500 font-bold text-lg max-w-xl">
-                                    Dynamic Technical Implementation & Verification
+                                <p className="text-slate-500 font-bold text-base max-w-2xl">
+                                    {normalizedFrameworkSlug === "scvs"
+                                        ? "Software Supply Chain verification (SBOM, build pipelines, package integrity & provenance) — synced directly with your Controls & Evidence Hub."
+                                        : ui("dynamicTechnicalImplementationVerification")}
                                 </p>
                             </div>
                         </div>
+                        {Array.isArray(workData) && workData.length > 0 && (() => {
+                            const total = workData.length;
+                            const impl = workData.filter((c: any) => c.status === "implemented").length;
+                            const inProg = workData.filter((c: any) => c.status === "in_progress").length;
+                            const na = workData.filter((c: any) => c.status === "not_applicable").length;
+                            const denom = Math.max(1, total - na);
+                            const pct = Math.round((impl / denom) * 100);
+                            return (
+                                <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-200/70">
+                                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                                        <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200 font-bold">
+                                            {impl} / {total} Implemented ({pct}%)
+                                        </Badge>
+                                        <Badge variant="outline" className="bg-amber-50 text-amber-700 border-amber-200 font-semibold">
+                                            {inProg} In Progress
+                                        </Badge>
+                                        {na > 0 && (
+                                            <Badge variant="outline" className="bg-slate-100 text-slate-600 border-slate-200">
+                                                {na} N/A
+                                            </Badge>
+                                        )}
+                                    </div>
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <Button
+                                            type="button"
+                                            size="sm"
+                                            variant="outline"
+                                            className="h-8 text-xs rounded-xl bg-white cursor-pointer"
+                                            onClick={() => setLocation(`/clients/${clientId}/controls`)}
+                                        >
+                                            View in Controls <ExternalLink className="ml-1.5 h-3 w-3" />
+                                        </Button>
+                                        <Button
+                                            type="button"
+                                            size="sm"
+                                            variant="outline"
+                                            className="h-8 text-xs rounded-xl bg-white cursor-pointer"
+                                            onClick={() => setLocation(`/clients/${clientId}/evidence`)}
+                                        >
+                                            Attach Evidence <ExternalLink className="ml-1.5 h-3 w-3" />
+                                        </Button>
+                                    </div>
+                                </div>
+                            );
+                        })()}
                     </div>
                     <div className="relative z-10 p-2">
                         <PageGuide
-                            title="Framework Implementation"
-                            description="Interactive guide to implementing technical controls."
-                            rationale="Bridge the gap between requirements and technical reality with step-by-step verification."
+                            title={ui("frameworkImplementation")}
+                            description={ui("interactiveGuideToImplementingTechnicalControls")}
+                            rationale={ui("bridgeTheGapBetweenRequirementsAndTechnicalReality")}
                             howToUse={[
                                 {
-                                    step: "Select Domain",
-                                    description: "Choose a category from the sidebar to focus your efforts.",
+                                    step: ui("selectDomain"),
+                                    description: ui("chooseACategoryFromTheSidebarToFocus"),
                                     targetId: "impl-category-sidebar"
                                 },
                                 {
-                                    step: "AI Guidance",
-                                    description: "Click 'AI Implementation Guide' for tailored technical advice tailored to your stack.",
+                                    step: ui("aiGuidance"),
+                                    description: ui("clickAiImplementationGuideForTailoredTechnicalAdvice"),
                                     targetId: "impl-ai-button"
                                 },
                                 {
-                                    step: "Verify & Update",
-                                    description: "Check status in Audit Hub and update the state here.",
+                                    step: ui("verifyUpdate"),
+                                    description: ui("checkStatusInAuditHubAndUpdateThe"),
                                     targetId: "impl-controls-list"
                                 }
                             ]}
                             integrations={[
-                                { name: "Audit Hub", description: "Direct link to evidence collection." },
-                                { name: "Advisor", description: "Real-time AI consultation." }
+                                { name: ui("navigation:auditHub"), description: ui("directLinkToEvidenceCollection") },
+                                { name: "Advisor", description: ui("realTimeAiConsultation") }
                             ]}
                         />
                     </div>
                 </div>
 
+                {isAssuranceBridgeFramework && (
+                    <div className="rounded-3xl border border-indigo-200/80 bg-gradient-to-br from-indigo-50/70 via-white to-sky-50/60 p-6 shadow-sm space-y-4">
+                        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+                            <div>
+                                <div className="flex items-center gap-2">
+                                    <ShieldAlert className="h-5 w-5 text-indigo-600" />
+                                    <h2 className="text-lg font-extrabold text-slate-900">
+                                        Threat Modeling, Monitors &amp; Evidence Bridge
+                                    </h2>
+                                    <Badge variant="outline" className="bg-white text-indigo-700 border-indigo-200 text-[11px]">
+                                        {normalizedFrameworkSlug.toUpperCase()} Connected
+                                    </Badge>
+                                </div>
+                                <p className="text-xs text-slate-600 mt-1">
+                                    Live synchronization between architectural Threat Models, auto-mapped project controls, automated CI/CD monitors, and verified TM-* evidence artifacts.
+                                </p>
+                            </div>
+                            <div className="flex flex-wrap gap-2">
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    disabled={launchThreatModelMutation.isPending}
+                                    onClick={() =>
+                                        launchThreatModelMutation.mutate({
+                                            clientId: Number(clientId),
+                                            frameworkId: frameworkId || "scvs",
+                                        })
+                                    }
+                                    className="bg-[#1C4D8D] hover:bg-[#163d70] text-white text-xs gap-1.5"
+                                >
+                                    <Zap className="h-3.5 w-3.5" />
+                                    {launchThreatModelMutation.isPending
+                                        ? "Launching..."
+                                        : normalizedFrameworkSlug === "masvs"
+                                          ? "Model Mobile App (MASVS)"
+                                          : "Model Supply Chain (SCVS / OpenSSF)"}
+                                </Button>
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => setLocation(`/clients/${clientId}/dev/projects`)}
+                                    className="bg-white text-xs gap-1"
+                                >
+                                    Threat Models <ArrowRight className="h-3.5 w-3.5" />
+                                </Button>
+                            </div>
+                        </div>
+
+                        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                            <div className="rounded-2xl border border-white/80 bg-white/90 p-3.5 shadow-xs">
+                                <p className="text-[11px] font-semibold text-slate-500 uppercase">Matched Architectural Risks</p>
+                                <p className="text-2xl font-black text-rose-600 mt-1">{threatBridge?.matchedRisks?.length ?? 0}</p>
+                                <p className="text-[11px] text-slate-500">From Threat Modeling &amp; Register</p>
+                            </div>
+                            <div className="rounded-2xl border border-white/80 bg-white/90 p-3.5 shadow-xs">
+                                <p className="text-[11px] font-semibold text-slate-500 uppercase">Mapped Project Controls</p>
+                                <p className="text-2xl font-black text-indigo-700 mt-1">{threatBridge?.mappedProjectCount ?? 0}</p>
+                                <p className="text-[11px] text-slate-500">Auto-linked to Security / Dev Projects</p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setLocation(`/clients/${clientId}/evidence`)}
+                                className="text-left rounded-2xl border border-white/80 bg-white/90 p-3.5 shadow-xs hover:border-emerald-300 transition-colors"
+                            >
+                                <p className="text-[11px] font-semibold text-slate-500 uppercase">Verified TM-* Evidence</p>
+                                <p className="text-2xl font-black text-emerald-700 mt-1">{threatBridge?.tmEvidence?.length ?? 0}</p>
+                                <p className="text-[11px] text-slate-500">Diagram snapshots &amp; sign-offs →</p>
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setLocation(`/clients/${clientId}/monitors`)}
+                                className="text-left rounded-2xl border border-white/80 bg-white/90 p-3.5 shadow-xs hover:border-sky-300 transition-colors"
+                            >
+                                <p className="text-[11px] font-semibold text-slate-500 uppercase">Automated Monitors</p>
+                                <p className="text-2xl font-black text-sky-700 mt-1">{threatBridge?.relevantMonitors?.length ?? 0}</p>
+                                <p className="text-[11px] text-slate-500">Continuous CI/CD &amp; hygiene checks →</p>
+                            </button>
+                        </div>
+
+                        {((threatBridge?.matchedRisks?.length ?? 0) > 0 || (threatBridge?.relevantMonitors?.length ?? 0) > 0) && (
+                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 pt-1">
+                                {(threatBridge?.matchedRisks?.length ?? 0) > 0 && (
+                                    <div className="rounded-2xl border border-slate-200/80 bg-white/90 p-3 space-y-2">
+                                        <p className="text-xs font-bold text-slate-800">Open Threat Findings Affecting {normalizedFrameworkSlug.toUpperCase()}</p>
+                                        <div className="space-y-1.5 max-h-32 overflow-y-auto pr-1">
+                                            {(threatBridge?.matchedRisks || []).slice(0, 6).map((r: any) => (
+                                                <div key={r.id} className="flex items-center justify-between gap-2 text-xs rounded-lg border border-slate-100 px-2.5 py-1.5 bg-slate-50/60">
+                                                    <span className="truncate font-medium text-slate-800">{r.title}</span>
+                                                    <Badge variant="outline" className="text-[10px] shrink-0">
+                                                        {r.inherentRisk || "Medium"}
+                                                    </Badge>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
+                                {(threatBridge?.relevantMonitors?.length ?? 0) > 0 && (
+                                    <div className="rounded-2xl border border-slate-200/80 bg-white/90 p-3 space-y-2">
+                                        <p className="text-xs font-bold text-slate-800">Continuous Assurance Monitors</p>
+                                        <div className="space-y-1.5 max-h-32 overflow-y-auto pr-1">
+                                            {(threatBridge?.relevantMonitors || []).slice(0, 6).map((m: any) => (
+                                                <div key={m.id} className="flex items-center justify-between gap-2 text-xs rounded-lg border border-slate-100 px-2.5 py-1.5 bg-slate-50/60">
+                                                    <span className="truncate font-medium text-slate-800">{m.name}</span>
+                                                    <div className="flex items-center gap-1 shrink-0">
+                                                        <Badge variant="outline" className="text-[10px] uppercase">{m.provider}</Badge>
+                                                        {m.controlCodes?.[0] && (
+                                                            <Badge variant="outline" className="text-[10px] bg-indigo-50 text-indigo-700 border-indigo-200">
+                                                                {m.controlCodes[0]}
+                                                            </Badge>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+                        )}
+                    </div>
+                )}
+
                 {!isLoading && categories.length === 0 && (
                     <div className="flex flex-col items-center justify-center p-12 text-center space-y-4 bg-slate-50 rounded-3xl border-2 border-dashed border-slate-200">
                         <AlertCircle className="w-12 h-12 text-amber-500" />
                         <div>
-                            <h4 className="text-xl font-bold text-slate-700">Framework Not Configured</h4>
+                            <h4 className="text-xl font-bold text-slate-700">{ui("frameworkNotConfigured")}</h4>
                             <p className="text-slate-500 max-w-md mx-auto mt-2">
-                                We couldn't find any controls for this framework. It may not be imported or configured for this client yet.
+                                {ui("weCouldnTFindAnyControlsForThis")}
                             </p>
                         </div>
+                        <Button
+                            type="button"
+                            className="bg-[#1C4D8D] hover:bg-[#163d70] text-white rounded-xl cursor-pointer"
+                            disabled={isFetching}
+                            onClick={() => void refetch()}
+                        >
+                            {isFetching ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                            Load Framework Controls
+                        </Button>
                     </div>
                 )}
 
                 {categories.length > 0 && (
                     <div className="grid lg:grid-cols-12 gap-8">
                         <div className="lg:col-span-4 space-y-4" id="impl-category-sidebar">
-                            <h3 className="text-[11px] font-black text-slate-400 uppercase tracking-widest px-2 drop-shadow-sm">Domains & Categories</h3>
+                            <h3 className="text-[11px] font-black text-slate-400 uppercase tracking-widest px-2 drop-shadow-sm">{ui("domainsCategories")}</h3>
                             <ScrollArea className="h-[calc(100vh-350px)] pr-4">
                                 <div className="space-y-3">
                                     {categories.map((cat) => {
@@ -333,7 +580,7 @@ const FrameworkImplementationView: React.FC = () => {
                                                                     "text-[10px] py-0.5 px-2.5 font-bold shadow-sm border-none",
                                                                     isActive ? "bg-black/10 text-black backdrop-blur-md" : "bg-slate-100 text-slate-600"
                                                                 )}>
-                                                                    {groupedControls[cat].length} Controls
+                                                                    {groupedControls[cat].length} {ui("compliance:controls")}
                                                                 </Badge>
                                                             </div>
                                                         </div>
@@ -361,7 +608,7 @@ const FrameworkImplementationView: React.FC = () => {
                                             <CardHeader className="p-8 pb-4 relative z-10">
                                                 <div className="flex items-center gap-2 mb-3">
                                                     <Badge className="bg-gradient-to-r from-[#0284c7] to-blue-500 text-white border-none font-bold px-3 py-1 uppercase tracking-wider text-[10px] shadow-sm">
-                                                        Strategic Guidance
+                                                        {ui("strategicGuidance")}
                                                     </Badge>
                                                 </div>
                                                 <CardTitle className="text-3xl font-black text-slate-900 tracking-tight">{overlay.name}</CardTitle>
@@ -370,7 +617,7 @@ const FrameworkImplementationView: React.FC = () => {
                                                 <div className="bg-emerald-500/10 rounded-2xl p-6 border border-emerald-500/20 flex gap-5 items-start backdrop-blur-sm shadow-inner group-hover:bg-emerald-500/15 transition-colors">
                                                     <Activity className="w-6 h-6 text-emerald-600 shrink-0 mt-1" />
                                                     <div>
-                                                        <h4 className="font-black text-emerald-900 mb-1 tracking-tight">Business Impact</h4>
+                                                        <h4 className="font-black text-emerald-900 mb-1 tracking-tight">{ui("businessImpact")}</h4>
                                                         <p className="text-emerald-800/90 font-medium leading-relaxed italic text-sm">
                                                             "{overlay.impact}"
                                                         </p>
@@ -380,7 +627,7 @@ const FrameworkImplementationView: React.FC = () => {
                                                 <div className="grid md:grid-cols-2 gap-6">
                                                     <div className="space-y-4 bg-white/50 p-5 rounded-2xl border border-white focus-within:ring-2 focus-within:ring-[#0284c7]/20 transition-all hover:bg-white/80">
                                                         <h5 className="text-[11px] font-black text-[#0284c7] uppercase tracking-widest flex items-center gap-2">
-                                                            <BookOpen className="w-4 h-4" /> Implementation Focus
+                                                            <BookOpen className="w-4 h-4" /> {ui("implementationFocus")}
                                                         </h5>
                                                         <ul className="space-y-2.5">
                                                             {overlay.guidance.map((g, i) => (
@@ -392,7 +639,7 @@ const FrameworkImplementationView: React.FC = () => {
                                                     </div>
                                                     <div className="space-y-3">
                                                         <h5 className="text-sm font-bold text-slate-400 uppercase tracking-wider flex items-center gap-2">
-                                                            <ListChecks className="w-4 h-4" /> Roadmap
+                                                            <ListChecks className="w-4 h-4" /> {ui("policy:chrome.roadmap")}
                                                         </h5>
                                                         <ul className="space-y-2">
                                                             {overlay.nextSteps.map((s, i) => (
@@ -410,8 +657,8 @@ const FrameworkImplementationView: React.FC = () => {
                                     {/* Live Controls List */}
                                     <div className="space-y-4">
                                         <h3 className="text-xl font-black text-slate-900 px-2 flex items-center justify-between tracking-tight">
-                                            Requirement Verification
-                                            <span className="text-xs font-bold text-white bg-slate-800 px-3 py-1 rounded-full">{activeControls.length} Found</span>
+                                            {ui("requirementVerification")}
+                                            <span className="text-xs font-bold text-white bg-slate-800 px-3 py-1 rounded-full">{activeControls.length} {ui("found")}</span>
                                         </h3>
 
                                         {activeControls.map((control: any) => (
@@ -437,14 +684,14 @@ const FrameworkImplementationView: React.FC = () => {
                                                                         control.status === 'in_progress' ? 'bg-amber-400 text-white' :
                                                                             'bg-slate-200 text-slate-600'
                                                                         }`} variant="outline">
-                                                                        {control.status?.replace('_', ' ').toUpperCase()}
+                                                                        {controlStatusLabel(control.status)}
                                                                     </Badge>
                                                                 </div>
                                                                 <div className="flex items-center gap-1.5 text-xs font-bold text-slate-400">
                                                                     <AlertCircle className="w-4 h-4" />
                                                                     Evidence:
                                                                     <span className={(control.evidenceCount || 0) > 0 ? "text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-md" : "text-amber-600 bg-amber-50 px-2 py-0.5 rounded-md"}>
-                                                                        {control.evidenceCount || 0} Linked
+                                                                        {control.evidenceCount || 0} {ui("linked")}
                                                                     </span>
                                                                 </div>
                                                             </div>
@@ -460,13 +707,13 @@ const FrameworkImplementationView: React.FC = () => {
                                                                 })}
                                                             >
                                                                 <SelectTrigger className="w-full rounded-2xl font-bold text-xs h-11 bg-white hover:bg-slate-50 border-slate-200 shadow-sm focus:ring-[#0284c7]/20 transition-all">
-                                                                    <SelectValue placeholder="Update Status" />
+                                                                    <SelectValue placeholder={ui("updateStatus")} />
                                                                 </SelectTrigger>
                                                                 <SelectContent className="rounded-2xl border-slate-200 shadow-xl">
-                                                                    <SelectItem value="not_implemented" className="font-medium">Not Implemented</SelectItem>
-                                                                    <SelectItem value="in_progress" className="font-medium">In Progress</SelectItem>
-                                                                    <SelectItem value="implemented" className="font-medium">Implemented</SelectItem>
-                                                                    <SelectItem value="not_applicable" className="font-medium">Not Applicable</SelectItem>
+                                                                    <SelectItem value="not_implemented" className="font-medium">{ui("notImplemented2")}</SelectItem>
+                                                                    <SelectItem value="in_progress" className="font-medium">{ui("common:common.inProgress")}</SelectItem>
+                                                                    <SelectItem value="implemented" className="font-medium">{ui("dashboard:implemented")}</SelectItem>
+                                                                    <SelectItem value="not_applicable" className="font-medium">{ui("compliance:status.notApplicable")}</SelectItem>
                                                                 </SelectContent>
                                                             </Select>
 
@@ -475,7 +722,7 @@ const FrameworkImplementationView: React.FC = () => {
                                                                 className="w-full rounded-2xl border-slate-200 text-[#0284c7] font-bold text-[11px] uppercase tracking-wider h-11 hover:bg-[#0284c7]/5 hover:border-[#0284c7]/30 shadow-sm transition-all"
                                                                 onClick={() => setLocation(`/clients/${clientId}/audit-hub?search=${control.controlId}`)}
                                                             >
-                                                                Verify in Audit Hub
+                                                                {ui("verifyInAuditHub")}
                                                                 <ExternalLink className="w-3.5 h-3.5 ml-2" />
                                                             </Button>
 
@@ -483,8 +730,8 @@ const FrameworkImplementationView: React.FC = () => {
                                                                 variant="ghost"
                                                                 className={`w-full rounded-2xl font-bold text-[11px] uppercase tracking-wider h-11 border transition-all duration-300 shadow-sm
                                                                 ${getGuidanceMutation.isLoading && guidanceControl?.id === control.id
-                                                                        ? "bg-purple-100/50 text-purple-600 border-purple-200 cursor-wait"
-                                                                        : "bg-gradient-to-r hover:from-purple-50 hover:to-fuchsia-50 text-purple-600 border-purple-100 hover:border-purple-300"
+                                                                        ? "bg-indigo-100/50 text-indigo-600 border-indigo-200 cursor-wait"
+                                                                        : "bg-gradient-to-r hover:from-indigo-50 hover:to-cyan-50 text-indigo-600 border-indigo-100 hover:border-indigo-300"
                                                                     }`}
                                                                 onClick={() => handleOpenGuidance(control)}
                                                                 disabled={getGuidanceMutation.isLoading}
@@ -492,12 +739,12 @@ const FrameworkImplementationView: React.FC = () => {
                                                                 {getGuidanceMutation.isLoading && guidanceControl?.id === control.id ? (
                                                                     <>
                                                                         <Loader2 className="w-3.5 h-3.5 mr-2 animate-spin" />
-                                                                        Generating...
+                                                                        {ui("generating")}
                                                                     </>
                                                                 ) : (
                                                                     <>
-                                                                        <Sparkles className="w-3.5 h-3.5 mr-2 text-purple-500" />
-                                                                        AI Guidance
+                                                                        <Sparkles className="w-3.5 h-3.5 mr-2 text-indigo-500" />
+                                                                        {ui("aiGuidance")}
                                                                     </>
                                                                 )}
                                                             </Button>
@@ -512,7 +759,7 @@ const FrameworkImplementationView: React.FC = () => {
                                 <div className="h-full flex flex-col items-center justify-center p-12 text-center space-y-4 bg-slate-50 rounded-3xl border-2 border-dashed border-slate-200">
                                     <Info className="w-12 h-12 text-slate-300" />
                                     <div>
-                                        <h4 className="text-xl font-bold text-slate-400">Select a category to begin</h4>
+                                        <h4 className="text-xl font-bold text-slate-400">{ui("selectACategoryToBegin")}</h4>
                                         <p className="text-slate-400">Select a technical domain from the sidebar to start implementation.</p>
                                     </div>
                                 </div>
@@ -526,13 +773,13 @@ const FrameworkImplementationView: React.FC = () => {
                     <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto bg-white/95 backdrop-blur-3xl border-white/50 shadow-2xl rounded-3xl p-8">
                         <DialogHeader>
                             <DialogTitle className="flex items-center gap-3 text-2xl font-black">
-                                <div className="p-3 bg-gradient-to-br from-purple-500 to-fuchsia-600 rounded-2xl shadow-lg shadow-purple-500/20">
+                                <div className="p-3 bg-gradient-to-br from-indigo-500 to-cyan-600 rounded-2xl shadow-lg shadow-indigo-500/20">
                                     <Sparkles className="w-6 h-6 text-white" />
                                 </div>
-                                Implementation Guide
+                                {ui("implementationGuide")}
                             </DialogTitle>
                             <DialogDescription className="text-slate-500 font-medium text-base ml-1">
-                                AI-generated guidance tailored to your organization's context.
+                                {ui("aiGeneratedGuidanceTailoredToYourOrganizationS")}
                             </DialogDescription>
                         </DialogHeader>
 
@@ -545,25 +792,51 @@ const FrameworkImplementationView: React.FC = () => {
                             {getGuidanceMutation.isLoading ? (
                                 <div className="flex flex-col items-center justify-center py-16 space-y-4">
                                     <div className="relative">
-                                        <div className="absolute inset-0 rounded-full blur-xl bg-purple-500/20 animate-pulse"></div>
-                                        <Loader2 className="w-12 h-12 text-purple-600 animate-spin relative z-10" />
+                                        <div className="absolute inset-0 rounded-full blur-xl bg-indigo-500/20 animate-pulse"></div>
+                                        <Loader2 className="w-12 h-12 text-indigo-600 animate-spin relative z-10" />
                                     </div>
-                                    <p className="text-purple-600 font-bold animate-pulse">Synthesizing Contextual Guidance...</p>
+                                    <p className="text-indigo-600 font-bold animate-pulse">{ui("synthesizingContextualGuidance")}</p>
                                 </div>
                             ) : (
-                                <div className="prose prose-sm md:prose-base prose-slate max-w-none prose-headings:font-black prose-headings:text-slate-900 prose-a:text-purple-600 prose-strong:text-slate-800 bg-white p-6 rounded-2xl border border-slate-100 shadow-sm">
+                                <div className="prose prose-sm md:prose-base prose-slate max-w-none prose-headings:font-black prose-headings:text-slate-900 prose-a:text-indigo-600 prose-strong:text-slate-800 bg-white p-6 rounded-2xl border border-slate-100 shadow-sm">
                                     <ReactMarkdown>{guidanceContent}</ReactMarkdown>
                                 </div>
                             )}
                         </div>
 
-                        <DialogFooter className="mt-8 border-t border-slate-100 pt-6">
+                        <DialogFooter className="mt-8 border-t border-slate-100 pt-6 flex flex-wrap items-center justify-between gap-2 sm:justify-between">
+                            <div className="flex flex-wrap items-center gap-2">
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    disabled={!guidanceContent || getGuidanceMutation.isPending}
+                                    onClick={() => {
+                                        navigator.clipboard.writeText(guidanceContent);
+                                        toast.success("Copied technical playbook to clipboard!");
+                                    }}
+                                    className="rounded-xl font-semibold text-xs h-10 border-slate-200 cursor-pointer"
+                                >
+                                    <FileText className="w-3.5 h-3.5 mr-1.5" />
+                                    Copy Playbook
+                                </Button>
+                                <Button
+                                    type="button"
+                                    className="rounded-xl font-semibold text-xs h-10 bg-[#1C4D8D] hover:bg-[#163d70] text-white cursor-pointer"
+                                    onClick={() => {
+                                        setGuidanceControl(null);
+                                        setLocation(`/clients/${clientId}/evidence`);
+                                    }}
+                                >
+                                    Attach Evidence
+                                    <ExternalLink className="w-3.5 h-3.5 ml-1.5" />
+                                </Button>
+                            </div>
                             <Button
                                 variant="outline"
                                 onClick={() => setGuidanceControl(null)}
-                                className="rounded-xl font-bold h-11 px-8 hover:bg-slate-50 hover:text-slate-900 transition-colors border-slate-200"
+                                className="rounded-xl font-bold h-10 px-6 hover:bg-slate-50 hover:text-slate-900 transition-colors border-slate-200 cursor-pointer"
                             >
-                                Close Guide
+                                {ui("closeGuide")}
                             </Button>
                         </DialogFooter>
                     </DialogContent>

@@ -2,6 +2,15 @@
 
 Core releases that the in-app updater can install are pinned to a GHCR tag and digest. The floating tag `latest` is not an upgrade target.
 
+## 1.2.0
+
+- **App Security & Assurance now included in Core:** Threat Modeling, Security Projects, Software Supply Chain (OWASP SCVS), OpenSSF Hygiene, and Mobile AppSec (OWASP MASVS) are all enabled in the AGPLv3 Community Core edition.
+- **AntV X6 Interactive Threat Modeling Workbench:** Drag-and-drop Data Flow Diagrams with Trust Boundaries, crossing detection, layout Undo/Redo (persisted), Zoom/Fit/Fullscreen, Auto-Arrange, and Evidence snapshots (`TM-*`).
+- **17 Threat Modeling Methodologies:** STRIDE, PASTA, OWASP LLM Top 10, OWASP Agentic AI, MITRE ATLAS, MITRE ATT&CK, Attack Trees (interactive builder), VAST, OCTAVE Allegro, NIST 800-154, Trike (CRUD matrix), STRIDE+DREAD (interactive sliders), PLOT4ai, and more.
+- **AI Technical Spec → Editable DFD:** Paste a technical specification to auto-generate an editable Data Flow Diagram (with deterministic fallback when no LLM key is configured).
+- **Launch Readiness & Risk Sign-Off:** Pre-launch security gate checklist, bulk risk status transitions (`mitigated`, `accepted`, `transferred`, `open`) synced to the Enterprise Risk Register, and auditable `LAUNCH-APP-*` Evidence sign-off artifacts.
+- **SCVS / OpenSSF / MASVS Threat Bridge & Security Projects Upgrade:** Cross-module Risk, Threat Model, Task, Control, and NIST AI RMF integration.
+
 ## Unreleased
 
 - Administrators can update a self-hosted Core install from **Settings → Updates**. The button reads **Update available → Upgrade now**.

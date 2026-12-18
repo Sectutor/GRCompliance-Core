@@ -87,6 +87,23 @@ export default defineConfig({
             },
         },
     },
+    build: {
+        sourcemap: false,
+        reportCompressedSize: false,
+        rollupOptions: {
+            maxParallelFileOps: 20,
+            output: {
+                manualChunks(id) {
+                    if (!id.includes("node_modules")) return;
+                    if (id.includes("@antv/")) return "vendor-x6";
+                    if (id.includes("lucide-react")) return "vendor-icons";
+                    if (id.includes("recharts") || id.includes("d3-")) return "vendor-charts";
+                    if (id.includes("@radix-ui/")) return "vendor-radix";
+                    if (id.includes("react-dom") || id.includes("node_modules/react/")) return "vendor-react";
+                },
+            },
+        },
+    },
     optimizeDeps: {
         include: [
             '@dnd-kit/core',

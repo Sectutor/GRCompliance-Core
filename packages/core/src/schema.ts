@@ -14259,6 +14259,7 @@ export const threatModels = pgTable("threat_models", {
   projectId: integer("project_id"), // New: Linked to general projects
   name: varchar("name", { length: 255 }).notNull(),
   methodology: varchar("methodology", { length: 50 }).default('STRIDE'),
+  methodologyData: jsonb("methodology_data"),
   status: varchar("status", { length: 50 }).default('draft'), // draft, active, archived
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),

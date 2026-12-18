@@ -1,11 +1,34 @@
+import { uiText, chromeLocale } from "../../i18n/chromeLocale";
 
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { getDb } from "../../db";
-import { devProjects, threatModels, riskScenarios, riskTreatments, projectTasks, projectComplianceMappings } from "../../schema";
-import { eq, desc, and, sql } from "drizzle-orm";
+import {
+    devProjects,
+    threatModels,
+    threatModelComponents,
+    riskScenarios,
+    riskTreatments,
+    riskAssessments,
+    projectTasks,
+    projectComplianceMappings,
+    threats,
+    assets,
+    aiSystems,
+    vendors,
+    projects as governanceProjects,
+    evidence,
+    clientControls,
+    controls,
+    integrations,
+} from "../../schema";
+import { eq, desc, and, sql, inArray, or, like } from "drizzle-orm";
 import { logActivity } from "../../lib/audit";
-import { requireOwnedRow, requireWorkspaceRole } from "../recordAccess";
+import { getMatrixScoreLevel } from "../../lib/riskCalculations";
+import { assertSameWorkspace, authorizeWorkspace, canEditWorkspace } from "../workspaceAccess";
+import { checkClientEditor } from "../trpc";
+import { ensureThreatModelMethodologyColumn } from "./threatModels";
+import { computeAssurancePostureFromControls } from "../../lib/assuranceThreatBridge";
 
 
 
@@ -17,17 +40,347 @@ export const createDevProjectsRouter = (t: any, clientProcedure: any) => {
             }))
             .query(async ({ input }: any) => {
                 const db = await getDb();
-                const projects = await db.select({
-                    ...devProjects,
-                    threatModelCount: sql<number>`count(${threatModels.id})`.mapWith(Number),
-                })
+                await ensureThreatModelMethodologyColumn(db);
+                const devProjectRows = await db.select()
                     .from(devProjects)
-                    .leftJoin(threatModels, eq(threatModels.devProjectId, devProjects.id))
                     .where(eq(devProjects.clientId, input.clientId))
-                    .groupBy(devProjects.id)
                     .orderBy(desc(devProjects.updatedAt));
 
-                return projects;
+                if (devProjectRows.length === 0) return [];
+
+                const projectIds = devProjectRows.map((p: any) => p.id);
+
+                const [modelRows, scenarioRows, mappingRows, taskRows, treatmentRows] = await Promise.all([
+                    db.select().from(threatModels).where(
+                        and(eq(threatModels.clientId, input.clientId), inArray(threatModels.devProjectId, projectIds))
+                    ),
+                    db.select().from(riskScenarios).where(
+                        and(eq(riskScenarios.clientId, input.clientId), inArray(riskScenarios.devProjectId, projectIds))
+                    ),
+                    db.select().from(projectComplianceMappings).where(
+                        inArray(projectComplianceMappings.devProjectId, projectIds)
+                    ),
+                    db.select().from(projectTasks).where(
+                        and(
+                            eq(projectTasks.clientId, input.clientId),
+                            eq(projectTasks.sourceType, "dev_project"),
+                            inArray(projectTasks.sourceId, projectIds)
+                        )
+                    ),
+                    db.select().from(riskTreatments).where(eq(riskTreatments.clientId, input.clientId)),
+                ]);
+
+                const scenarioIdsByProject = new Map<number, Set<number>>();
+                for (const s of scenarioRows) {
+                    if (!s.devProjectId) continue;
+                    if (!scenarioIdsByProject.has(s.devProjectId)) {
+                        scenarioIdsByProject.set(s.devProjectId, new Set());
+                    }
+                    scenarioIdsByProject.get(s.devProjectId)!.add(s.id);
+                }
+
+                return devProjectRows.map((proj: any) => {
+                    const models = modelRows.filter((m: any) => m.devProjectId === proj.id);
+                    const risks = scenarioRows.filter((r: any) => r.devProjectId === proj.id);
+                    const mappings = mappingRows.filter((m: any) => m.devProjectId === proj.id);
+                    const tasks = taskRows.filter((t: any) => t.sourceId === proj.id);
+                    const scenarioIds = scenarioIdsByProject.get(proj.id) || new Set<number>();
+                    const treatments = treatmentRows.filter((tr: any) => tr.riskScenarioId && scenarioIds.has(tr.riskScenarioId));
+
+                    const threatModelCount = models.length;
+                    const completedModelCount = models.filter((m: any) => m.status === "completed").length;
+                    const riskCount = risks.length;
+                    const mitigatedStatuses = new Set(["mitigated", "closed", "treated", "accepted"]);
+                    const mitigatedRiskCount = risks.filter((r: any) => mitigatedStatuses.has((r.status || "").toLowerCase())).length;
+                    const openRiskCount = riskCount - mitigatedRiskCount;
+                    const openTaskCount = tasks.filter((t: any) => t.status !== "done").length;
+                    const completedTaskCount = tasks.filter((t: any) => t.status === "done").length;
+
+                    // Compute grounded health score when project has security activity, else null
+                    let healthScore: number | null = null;
+                    if (riskCount > 0 || threatModelCount > 0 || mappings.length > 0) {
+                        const riskRatio = riskCount > 0 ? mitigatedRiskCount / riskCount : 1;
+                        const modelRatio = threatModelCount > 0 ? completedModelCount / threatModelCount : 0;
+                        const taskRatio = tasks.length > 0 ? completedTaskCount / tasks.length : 1;
+                        healthScore = Math.round((riskRatio * 0.55 + modelRatio * 0.25 + taskRatio * 0.20) * 100);
+                    }
+
+                    const timestamps: number[] = [];
+                    if (proj.updatedAt) timestamps.push(new Date(proj.updatedAt).getTime());
+                    for (const m of models) if (m.updatedAt) timestamps.push(new Date(m.updatedAt).getTime());
+                    for (const r of risks) if (r.updatedAt) timestamps.push(new Date(r.updatedAt).getTime());
+                    const lastActivityAt = timestamps.length > 0 ? new Date(Math.max(...timestamps)).toISOString() : null;
+
+                    return {
+                        ...proj,
+                        threatModelCount,
+                        completedModelCount,
+                        riskCount,
+                        openRiskCount,
+                        mitigatedRiskCount,
+                        treatmentCount: treatments.length,
+                        openTaskCount,
+                        completedTaskCount,
+                        controlMappingCount: mappings.length,
+                        healthScore,
+                        lastActivityAt,
+                    };
+                });
+            }),
+
+        getCrossModuleContext: clientProcedure
+            .input(z.object({
+                clientId: z.number(),
+                devProjectId: z.number().optional(),
+            }))
+            .query(async ({ input }: any) => {
+                const db = await getDb();
+
+                const [
+                    assetRows,
+                    aiRows,
+                    vendorRows,
+                    secProjects,
+                    threatRows,
+                    assessmentRows,
+                    controlRows,
+                    devMappingRows,
+                    integrationRows,
+                    projectScenarioRows,
+                    projectModelRows,
+                    taskRows,
+                    evidenceRows,
+                ] = await Promise.all([
+                    db.select({
+                        id: assets.id,
+                        name: assets.name,
+                        type: assets.type,
+                        owner: assets.owner,
+                        vendor: assets.vendor,
+                        technologies: assets.technologies,
+                        valuationC: assets.valuationC,
+                        valuationI: assets.valuationI,
+                        valuationA: assets.valuationA,
+                    }).from(assets).where(eq(assets.clientId, input.clientId)).orderBy(desc(assets.id)).limit(100),
+
+                    db.select({
+                        id: aiSystems.id,
+                        name: aiSystems.name,
+                        description: aiSystems.description,
+                        type: aiSystems.type,
+                        riskLevel: aiSystems.riskLevel,
+                        status: aiSystems.status,
+                        owner: aiSystems.owner,
+                        dataSensitivity: aiSystems.dataSensitivity,
+                    }).from(aiSystems).where(eq(aiSystems.clientId, input.clientId)).orderBy(desc(aiSystems.id)).limit(100),
+
+                    db.select({
+                        id: vendors.id,
+                        name: vendors.name,
+                        description: vendors.description,
+                        website: vendors.website,
+                        criticality: vendors.criticality,
+                    }).from(vendors).where(eq(vendors.clientId, input.clientId)).orderBy(desc(vendors.id)).limit(100),
+
+                    db.select({
+                        id: governanceProjects.id,
+                        name: governanceProjects.name,
+                        description: governanceProjects.description,
+                        status: governanceProjects.status,
+                        endDate: governanceProjects.endDate,
+                    }).from(governanceProjects).where(eq(governanceProjects.clientId, input.clientId)).orderBy(desc(governanceProjects.id)).limit(50),
+
+                    db.select({
+                        id: threats.id,
+                        threatId: threats.threatId,
+                        name: threats.name,
+                        description: threats.description,
+                        category: threats.category,
+                        source: threats.source,
+                        likelihood: threats.likelihood,
+                        status: threats.status,
+                    }).from(threats).where(eq(threats.clientId, input.clientId)).orderBy(desc(threats.id)).limit(100),
+
+                    db.select({
+                        id: riskAssessments.id,
+                        assessmentId: riskAssessments.assessmentId,
+                        title: riskAssessments.title,
+                        riskId: riskAssessments.riskId,
+                        inherentRisk: riskAssessments.inherentRisk,
+                        residualRisk: riskAssessments.residualRisk,
+                        status: riskAssessments.status,
+                        owaspCategory: riskAssessments.owaspCategory,
+                        updatedAt: riskAssessments.updatedAt,
+                    }).from(riskAssessments).where(eq(riskAssessments.clientId, input.clientId)).orderBy(desc(riskAssessments.updatedAt)).limit(200),
+
+                    db.select({
+                        id: clientControls.id,
+                        controlId: clientControls.controlId,
+                        status: clientControls.status,
+                        owner: clientControls.owner,
+                        code: controls.controlId,
+                        name: controls.name,
+                        framework: controls.framework,
+                    }).from(clientControls)
+                        .innerJoin(controls, eq(clientControls.controlId, controls.id))
+                        .where(eq(clientControls.clientId, input.clientId))
+                        .limit(500),
+                    input.devProjectId
+                        ? db.select().from(projectComplianceMappings).where(eq(projectComplianceMappings.devProjectId, input.devProjectId))
+                        : Promise.resolve([]),
+
+                    db.select({
+                        id: integrations.id,
+                        provider: integrations.provider,
+                        externalAccountId: integrations.externalAccountId,
+                    }).from(integrations).where(eq(integrations.clientId, input.clientId)),
+
+                    input.devProjectId
+                        ? db.select({ id: riskScenarios.id }).from(riskScenarios).where(and(eq(riskScenarios.clientId, input.clientId), eq(riskScenarios.devProjectId, input.devProjectId)))
+                        : Promise.resolve([]),
+
+                    input.devProjectId
+                        ? db.select({ id: threatModels.id }).from(threatModels).where(and(eq(threatModels.clientId, input.clientId), eq(threatModels.devProjectId, input.devProjectId)))
+                        : Promise.resolve([]),
+
+                    input.devProjectId
+                        ? db.select().from(projectTasks).where(and(
+                            eq(projectTasks.clientId, input.clientId),
+                            eq(projectTasks.sourceType, "dev_project"),
+                            eq(projectTasks.sourceId, input.devProjectId)
+                        )).orderBy(desc(projectTasks.createdAt))
+                        : Promise.resolve([]),
+
+                    input.devProjectId
+                        ? db.select().from(evidence).where(and(
+                            eq(evidence.clientId, input.clientId),
+                            or(
+                                eq(evidence.systemId, `dev-project-${input.devProjectId}`),
+                                like(evidence.evidenceId, `TM-%`)
+                            )
+                        )).orderBy(desc(evidence.updatedAt)).limit(50)
+                        : Promise.resolve([]),
+                ]);
+
+                const projectScenarioIdSet = new Set((projectScenarioRows as any[]).map((r) => r.id));
+                const linkedRiskAssessments = input.devProjectId
+                    ? assessmentRows.filter((a: any) => a.riskId && projectScenarioIdSet.has(a.riskId))
+                    : assessmentRows;
+
+                const modelIdPrefixes = new Set((projectModelRows as any[]).map((m) => `TM-${m.id}`));
+                const filteredEvidence = input.devProjectId
+                    ? (evidenceRows as any[]).filter((ev) =>
+                        ev.systemId === `dev-project-${input.devProjectId}` || modelIdPrefixes.has(ev.evidenceId)
+                    )
+                    : evidenceRows;
+
+                return {
+                    assets: (assetRows as any[]).map((a) => {
+                        const maxVal = Math.max(a.valuationC || 0, a.valuationI || 0, a.valuationA || 0);
+                        const criticality = maxVal >= 5 ? "Critical" : maxVal >= 4 ? "High" : maxVal >= 3 ? "Medium" : "Low";
+                        return { ...a, criticality };
+                    }),
+                    aiSystems: aiRows,
+                    vendors: vendorRows,
+                    securityProjects: (secProjects as any[]).map((p) => ({
+                        ...p,
+                        targetEndDate: p.endDate,
+                    })),
+                    threats: threatRows,
+                    linkedRiskAssessments,
+                    tasks: taskRows,
+                    workspaceControls: controlRows,
+                    assurancePosture: computeAssurancePostureFromControls(controlRows as any),
+                    assuranceMappings: devMappingRows,
+                    scvsMonitors: [],
+                    projectEvidence: filteredEvidence,
+                    integrations: integrationRows.map((i: any) => ({
+                        id: i.id,
+                        provider: i.provider,
+                        connected: true,
+                        externalAccountId: i.externalAccountId,
+                    })),
+                };
+            }),
+
+        updateTaskStatus: clientProcedure
+            .input(z.object({
+                clientId: z.number(),
+                taskId: z.number(),
+                status: z.enum(["backlog", "todo", "in_progress", "review", "done"]),
+            }))
+            .mutation(async ({ input, ctx }: any) => {
+                const access = await authorizeWorkspace(ctx, input.clientId, undefined, { type: "mutation" });
+                if (!canEditWorkspace(access.clientRole)) {
+                    throw new TRPCError({ code: "FORBIDDEN", message: "Read-only workspace access" });
+                }
+                const db = await getDb();
+                const [updated] = await db.update(projectTasks)
+                    .set({
+                        status: input.status,
+                        completedAt: input.status === "done" ? new Date() : null,
+                        updatedAt: new Date(),
+                    } as any)
+                    .where(and(eq(projectTasks.id, input.taskId), eq(projectTasks.clientId, input.clientId)))
+                    .returning();
+                if (!updated) throw new TRPCError({ code: "NOT_FOUND", message: "Task not found" });
+                return updated;
+            }),
+
+        linkControl: clientProcedure
+            .input(z.object({
+                clientId: z.number(),
+                devProjectId: z.number(),
+                clientControlId: z.number(),
+                controlCode: z.string(),
+                controlName: z.string(),
+                framework: z.string(),
+                status: z.enum(["implemented", "in_progress", "planned", "not_applicable"]).default("implemented"),
+                notes: z.string().optional(),
+            }))
+            .mutation(async ({ input, ctx }: any) => {
+                const access = await authorizeWorkspace(ctx, input.clientId, undefined, { type: "mutation" });
+                if (!canEditWorkspace(access.clientRole)) {
+                    throw new TRPCError({ code: "FORBIDDEN", message: "Read-only workspace access" });
+                }
+                const db = await getDb();
+
+                const existing = await db.select()
+                    .from(projectComplianceMappings)
+                    .where(and(
+                        eq(projectComplianceMappings.devProjectId, input.devProjectId),
+                        eq(projectComplianceMappings.framework, input.framework),
+                        eq(projectComplianceMappings.requirementId, input.controlCode)
+                    ));
+
+                const noteText = input.notes || `Linked workspace control #${input.clientControlId}: ${input.controlName}`;
+
+                if (existing.length > 0) {
+                    const [updated] = await db.update(projectComplianceMappings)
+                        .set({ status: input.status, notes: noteText, updatedAt: new Date() })
+                        .where(eq(projectComplianceMappings.id, existing[0].id))
+                        .returning();
+                    return updated;
+                }
+
+                const [inserted] = await db.insert(projectComplianceMappings).values({
+                    devProjectId: input.devProjectId,
+                    framework: input.framework,
+                    requirementId: input.controlCode,
+                    status: input.status,
+                    notes: noteText,
+                }).returning();
+
+                await logActivity({
+                    userId: ctx.user.id,
+                    clientId: input.clientId,
+                    action: "update",
+                    entityType: "dev_project",
+                    entityId: input.devProjectId,
+                    details: { action: "linked_control", controlCode: input.controlCode, framework: input.framework },
+                });
+
+                return inserted;
             }),
 
         get: clientProcedure
@@ -37,6 +390,7 @@ export const createDevProjectsRouter = (t: any, clientProcedure: any) => {
             }))
             .query(async ({ input }: any) => {
                 const db = await getDb();
+                await ensureThreatModelMethodologyColumn(db);
                 const [project] = await db.select()
                     .from(devProjects)
                     .where(and(eq(devProjects.id, input.id), eq(devProjects.clientId, input.clientId)));
@@ -114,14 +468,15 @@ export const createDevProjectsRouter = (t: any, clientProcedure: any) => {
                 return updated;
             }),
 
-        delete: clientProcedure
+        delete: clientProcedure.use(checkClientEditor)
             .input(z.object({
                 id: z.number(),
                 clientId: z.number(),
             }))
             .mutation(async ({ input, ctx }: any) => {
-                await requireWorkspaceRole({ user: ctx.user, clientId: input.clientId, minRole: "editor" });
                 const db = await getDb();
+
+                // Check permissions?
 
                 await db.delete(devProjects)
                     .where(and(eq(devProjects.id, input.id), eq(devProjects.clientId, input.clientId)));
@@ -203,11 +558,7 @@ export const createDevProjectsRouter = (t: any, clientProcedure: any) => {
                 if (updates.likelihood !== undefined && updates.impact !== undefined) {
                     const score = updates.likelihood * updates.impact;
                     updates.inherentScore = score;
-                    // Standard matrix (1-25)
-                    if (score >= 15) updates.inherentRisk = "Critical";
-                    else if (score >= 9) updates.inherentRisk = "High";
-                    else if (score >= 4) updates.inherentRisk = "Medium";
-                    else updates.inherentRisk = "Low";
+                    updates.inherentRisk = getMatrixScoreLevel(score);
                 }
                 console.log(`[updateRisk] Calculated updates:`, updates);
 
@@ -215,17 +566,9 @@ export const createDevProjectsRouter = (t: any, clientProcedure: any) => {
                 if (updates.residualLikelihood !== undefined && updates.residualImpact !== undefined) {
                     const score = updates.residualLikelihood * updates.residualImpact;
                     updates.residualScore = score;
-                    if (score >= 15) updates.residualRisk = "Critical";
-                    else if (score >= 9) updates.residualRisk = "High";
-                    else if (score >= 4) updates.residualRisk = "Medium";
-                    else updates.residualRisk = "Low";
+                    updates.residualRisk = getMatrixScoreLevel(score);
                 } else if (updates.residualScore !== undefined) {
-                    // Fallback to manual score calculation if only score is provided
-                    const score = updates.residualScore;
-                    if (score >= 15) updates.residualRisk = "Critical";
-                    else if (score >= 9) updates.residualRisk = "High";
-                    else if (score >= 4) updates.residualRisk = "Medium";
-                    else updates.residualRisk = "Low";
+                    updates.residualRisk = getMatrixScoreLevel(updates.residualScore);
                 }
 
                 const [updated] = await db.update(riskScenarios)
@@ -252,11 +595,42 @@ export const createDevProjectsRouter = (t: any, clientProcedure: any) => {
                     ))
                     .returning();
 
+                if (updated) {
+                    const normalizedStatus = (updates.status || "").toLowerCase();
+                    const mappedAssessmentStatus =
+                        normalizedStatus === "mitigated" || normalizedStatus === "closed" || normalizedStatus === "treated"
+                            ? "treated"
+                            : normalizedStatus === "accepted"
+                                ? "accepted"
+                                : normalizedStatus === "identified" || normalizedStatus === "open"
+                                    ? "draft"
+                                    : "reviewed";
+
+                    await db.update(riskAssessments)
+                        .set({
+                            ...(updates.title ? { title: updates.title } : {}),
+                            ...(updates.description !== undefined ? { threatDescription: updates.description } : {}),
+                            ...(updates.owner !== undefined ? { riskOwner: updates.owner } : {}),
+                            ...(updates.likelihood !== undefined ? { likelihood: String(updates.likelihood) } : {}),
+                            ...(updates.impact !== undefined ? { impact: String(updates.impact) } : {}),
+                            ...(updates.inherentScore !== undefined ? { inherentScore: updates.inherentScore } : {}),
+                            ...(updates.inherentRisk !== undefined ? { inherentRisk: updates.inherentRisk } : {}),
+                            ...(updates.residualScore !== undefined ? { residualScore: updates.residualScore } : {}),
+                            ...(updates.residualRisk !== undefined ? { residualRisk: updates.residualRisk } : {}),
+                            ...(updates.status !== undefined ? { status: mappedAssessmentStatus } : {}),
+                            updatedAt: new Date(),
+                        } as any)
+                        .where(and(
+                            eq(riskAssessments.clientId, clientId),
+                            eq(riskAssessments.riskId, id)
+                        ));
+                }
+
                 if (!updated) {
                     console.error(`[updateRisk] Update failed - no record found for id=${id}, clientId=${clientId}`);
                     throw new TRPCError({
                         code: 'NOT_FOUND',
-                        message: 'Risk record not found or update failed'
+                        message: uiText(chromeLocale(), "riskRecordNotFoundOrUpdateFailed")
                     });
                 }
 
@@ -285,19 +659,28 @@ export const createDevProjectsRouter = (t: any, clientProcedure: any) => {
                 clientId: z.number(),
             }))
             .mutation(async ({ input, ctx }: any) => {
-                const access = await requireOwnedRow({
-                    user: ctx.user,
-                    table: riskScenarios,
-                    id: input.id,
-                    suppliedClientId: input.clientId,
-                    minRole: "editor",
-                });
                 const db = await getDb();
+                const [scenario] = await db.select({ clientId: riskScenarios.clientId })
+                    .from(riskScenarios)
+                    .where(eq(riskScenarios.id, input.id))
+                    .limit(1);
+                if (!scenario) {
+                    throw new TRPCError({ code: "NOT_FOUND", message: uiText(chromeLocale(), "recordNotFound") });
+                }
+                assertSameWorkspace(scenario.clientId, input.clientId);
+                const access = await authorizeWorkspace(ctx, scenario.clientId, undefined, { type: "mutation" });
+                if (!canEditWorkspace(access.clientRole)) {
+                    throw new TRPCError({ code: "FORBIDDEN", message: uiText(chromeLocale(), "readOnlyAccess") });
+                }
+
                 await db.delete(riskTreatments)
                     .where(eq(riskTreatments.riskScenarioId, input.id));
 
+                await db.delete(riskAssessments)
+                    .where(and(eq(riskAssessments.riskId, input.id), eq(riskAssessments.clientId, scenario.clientId)));
+
                 await db.delete(riskScenarios)
-                    .where(and(eq(riskScenarios.id, input.id), eq(riskScenarios.clientId, access.clientId)));
+                    .where(and(eq(riskScenarios.id, input.id), eq(riskScenarios.clientId, scenario.clientId)));
 
                 await logActivity({
                     userId: ctx.user.id,
@@ -387,6 +770,266 @@ export const createDevProjectsRouter = (t: any, clientProcedure: any) => {
                 return await db.select()
                     .from(projectComplianceMappings)
                     .where(eq(projectComplianceMappings.devProjectId, input.devProjectId));
+            }),
+
+        bulkUpdateRiskStatus: clientProcedure
+            .use(checkClientEditor)
+            .input(z.object({
+                clientId: z.number(),
+                devProjectId: z.number(),
+                riskScenarioIds: z.array(z.number()).min(1),
+                status: z.enum(["mitigated", "accepted", "transferred", "closed", "open"]),
+                rationale: z.string().optional(),
+            }))
+            .mutation(async ({ input, ctx }: any) => {
+                const db = await getDb();
+
+                const scenarios = await db.select()
+                    .from(riskScenarios)
+                    .where(and(
+                        eq(riskScenarios.clientId, input.clientId),
+                        eq(riskScenarios.devProjectId, input.devProjectId),
+                        inArray(riskScenarios.id, input.riskScenarioIds)
+                    ));
+
+                if (scenarios.length === 0) {
+                    throw new TRPCError({ code: "NOT_FOUND", message: "No matching project risks found" });
+                }
+
+                const now = new Date();
+                for (const sc of scenarios) {
+                    const inherentScore = Number(sc.inherentScore || (Number(sc.likelihood || 3) * Number(sc.impact || 3)));
+                    const isMitigated = input.status === "mitigated" || input.status === "closed";
+                    const computedResidualScore = isMitigated
+                        ? Math.max(1, Math.min(inherentScore, Math.round(inherentScore / 3)))
+                        : (sc.residualScore ?? inherentScore);
+                    const computedResidualRisk = getMatrixScoreLevel(computedResidualScore);
+
+                    const scenarioPatch: Record<string, any> = {
+                        status: input.status,
+                        residualScore: computedResidualScore,
+                        residualRisk: computedResidualRisk,
+                        updatedAt: now,
+                    };
+                    if (input.rationale?.trim()) {
+                        const prefix = input.status === "accepted" ? "[Risk Acceptance]" : `[${input.status.toUpperCase()}]`;
+                        scenarioPatch.customMitigationPlan = sc.customMitigationPlan
+                            ? `${sc.customMitigationPlan}\n${prefix} ${input.rationale.trim()}`
+                            : `${prefix} ${input.rationale.trim()}`;
+                    }
+
+                    await db.update(riskScenarios)
+                        .set(scenarioPatch as any)
+                        .where(and(eq(riskScenarios.id, sc.id), eq(riskScenarios.clientId, input.clientId)));
+
+                    await db.update(riskAssessments)
+                        .set({
+                            status: input.status,
+                            residualScore: computedResidualScore,
+                            residualRisk: computedResidualRisk,
+                            updatedAt: now,
+                        } as any)
+                        .where(and(eq(riskAssessments.riskId, sc.id), eq(riskAssessments.clientId, input.clientId)));
+                }
+
+                await logActivity({
+                    userId: ctx.user.id,
+                    clientId: input.clientId,
+                    action: "update",
+                    entityType: "dev_project_risks",
+                    entityId: input.devProjectId,
+                    details: {
+                        status: input.status,
+                        updatedCount: scenarios.length,
+                        riskScenarioIds: scenarios.map((s: any) => s.id),
+                    },
+                });
+
+                return {
+                    updatedCount: scenarios.length,
+                    status: input.status,
+                };
+            }),
+
+        completeLaunchSignOff: clientProcedure
+            .use(checkClientEditor)
+            .input(z.object({
+                clientId: z.number(),
+                devProjectId: z.number(),
+                approverName: z.string().min(1),
+                releaseVersion: z.string().optional(),
+                signOffNotes: z.string().optional(),
+                openRiskAction: z.enum(["keep_open", "mark_mitigated", "mark_accepted"]).default("keep_open"),
+                acceptanceRationale: z.string().optional(),
+                markThreatModelsCompleted: z.boolean().default(true),
+            }))
+            .mutation(async ({ input, ctx }: any) => {
+                const db = await getDb();
+
+                const [proj] = await db.select()
+                    .from(devProjects)
+                    .where(and(eq(devProjects.id, input.devProjectId), eq(devProjects.clientId, input.clientId)))
+                    .limit(1);
+
+                if (!proj) {
+                    throw new TRPCError({ code: "NOT_FOUND", message: "Application project not found" });
+                }
+
+                const [scenarios, models, tasks, mappings] = await Promise.all([
+                    db.select().from(riskScenarios).where(and(
+                        eq(riskScenarios.clientId, input.clientId),
+                        eq(riskScenarios.devProjectId, input.devProjectId)
+                    )),
+                    db.select().from(threatModels).where(and(
+                        eq(threatModels.clientId, input.clientId),
+                        eq(threatModels.devProjectId, input.devProjectId)
+                    )),
+                    db.select().from(projectTasks).where(and(
+                        eq(projectTasks.clientId, input.clientId),
+                        eq(projectTasks.sourceType, "dev_project"),
+                        eq(projectTasks.sourceId, input.devProjectId)
+                    )),
+                    db.select().from(projectComplianceMappings).where(
+                        eq(projectComplianceMappings.devProjectId, input.devProjectId)
+                    ),
+                ]);
+
+                const closedStatuses = new Set(["mitigated", "closed", "treated", "accepted", "transferred"]);
+                const openScenarios = scenarios.filter((s: any) => !closedStatuses.has(String(s.status || "").toLowerCase()));
+                const now = new Date();
+                let transitionedRisks = 0;
+
+                if (input.openRiskAction !== "keep_open" && openScenarios.length > 0) {
+                    const targetStatus = input.openRiskAction === "mark_mitigated" ? "mitigated" : "accepted";
+                    for (const sc of openScenarios) {
+                        const inherentScore = Number(sc.inherentScore || (Number(sc.likelihood || 3) * Number(sc.impact || 3)));
+                        const nextResidualScore = targetStatus === "mitigated"
+                            ? Math.max(1, Math.min(inherentScore, Math.round(inherentScore / 3)))
+                            : (sc.residualScore ?? inherentScore);
+                        const nextResidualRisk = getMatrixScoreLevel(nextResidualScore);
+
+                        const noteLine = targetStatus === "accepted" && input.acceptanceRationale?.trim()
+                            ? `[Launch Risk Acceptance by ${input.approverName.trim()}]: ${input.acceptanceRationale.trim()}`
+                            : `[Launch Sign-Off Mitigated by ${input.approverName.trim()}]`;
+
+                        await db.update(riskScenarios)
+                            .set({
+                                status: targetStatus,
+                                residualScore: nextResidualScore,
+                                residualRisk: nextResidualRisk,
+                                customMitigationPlan: sc.customMitigationPlan
+                                    ? `${sc.customMitigationPlan}\n${noteLine}`
+                                    : noteLine,
+                                updatedAt: now,
+                            } as any)
+                            .where(and(eq(riskScenarios.id, sc.id), eq(riskScenarios.clientId, input.clientId)));
+
+                        await db.update(riskAssessments)
+                            .set({
+                                status: targetStatus,
+                                residualScore: nextResidualScore,
+                                residualRisk: nextResidualRisk,
+                                updatedAt: now,
+                            } as any)
+                            .where(and(eq(riskAssessments.riskId, sc.id), eq(riskAssessments.clientId, input.clientId)));
+
+                        transitionedRisks++;
+                    }
+                }
+
+                let completedModels = 0;
+                if (input.markThreatModelsCompleted && models.length > 0) {
+                    const activeModels = models.filter((m: any) => m.status !== "completed");
+                    if (activeModels.length > 0) {
+                        await db.update(threatModels)
+                            .set({ status: "completed", updatedAt: now } as any)
+                            .where(and(
+                                eq(threatModels.clientId, input.clientId),
+                                eq(threatModels.devProjectId, input.devProjectId)
+                            ));
+                        completedModels = activeModels.length;
+                    }
+                }
+
+                const remainingOpenCount = input.openRiskAction === "keep_open" ? openScenarios.length : 0;
+                const mitigatedOrAcceptedCount = scenarios.length - remainingOpenCount;
+                const doneTasksCount = tasks.filter((t: any) => t.status === "done").length;
+
+                const evidenceCode = `LAUNCH-APP-${input.devProjectId}`;
+                const summaryLines = [
+                    `Application: ${proj.name}${input.releaseVersion ? ` (${input.releaseVersion.trim()})` : ""}`,
+                    `Approved By: ${input.approverName.trim()}`,
+                    `Sign-Off Date: ${now.toISOString()}`,
+                    `Threat Models: ${models.length} (${input.markThreatModelsCompleted ? models.length : models.filter((m: any) => m.status === "completed").length} completed)`,
+                    `Risks: ${scenarios.length} total · ${mitigatedOrAcceptedCount} mitigated/accepted · ${remainingOpenCount} open`,
+                    `Remediation Tasks: ${doneTasksCount}/${tasks.length} completed`,
+                    `Mapped Controls: ${mappings.length}`,
+                    ...(input.acceptanceRationale?.trim() ? [`Risk Acceptance Rationale: ${input.acceptanceRationale.trim()}`] : []),
+                    ...(input.signOffNotes?.trim() ? [`Notes: ${input.signOffNotes.trim()}`] : []),
+                ].join("\n");
+
+                const [existingSignOff] = await db.select()
+                    .from(evidence)
+                    .where(and(eq(evidence.clientId, input.clientId), eq(evidence.evidenceId, evidenceCode)))
+                    .limit(1);
+
+                const [preferredControl] = await db.select({ id: clientControls.id })
+                    .from(clientControls)
+                    .where(eq(clientControls.clientId, input.clientId))
+                    .limit(1);
+
+                if (existingSignOff) {
+                    await db.update(evidence)
+                        .set({
+                            title: `Launch Security Sign-Off: ${proj.name}${input.releaseVersion ? ` (${input.releaseVersion.trim()})` : ""}`,
+                            description: summaryLines,
+                            status: "verified",
+                            systemId: `dev-project-${input.devProjectId}`,
+                            lastVerified: now,
+                            updatedAt: now,
+                        } as any)
+                        .where(eq(evidence.id, existingSignOff.id));
+                } else if (preferredControl?.id) {
+                    await db.insert(evidence).values({
+                        clientId: input.clientId,
+                        clientControlId: preferredControl.id,
+                        evidenceId: evidenceCode,
+                        title: `Launch Security Sign-Off: ${proj.name}${input.releaseVersion ? ` (${input.releaseVersion.trim()})` : ""}`,
+                        description: summaryLines,
+                        type: "Launch Security Sign-Off",
+                        framework: "AppSec",
+                        status: "verified",
+                        systemId: `dev-project-${input.devProjectId}`,
+                        owner: input.approverName.trim(),
+                        lastVerified: now,
+                        createdAt: now,
+                        updatedAt: now,
+                    } as any);
+                }
+
+                await logActivity({
+                    userId: ctx.user.id,
+                    clientId: input.clientId,
+                    action: "approve",
+                    entityType: "dev_project_launch_signoff",
+                    entityId: input.devProjectId,
+                    details: {
+                        evidenceCode,
+                        approverName: input.approverName.trim(),
+                        releaseVersion: input.releaseVersion?.trim() || null,
+                        openRiskAction: input.openRiskAction,
+                        transitionedRisks,
+                        completedModels,
+                    },
+                });
+
+                return {
+                    success: true,
+                    evidenceCode,
+                    transitionedRisks,
+                    completedModels,
+                    signedOffAt: now.toISOString(),
+                };
             }),
     });
 };

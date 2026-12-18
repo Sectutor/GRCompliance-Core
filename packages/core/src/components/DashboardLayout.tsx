@@ -659,7 +659,7 @@ function DashboardLayoutContent({
       items: [
         { icon: Shield, label: "Security Projects", path: "/projects" },
         { icon: Brain, label: "AI Governance", path: "/ai-governance", isPremium: true },
-        { icon: Code, label: "Threat Modeling", path: "/dev/projects", isPremium: true },
+        { icon: Code, label: "Threat Modeling", path: "/dev/projects" },
       ]
     });
 

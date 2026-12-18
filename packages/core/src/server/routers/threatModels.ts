@@ -1,14 +1,217 @@
+import { uiText, chromeLocale } from "../../i18n/chromeLocale";
 
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { getDb } from "../../db";
-import { threatModels, threatModelComponents, riskScenarios, devProjects, riskTreatments, threatModelDataFlows, riskAssessments, frameworkRequirements } from "../../schema";
-import { eq, and, desc, or } from "drizzle-orm";
+import { threatModels, threatModelComponents, riskScenarios, devProjects, riskTreatments, threatModelDataFlows, riskAssessments, frameworkRequirements, threats, evidence, evidenceFiles, clientControls, controls, projectComplianceMappings, aiSystems, aiImpactAssessments } from "../../schema";
+import { eq, and, desc, or, inArray, sql } from "drizzle-orm";
+import { threatComponentClientId, threatFlowClientId, threatModelClientId } from "../recordOwners";
+import { recordProcedure } from "../trpc";
+import { bindRecordWorkspace } from "../workspaceAccess";
+function buildTenantUploadKey(clientId: number, filename: string, folder: unknown, unique: string): string {
+    const segment = String(folder || "uploads").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64) || "uploads";
+    const safeFilename = String(filename || "file")
+        .replace(/[/\\:*?"<>|]/g, "_")
+        .replace(/\.\./g, "")
+        .replace(/^\.+/, "")
+        .substring(0, 255) || "file";
+    return `clients/${clientId}/${segment}/${unique}-${safeFilename}`;
+}
+import { storagePut } from "../../storage";
 import { logActivity } from "../../lib/audit";
-import { loadRowById, requireRecordWorkspace } from "../recordAccess";
-import { recordProcedure as rowProcedure, requirePremiumEdition } from "../trpc";
+import {
+    isBoundaryType,
+    parseComponentMeta,
+    formatBoundaryDescription,
+    detectBoundaryCrossings,
+    buildThreatDragonV2Json,
+    parseThreatDragonJson,
+} from "../../lib/threatDragonSync";
+import {
+    collectAiThreatRulesForModel,
+    extractAiSystemIdsFromComponents,
+    inferAiGovernanceMetadata,
+    isAiComponentType,
+    isAiMethodology,
+    mergeAiSystemTag,
+    parseLinkedAiSystemIds,
+} from "../../lib/aiThreatModeling";
+import {
+    collectExtendedMethodologyThreats,
+    computeDreadMetrics,
+    defaultDreadForCategory,
+} from "../../lib/threatMethodologies";
+import {
+    deriveAssuranceMappingsForThreatModel,
+    AssuranceControlRecommendation,
+} from "../../lib/assuranceThreatBridge";
+import { llmService } from "../../lib/llm/service";
+import {
+    extractJsonFromLlmText,
+    normalizeAndLayoutGeneratedDfd,
+    parseTechnicalSpecDeterministic,
+} from "../../lib/aiDfdGenerator";
 
-import { calculateResidualScore, scoreToRiskLevel } from "../../lib/riskCalculations";
+async function resolvePreferredAssuranceClientControlId(
+    db: any,
+    clientId: number,
+    recommendations: AssuranceControlRecommendation[]
+): Promise<number | null> {
+    const preferredIds = recommendations.map((r) => r.requirementId);
+    if (preferredIds.length > 0) {
+        const matched = await db.select({
+            id: clientControls.id,
+            code: controls.controlId,
+        })
+            .from(clientControls)
+            .innerJoin(controls, eq(clientControls.controlId, controls.id))
+            .where(and(eq(clientControls.clientId, clientId), inArray(controls.controlId, preferredIds)))
+            .limit(1);
+        if (matched.length > 0) return matched[0].id;
+    }
+
+    const [fallback] = await db.select({ id: clientControls.id })
+        .from(clientControls)
+        .where(eq(clientControls.clientId, clientId))
+        .limit(1);
+    return fallback?.id ?? null;
+}
+
+async function syncAssuranceComplianceMappings(
+    db: any,
+    params: {
+        devProjectId?: number | null;
+        projectId?: number | null;
+        evidenceId?: number | null;
+        recommendations: AssuranceControlRecommendation[];
+    }
+): Promise<number> {
+    if ((!params.devProjectId && !params.projectId) || params.recommendations.length === 0) return 0;
+
+    const existingRows = params.devProjectId
+        ? await db.select().from(projectComplianceMappings).where(eq(projectComplianceMappings.devProjectId, params.devProjectId))
+        : await db.select().from(projectComplianceMappings).where(eq(projectComplianceMappings.projectId, params.projectId!));
+
+    const existingKeys = new Set(
+        (existingRows as any[]).map((r) => `${String(r.framework || "").toLowerCase()}::${String(r.requirementId || "").toUpperCase()}`)
+    );
+
+    let synced = 0;
+    for (const rec of params.recommendations) {
+        const key = `${rec.frameworkName.toLowerCase()}::${rec.requirementId.toUpperCase()}`;
+        if (existingKeys.has(key)) continue;
+        existingKeys.add(key);
+
+        await db.insert(projectComplianceMappings).values({
+            devProjectId: params.devProjectId ?? null,
+            projectId: params.projectId ?? null,
+            framework: rec.frameworkName,
+            requirementId: rec.requirementId,
+            status: "pending",
+            evidenceId: params.evidenceId ?? null,
+            notes: `Auto-mapped from Threat Modeling: ${rec.title} — ${rec.reason}`,
+        } as any);
+        synced++;
+    }
+    return synced;
+}
+
+async function persistBlueprintGraph(
+    db: any,
+    params: {
+        threatModelId: number;
+        clearExisting?: boolean;
+        components: Array<{
+            tempId: string;
+            name: string;
+            type: string;
+            description?: string;
+            x: number;
+            y: number;
+            width?: number;
+            height?: number;
+            zone?: string;
+        }>;
+        flows: Array<{
+            sourceTempId: string;
+            targetTempId: string;
+            protocol: string;
+            isEncrypted: boolean;
+            description?: string;
+        }>;
+    }
+): Promise<{ createdComponents: number; createdFlows: number }> {
+    if (params.clearExisting) {
+        await db.delete(threatModelDataFlows).where(eq(threatModelDataFlows.threatModelId, params.threatModelId));
+        await db.delete(threatModelComponents).where(eq(threatModelComponents.threatModelId, params.threatModelId));
+    }
+
+    const existing = await db.select()
+        .from(threatModelComponents)
+        .where(eq(threatModelComponents.threatModelId, params.threatModelId));
+
+    const idByTemp = new Map<string, number>();
+    const existingByName = new Map<string, number>(
+        existing.map((c: any) => [String(c.name || "").trim().toLowerCase(), c.id])
+    );
+
+    let createdComponents = 0;
+    for (const c of params.components) {
+        const existingId = existingByName.get(c.name.trim().toLowerCase());
+        if (existingId && !params.clearExisting) {
+            idByTemp.set(c.tempId, existingId);
+            continue;
+        }
+
+        const finalDesc = isBoundaryType(c.type)
+            ? formatBoundaryDescription(c.width ?? 440, c.height ?? 280, c.zone || c.name, c.description)
+            : c.description;
+
+        const [inserted] = await db.insert(threatModelComponents)
+            .values({
+                threatModelId: params.threatModelId,
+                name: c.name,
+                type: c.type,
+                description: finalDesc,
+                x: Math.round(c.x),
+                y: Math.round(c.y),
+            } as any)
+            .returning();
+        idByTemp.set(c.tempId, inserted.id);
+        createdComponents++;
+    }
+
+    let createdFlows = 0;
+    for (const f of params.flows) {
+        const srcId = idByTemp.get(f.sourceTempId);
+        const tgtId = idByTemp.get(f.targetTempId);
+        if (!srcId || !tgtId || srcId === tgtId) continue;
+        await db.insert(threatModelDataFlows).values({
+            threatModelId: params.threatModelId,
+            sourceComponentId: srcId,
+            targetComponentId: tgtId,
+            protocol: f.protocol,
+            isEncrypted: f.isEncrypted,
+            description: f.description,
+        } as any);
+        createdFlows++;
+    }
+
+    return { createdComponents, createdFlows };
+}
+
+let methodologyColEnsured = false;
+export async function ensureThreatModelMethodologyColumn(db: any) {
+    if (methodologyColEnsured) return;
+    try {
+        await db.execute(sql`ALTER TABLE threat_models ADD COLUMN IF NOT EXISTS methodology_data jsonb`);
+        methodologyColEnsured = true;
+    } catch (err) {
+        console.warn("[threatModels] methodology_data column check warning:", err);
+    }
+}
+
+import { calculateResidualScore, getMatrixScoreLevel } from "../../lib/riskCalculations";
 
 // Basic STRIDE mapping logic
 const STRIDE_MAPPING: Record<string, any[]> = {
@@ -786,33 +989,21 @@ const LINDDUN_MAPPING: Record<string, any[]> = {
 
 };
 
-async function requireThreatPart(user: any, table: any, id: number) {
-    return requireRecordWorkspace({
-        user,
-        minRole: "editor",
-        loadRow: async () => {
-            const part = await loadRowById<any>(table, table.id, id);
-            if (!part) return null;
-            const model = await loadRowById<any>(threatModels, threatModels.id, part.threatModelId);
-            if (!model) return null;
-            return { ...part, clientId: model.clientId };
-        },
-        workspaceId: (row) => row.clientId,
-    });
-}
-
-export const createThreatModelsRouter = (t: any, clientProcedure: any, recordProcedure = rowProcedure.use(requirePremiumEdition)) => {
+export const createThreatModelsRouter = (t: any, clientProcedure: any) => {
     return t.router({
         create: clientProcedure
             .input(z.object({
                 clientId: z.coerce.number(),
                 devProjectId: z.coerce.number().optional(),
                 projectId: z.coerce.number().optional(),
+                aiSystemId: z.coerce.number().optional(),
                 name: z.string(),
                 methodology: z.string().default('STRIDE'),
+                methodologyData: z.record(z.string(), z.any()).optional(),
             }))
             .mutation(async ({ input, ctx }: any) => {
                 const db = await getDb();
+                await ensureThreatModelMethodologyColumn(db);
 
                 const [newModel] = await db.insert(threatModels)
                     .values({
@@ -821,9 +1012,23 @@ export const createThreatModelsRouter = (t: any, clientProcedure: any, recordPro
                         projectId: input.projectId,
                         name: input.name,
                         methodology: input.methodology,
+                        methodologyData: input.methodologyData ?? null,
                         status: 'active'
                     } as any)
                     .returning();
+
+                if (input.aiSystemId && input.devProjectId) {
+                    const [dp] = await db.select()
+                        .from(devProjects)
+                        .where(and(eq(devProjects.id, input.devProjectId), eq(devProjects.clientId, input.clientId)))
+                        .limit(1);
+                    if (dp) {
+                        const nextStack = mergeAiSystemTag(dp.techStack as string[] | null, input.aiSystemId);
+                        await db.update(devProjects)
+                            .set({ techStack: nextStack, updatedAt: new Date() })
+                            .where(eq(devProjects.id, dp.id));
+                    }
+                }
 
                 await logActivity({
                     userId: ctx.user.id,
@@ -831,7 +1036,7 @@ export const createThreatModelsRouter = (t: any, clientProcedure: any, recordPro
                     action: "create",
                     entityType: "threat_model",
                     entityId: newModel.id,
-                    details: { name: newModel.name }
+                    details: { name: newModel.name, methodology: newModel.methodology, aiSystemId: input.aiSystemId ?? null }
                 });
 
                 return newModel;
@@ -844,9 +1049,10 @@ export const createThreatModelsRouter = (t: any, clientProcedure: any, recordPro
             }))
             .query(async ({ input }: any) => {
                 const db = await getDb();
+                await ensureThreatModelMethodologyColumn(db);
                 const [model] = await db.select().from(threatModels).where(and(eq(threatModels.id, input.id), eq(threatModels.clientId, input.clientId)));
 
-                if (!model) throw new TRPCError({ code: 'NOT_FOUND', message: 'Threat model not found' });
+                if (!model) throw new TRPCError({ code: 'NOT_FOUND', message: uiText(chromeLocale(), "threatModelNotFound") });
 
                 const components = await db.select().from(threatModelComponents).where(eq(threatModelComponents.threatModelId, input.id));
                 const flows = await db.select().from(threatModelDataFlows).where(eq(threatModelDataFlows.threatModelId, input.id));
@@ -861,35 +1067,102 @@ export const createThreatModelsRouter = (t: any, clientProcedure: any, recordPro
                     };
                 }));
 
-                return { ...model, components, flows, risks: risksWithMitigations };
+                // Resolve linked AI Systems from devProject techStack, component tags, and committed risk assessments
+                const aiIds = new Set<number>(extractAiSystemIdsFromComponents(components));
+                if (model.devProjectId) {
+                    const [dp] = await db.select({ techStack: devProjects.techStack })
+                        .from(devProjects)
+                        .where(and(eq(devProjects.id, model.devProjectId), eq(devProjects.clientId, input.clientId)))
+                        .limit(1);
+                    for (const id of parseLinkedAiSystemIds(dp?.techStack as string[] | null)) aiIds.add(id);
+                }
+                const scenarioIds = risks.map((r: any) => r.id);
+                if (scenarioIds.length > 0) {
+                    const raRows = await db.select({ aiSystemId: riskAssessments.aiSystemId })
+                        .from(riskAssessments)
+                        .where(and(eq(riskAssessments.clientId, input.clientId), inArray(riskAssessments.riskId, scenarioIds)));
+                    for (const r of raRows) {
+                        if (r.aiSystemId) aiIds.add(r.aiSystemId);
+                    }
+                }
+
+                const linkedAiSystems = aiIds.size > 0
+                    ? await db.select({
+                        id: aiSystems.id,
+                        name: aiSystems.name,
+                        riskLevel: aiSystems.riskLevel,
+                        euAiActClass: aiSystems.euAiActClass,
+                        modelNameVersion: aiSystems.modelNameVersion,
+                        status: aiSystems.status,
+                    }).from(aiSystems).where(and(eq(aiSystems.clientId, input.clientId), inArray(aiSystems.id, Array.from(aiIds))))
+                    : [];
+
+                return { ...model, components, flows, risks: risksWithMitigations, linkedAiSystems };
             }),
 
-        addComponent: clientProcedure
+        saveMethodologyData: recordProcedure
+            .use(bindRecordWorkspace(threatModelClientId, { minRole: "editor" }))
             .input(z.object({
                 threatModelId: z.coerce.number(),
-                name: z.string(),
-                type: z.string(),
-                description: z.string().optional(),
+                clientId: z.number().optional(),
+                patch: z.record(z.string(), z.any()),
             }))
             .mutation(async ({ input }: any) => {
                 const db = await getDb();
+                await ensureThreatModelMethodologyColumn(db);
+                const [existing] = await db.select().from(threatModels).where(eq(threatModels.id, input.threatModelId)).limit(1);
+                if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "Threat model not found" });
+
+                const merged = {
+                    ...(existing.methodologyData || {}),
+                    ...input.patch,
+                };
+                const [updated] = await db.update(threatModels)
+                    .set({ methodologyData: merged, updatedAt: new Date() } as any)
+                    .where(eq(threatModels.id, input.threatModelId))
+                    .returning();
+                return updated;
+            }),
+
+        addComponent: recordProcedure
+            .use(bindRecordWorkspace(threatModelClientId, { minRole: "editor" }))
+            .input(z.object({
+                threatModelId: z.coerce.number(),
+                clientId: z.number().optional(),
+                name: z.string(),
+                type: z.string(),
+                description: z.string().optional(),
+                x: z.number().optional(),
+                y: z.number().optional(),
+                width: z.number().optional(),
+                height: z.number().optional(),
+                zone: z.string().optional(),
+            }))
+            .mutation(async ({ input }: any) => {
+                const db = await getDb();
+                const { width, height, zone, ...rest } = input;
+                const finalDescription = isBoundaryType(input.type)
+                    ? formatBoundaryDescription(width ?? 420, height ?? 260, zone || input.name, input.description)
+                    : input.description;
+
                 const [component] = await db.insert(threatModelComponents)
-                    .values(input as any)
+                    .values({
+                        ...rest,
+                        description: finalDescription,
+                    } as any)
                     .returning();
                 return component;
             }),
 
         removeComponent: recordProcedure
+            .use(bindRecordWorkspace(threatComponentClientId, { minRole: "editor" }))
             .input(z.object({
                 id: z.number(),
+                clientId: z.number().optional(),
             }))
-            .mutation(async ({ input, ctx }: any) => {
-                const access = await requireThreatPart(ctx.user, threatModelComponents, input.id);
+            .mutation(async ({ input }: any) => {
                 const db = await getDb();
-                await db.delete(threatModelComponents).where(and(
-                    eq(threatModelComponents.id, input.id),
-                    eq(threatModelComponents.threatModelId, access.row.threatModelId),
-                ));
+                await db.delete(threatModelComponents).where(eq(threatModelComponents.id, input.id));
                 // Also delete related flows
                 await db.delete(threatModelDataFlows).where(or(
                     eq(threatModelDataFlows.sourceComponentId, input.id),
@@ -898,27 +1171,324 @@ export const createThreatModelsRouter = (t: any, clientProcedure: any, recordPro
                 return { success: true };
             }),
 
+        importWorkspaceEntities: recordProcedure
+            .use(bindRecordWorkspace(threatModelClientId, { minRole: "editor" }))
+            .input(z.object({
+                threatModelId: z.coerce.number(),
+                clientId: z.number().optional(),
+                entities: z.array(z.object({
+                    sourceType: z.enum(["asset", "ai_system", "vendor"]),
+                    sourceId: z.number(),
+                    name: z.string(),
+                    componentType: z.string(),
+                    description: z.string().optional(),
+                    x: z.number().optional(),
+                    y: z.number().optional(),
+                })),
+            }))
+            .mutation(async ({ input }: any) => {
+                const db = await getDb();
+                const existing = await db.select()
+                    .from(threatModelComponents)
+                    .where(eq(threatModelComponents.threatModelId, input.threatModelId));
+
+                const existingNames = new Set(existing.map((c: any) => String(c.name || "").trim().toLowerCase()));
+                const inserted: any[] = [];
+
+                for (let idx = 0; idx < input.entities.length; idx++) {
+                    const ent = input.entities[idx];
+                    if (existingNames.has(ent.name.trim().toLowerCase())) continue;
+                    existingNames.add(ent.name.trim().toLowerCase());
+
+                    const sourceBadge =
+                        ent.sourceType === "asset" ? "Enterprise Asset"
+                            : ent.sourceType === "ai_system" ? "AI System"
+                                : "Third-Party Vendor";
+                    const desc = [
+                        `[${sourceBadge} #${ent.sourceId}]`,
+                        ent.description || ""
+                    ].filter(Boolean).join(" ");
+
+                    const [created] = await db.insert(threatModelComponents)
+                        .values({
+                            threatModelId: input.threatModelId,
+                            name: ent.name,
+                            type: ent.componentType,
+                            description: desc,
+                            x: ent.x ?? (140 + ((existing.length + inserted.length) % 3) * 230),
+                            y: ent.y ?? (120 + Math.floor((existing.length + inserted.length) / 3) * 140),
+                        } as any)
+                        .returning();
+                    inserted.push(created);
+                }
+
+                return {
+                    importedCount: inserted.length,
+                    skippedDuplicates: input.entities.length - inserted.length,
+                    components: inserted,
+                };
+            }),
+
         updateComponentPosition: recordProcedure
+            .use(bindRecordWorkspace(threatComponentClientId, { minRole: "editor" }))
             .input(z.object({
                 id: z.coerce.number(),
+                clientId: z.number().optional(),
                 x: z.number(),
-                y: z.number()
+                y: z.number(),
+                width: z.number().optional(),
+                height: z.number().optional(),
+                zone: z.string().optional(),
+                name: z.string().optional(),
+                type: z.string().optional(),
+                description: z.string().optional(),
             }))
-            .mutation(async ({ input, ctx }: any) => {
-                const access = await requireThreatPart(ctx.user, threatModelComponents, input.id);
+            .mutation(async ({ input }: any) => {
                 const db = await getDb();
+                const [existing] = await db.select()
+                    .from(threatModelComponents)
+                    .where(eq(threatModelComponents.id, input.id))
+                    .limit(1);
+
+                const effectiveType = input.type || existing?.type;
+                const existingMeta = parseComponentMeta({
+                    type: effectiveType,
+                    description: input.description ?? existing?.description,
+                });
+
+                const updates: Record<string, any> = {
+                    x: Math.round(input.x),
+                    y: Math.round(input.y),
+                };
+                if (input.name !== undefined) updates.name = input.name;
+                if (input.type !== undefined) updates.type = input.type;
+
+                if (
+                    isBoundaryType(effectiveType) &&
+                    (input.width !== undefined || input.height !== undefined || input.zone !== undefined || input.description !== undefined)
+                ) {
+                    updates.description = formatBoundaryDescription(
+                        input.width ?? existingMeta.width,
+                        input.height ?? existingMeta.height,
+                        input.zone ?? existingMeta.zone,
+                        input.description !== undefined ? input.description : existingMeta.cleanDescription
+                    );
+                } else if (input.description !== undefined) {
+                    updates.description = input.description;
+                }
+
                 await db.update(threatModelComponents)
-                    .set({ x: input.x, y: input.y })
-                    .where(and(
-                        eq(threatModelComponents.id, input.id),
-                        eq(threatModelComponents.threatModelId, access.row.threatModelId),
-                    ));
+                    .set(updates as any)
+                    .where(eq(threatModelComponents.id, input.id));
                 return { success: true };
             }),
 
-        saveFlow: clientProcedure
+        applyBlueprint: recordProcedure
+            .use(bindRecordWorkspace(threatModelClientId, { minRole: "editor" }))
+            .input(z.object({
+                threatModelId: z.coerce.number(),
+                clientId: z.number().optional(),
+                clearExisting: z.boolean().optional(),
+                components: z.array(z.object({
+                    tempId: z.string(),
+                    name: z.string(),
+                    type: z.string(),
+                    description: z.string().optional(),
+                    x: z.number(),
+                    y: z.number(),
+                    width: z.number().optional(),
+                    height: z.number().optional(),
+                    zone: z.string().optional(),
+                })),
+                flows: z.array(z.object({
+                    sourceTempId: z.string(),
+                    targetTempId: z.string(),
+                    protocol: z.string(),
+                    isEncrypted: z.boolean(),
+                    description: z.string().optional(),
+                })),
+            }))
+            .mutation(async ({ input }: any) => {
+                const db = await getDb();
+                return persistBlueprintGraph(db, {
+                    threatModelId: input.threatModelId,
+                    clearExisting: input.clearExisting,
+                    components: input.components,
+                    flows: input.flows,
+                });
+            }),
+
+        generateDfdFromSpec: clientProcedure
+            .input(z.object({
+                clientId: z.coerce.number(),
+                threatModelId: z.coerce.number().optional(),
+                specText: z.string().min(10, "Paste technical specifications or architecture notes (at least 10 characters)").max(30000),
+                modelName: z.string().optional(),
+                methodology: z.string().optional(),
+                applyToModel: z.boolean().optional().default(false),
+                clearExisting: z.boolean().optional().default(false),
+            }))
+            .mutation(async ({ input, ctx }: any) => {
+                const db = await getDb();
+
+                if (input.applyToModel && input.threatModelId) {
+                    const [tm] = await db.select()
+                        .from(threatModels)
+                        .where(and(eq(threatModels.id, input.threatModelId), eq(threatModels.clientId, input.clientId)))
+                        .limit(1);
+                    if (!tm) {
+                        throw new TRPCError({ code: "NOT_FOUND", message: "Threat model not found in workspace" });
+                    }
+                }
+
+                const systemPrompt = `You are a Principal Application Security Architect converting a software technical specification into a structured Data Flow Diagram (DFD) JSON for threat modeling.
+Return STRICT JSON ONLY with keys:
+{
+  "suggestedModelName": "concise name",
+  "suggestedMethodology": "STRIDE | PASTA | LINDDUN | MITRE_ATTACK | OWASP_LLM | OWASP_AGENTIC | MITRE_ATLAS | STRIDE_DREAD | TRIKE | PLOT4AI",
+  "summary": "1-2 sentence architectural summary",
+  "components": [
+    { "tempId": "b1", "name": "Cloud VPC", "type": "Trust Boundary", "zone": "Private VPC", "description": "..." },
+    { "tempId": "n1", "name": "React Portal", "type": "Web Client", "insideBoundary": false, "description": "..." },
+    { "tempId": "n2", "name": "Core API", "type": "API", "zone": "Private VPC", "insideBoundary": true, "description": "..." }
+  ],
+  "flows": [
+    { "sourceTempId": "n1", "targetTempId": "n2", "protocol": "HTTPS", "isEncrypted": true, "description": "..." }
+  ]
+}
+Allowed component types: Web Client, Mobile Client, Desktop Client, IoT Device, Actor, Trust Boundary, API Gateway, Load Balancer, Firewall/WAF, CDN, VPN, Identity Provider, Key Management, HSM, API, Microservice, Serverless Function, Container, Virtual Machine, Database, Data Warehouse, Object Storage, Cache, Message Queue, Vector DB, LLM Model, AI Agent, Prompt Guardrail, RAG Retriever, MCP Tool Server, Training Pipeline, Model Registry, External Service, SaaS Provider, Legacy System.
+Keep insideBoundary=false for external users/browsers/mobile/third-party external services, and wrap internal nodes inside Trust Boundary zones.`;
+
+                const userPrompt = `Preferred Name: ${input.modelName || "Derive from specification"}
+Preferred Methodology: ${input.methodology || "Auto-select best fit"}
+
+Technical Specification:
+${input.specText}`;
+
+                let resultDfd = null as ReturnType<typeof parseTechnicalSpecDeterministic> | null;
+                let engine: "llm" | "deterministic" = "deterministic";
+                let providerModel = "Built-in Architecture Spec Parser";
+
+                try {
+                    const llmResp = await llmService.generate(
+                        {
+                            systemPrompt,
+                            userPrompt,
+                            jsonMode: true,
+                            temperature: 0.2,
+                            maxTokens: 2600,
+                            feature: "threat_modeling",
+                        },
+                        {
+                            clientId: input.clientId,
+                            userId: ctx.user?.id,
+                            endpoint: "threatModels.generateDfdFromSpec",
+                        }
+                    );
+                    const parsedJson = extractJsonFromLlmText(llmResp.text);
+                    resultDfd = normalizeAndLayoutGeneratedDfd(parsedJson, {
+                        defaultName: input.modelName,
+                        defaultMethodology: input.methodology,
+                    });
+                    engine = "llm";
+                    providerModel = `${llmResp.provider} (${llmResp.model})`;
+                } catch (err: any) {
+                    console.log(`[generateDfdFromSpec] Using deterministic architecture spec parser (${err?.message || "LLM unavailable"})`);
+                    resultDfd = parseTechnicalSpecDeterministic(input.specText, {
+                        defaultName: input.modelName,
+                        defaultMethodology: input.methodology,
+                    });
+                }
+
+                let applied = false;
+                let createdComponents = 0;
+                let createdFlows = 0;
+
+                if (input.applyToModel && input.threatModelId && resultDfd) {
+                    const persisted = await persistBlueprintGraph(db, {
+                        threatModelId: input.threatModelId,
+                        clearExisting: input.clearExisting,
+                        components: resultDfd.components,
+                        flows: resultDfd.flows,
+                    });
+                    applied = true;
+                    createdComponents = persisted.createdComponents;
+                    createdFlows = persisted.createdFlows;
+
+                    await logActivity({
+                        userId: ctx.user?.id,
+                        clientId: input.clientId,
+                        action: "update",
+                        entityType: "threat_model",
+                        entityId: input.threatModelId,
+                        details: {
+                            action: "generated_dfd_from_spec",
+                            engine,
+                            createdComponents,
+                            createdFlows,
+                        },
+                    });
+                }
+
+                return {
+                    engine,
+                    providerModel,
+                    ...resultDfd,
+                    applied,
+                    createdComponents,
+                    createdFlows,
+                };
+            }),
+
+        batchUpdatePositions: recordProcedure
+            .use(bindRecordWorkspace(threatModelClientId, { minRole: "editor" }))
+            .input(z.object({
+                threatModelId: z.coerce.number(),
+                clientId: z.number().optional(),
+                updates: z.array(z.object({
+                    id: z.number(),
+                    x: z.number(),
+                    y: z.number(),
+                    width: z.number().optional(),
+                    height: z.number().optional(),
+                })),
+            }))
+            .mutation(async ({ input }: any) => {
+                const db = await getDb();
+                const existing = await db.select()
+                    .from(threatModelComponents)
+                    .where(eq(threatModelComponents.threatModelId, input.threatModelId));
+                const byId = new Map<number, any>(existing.map((c: any) => [c.id, c]));
+
+                for (const upd of input.updates) {
+                    const comp = byId.get(upd.id);
+                    if (!comp) continue;
+                    const patch: Record<string, any> = {
+                        x: Math.round(upd.x),
+                        y: Math.round(upd.y),
+                    };
+                    if (isBoundaryType(comp.type) && (upd.width !== undefined || upd.height !== undefined)) {
+                        const meta = parseComponentMeta(comp);
+                        patch.description = formatBoundaryDescription(
+                            upd.width ?? meta.width,
+                            upd.height ?? meta.height,
+                            meta.zone,
+                            meta.cleanDescription
+                        );
+                    }
+                    await db.update(threatModelComponents)
+                        .set(patch as any)
+                        .where(and(eq(threatModelComponents.id, upd.id), eq(threatModelComponents.threatModelId, input.threatModelId)));
+                }
+
+                return { updatedCount: input.updates.length };
+            }),
+
+        saveFlow: recordProcedure
+            .use(bindRecordWorkspace(threatModelClientId, { minRole: "editor" }))
             .input(z.object({
                 threatModelId: z.number(),
+                clientId: z.number().optional(),
                 sourceComponentId: z.number(),
                 targetComponentId: z.number(),
                 protocol: z.string().optional(),
@@ -934,14 +1504,15 @@ export const createThreatModelsRouter = (t: any, clientProcedure: any, recordPro
             }),
 
         updateFlow: recordProcedure
+            .use(bindRecordWorkspace(threatFlowClientId, { minRole: "editor" }))
             .input(z.object({
                 id: z.number(),
+                clientId: z.number().optional(),
                 protocol: z.string().optional(),
                 description: z.string().optional(),
                 isEncrypted: z.boolean().optional()
             }))
-            .mutation(async ({ input, ctx }: any) => {
-                const access = await requireThreatPart(ctx.user, threatModelDataFlows, input.id);
+            .mutation(async ({ input }: any) => {
                 const db = await getDb();
                 await db.update(threatModelDataFlows)
                     .set({
@@ -949,25 +1520,20 @@ export const createThreatModelsRouter = (t: any, clientProcedure: any, recordPro
                         description: input.description,
                         isEncrypted: input.isEncrypted
                     })
-                    .where(and(
-                        eq(threatModelDataFlows.id, input.id),
-                        eq(threatModelDataFlows.threatModelId, access.row.threatModelId),
-                    ));
+                    .where(eq(threatModelDataFlows.id, input.id));
                 return { success: true };
             }),
 
 
         removeFlow: recordProcedure
+            .use(bindRecordWorkspace(threatFlowClientId, { minRole: "editor" }))
             .input(z.object({
                 id: z.number(),
+                clientId: z.number().optional(),
             }))
-            .mutation(async ({ input, ctx }: any) => {
-                const access = await requireThreatPart(ctx.user, threatModelDataFlows, input.id);
+            .mutation(async ({ input }: any) => {
                 const db = await getDb();
-                await db.delete(threatModelDataFlows).where(and(
-                    eq(threatModelDataFlows.id, input.id),
-                    eq(threatModelDataFlows.threatModelId, access.row.threatModelId),
-                ));
+                await db.delete(threatModelDataFlows).where(eq(threatModelDataFlows.id, input.id));
                 return { success: true };
             }),
 
@@ -980,32 +1546,37 @@ export const createThreatModelsRouter = (t: any, clientProcedure: any, recordPro
                     const db = await getDb();
 
                     if (isNaN(input.threatModelId)) {
-                        throw new TRPCError({ code: 'BAD_REQUEST', message: 'Invalid Threat Model ID' });
+                        throw new TRPCError({ code: 'BAD_REQUEST', message: uiText(chromeLocale(), "invalidThreatModelId") });
                     }
 
                     console.log(`[generateRisks] Starting risk generation for threat model ID: ${input.threatModelId}`);
 
                     // Fetch the model to get methodology
+                    await ensureThreatModelMethodologyColumn(db);
                     let model;
                     try {
                         const models = await db.select().from(threatModels).where(eq(threatModels.id, input.threatModelId));
                         model = models[0];
                     } catch (dbError) {
                         console.error(`[generateRisks] Database error fetching threat model:`, dbError);
-                        throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Database error fetching threat model' });
+                        throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: uiText(chromeLocale(), "databaseErrorFetchingThreatModel") });
                     }
 
                     if (!model) {
                         console.log(`[generateRisks] Threat model not found: ${input.threatModelId}`);
-                        throw new TRPCError({ code: 'NOT_FOUND', message: 'Threat model not found' });
+                        throw new TRPCError({ code: 'NOT_FOUND', message: uiText(chromeLocale(), "threatModelNotFound") });
                     }
 
                     console.log(`[generateRisks] Found threat model: ${model.name || 'unnamed'}, methodology: ${model.methodology}`);
                     const methodology = (model.methodology || 'STRIDE').toUpperCase();
 
                     // Determine which mappings to run
-                    const mappingsToRun = [];
-                    if (methodology === 'COMBINED' || methodology === 'STRIDE+LINDDUN') {
+                    const mappingsToRun: Array<{ map: any; prefix: string }> = [];
+                    if (methodology === 'AI_COMBINED') {
+                        mappingsToRun.push({ map: STRIDE_MAPPING, prefix: 'STRIDE Security' });
+                        mappingsToRun.push({ map: LINDDUN_MAPPING, prefix: 'LINDDUN Privacy' });
+                        mappingsToRun.push({ map: PASTA_MAPPING, prefix: 'PASTA Business Impact' });
+                    } else if (methodology === 'COMBINED' || methodology === 'STRIDE+LINDDUN') {
                         mappingsToRun.push({ map: STRIDE_MAPPING, prefix: 'STRIDE Security' });
                         mappingsToRun.push({ map: LINDDUN_MAPPING, prefix: 'LINDDUN Privacy' });
                         mappingsToRun.push({ map: PASTA_MAPPING, prefix: 'PASTA Business Impact' });
@@ -1014,32 +1585,61 @@ export const createThreatModelsRouter = (t: any, clientProcedure: any, recordPro
                     } else if (methodology === 'PASTA') {
                         mappingsToRun.push({ map: PASTA_MAPPING, prefix: 'PASTA Business Impact' });
                         mappingsToRun.push({ map: STRIDE_MAPPING, prefix: 'STRIDE Technical' });
-                    } else {
+                    } else if (methodology === 'STRIDE' || methodology === 'STRIDE_DREAD') {
                         mappingsToRun.push({ map: STRIDE_MAPPING, prefix: 'STRIDE Security' });
                     }
 
-                    let components = [];
-                    let flows = [];
+                    let components: any[] = [];
+                    let flows: any[] = [];
                     try {
                         components = await db.select().from(threatModelComponents).where(eq(threatModelComponents.threatModelId, input.threatModelId));
                         flows = await db.select().from(threatModelDataFlows).where(eq(threatModelDataFlows.threatModelId, input.threatModelId));
                     } catch (dbError) {
                         console.error(`[generateRisks] Database error fetching components/flows:`, dbError);
-                        throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Database error fetching threat model data' });
+                        throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: uiText(chromeLocale(), "databaseErrorFetchingThreatModelData") });
                     }
 
                     console.log(`[generateRisks] Found ${components.length} components and ${flows.length} flows`);
 
-                    const suggestedRisks = [];
+                    const suggestedRisks: any[] = [];
                     const seenTitles = new Set(); // Avoid dupes
+                    const { crossingByFlowId } = detectBoundaryCrossings(components as any, flows as any);
+
+                    // 0. Dedicated Extended Methodology Analysis (PASTA expanded, MITRE ATT&CK, Attack Trees, VAST, OCTAVE Allegro, NIST 800-154, Trike, STRIDE_DREAD, PLOT4AI)
+                    const extendedThreats = collectExtendedMethodologyThreats({
+                        methodology,
+                        components: components as any,
+                        flows: flows as any,
+                        crossingByFlowId,
+                        methodologyData: (model as any).methodologyData || null,
+                    });
+                    for (const extThreat of extendedThreats) {
+                        const uniqueKey = `${extThreat.componentName}-${extThreat.title}`;
+                        if (!seenTitles.has(uniqueKey)) {
+                            suggestedRisks.push(extThreat);
+                            seenTitles.add(uniqueKey);
+                        }
+                    }
+
+                    // 0b. Dedicated AI Threat Analysis (OWASP LLM Top 10, OWASP Agentic AI, MITRE ATLAS)
+                    const hasAiNodes = components.some((c: any) => isAiComponentType(c.type));
+                    if (isAiMethodology(methodology) || hasAiNodes) {
+                        const aiThreats = collectAiThreatRulesForModel(methodology, components as any, flows as any, crossingByFlowId);
+                        for (const aiThreat of aiThreats) {
+                            const uniqueKey = `${aiThreat.componentName}-${aiThreat.title}`;
+                            if (!seenTitles.has(uniqueKey)) {
+                                suggestedRisks.push(aiThreat);
+                                seenTitles.add(uniqueKey);
+                            }
+                        }
+                    }
 
                     // 1. Component Analysis Loop
                     for (const { map, prefix } of mappingsToRun) {
                         console.log(`[generateRisks] Processing mapping: ${prefix}`);
                         for (const comp of components) {
                             try {
-                                if (!comp.name) {
-                                    console.log(`[generateRisks] Skipping component with no name:`, comp);
+                                if (!comp.name || isBoundaryType(comp.type)) {
                                     continue;
                                 }
                                 const rules = map[comp.type] || [];
@@ -1074,7 +1674,7 @@ export const createThreatModelsRouter = (t: any, clientProcedure: any, recordPro
                     // 3. OWASP Intelligence Enrichment (New)
                     try {
                         console.log(`[generateRisks] Starting OWASP intelligence enrichment`);
-                        let owaspRequirements = [];
+                        let owaspRequirements: any[] = [];
                         try {
                             owaspRequirements = await db.select().from(frameworkRequirements);
                             console.log(`[generateRisks] Found ${owaspRequirements.length} OWASP requirements`);
@@ -1085,8 +1685,7 @@ export const createThreatModelsRouter = (t: any, clientProcedure: any, recordPro
                         }
 
                         for (const comp of components) {
-                            if (!comp.type) {
-                                console.log(`[generateRisks] Skipping component with no type:`, comp);
+                            if (!comp.type || isBoundaryType(comp.type)) {
                                 continue;
                             }
 
@@ -1153,7 +1752,7 @@ export const createThreatModelsRouter = (t: any, clientProcedure: any, recordPro
                         console.error("Failed to enrich with OWASP intelligence", enrichError);
                     }
 
-                    // 2. Flow Analysis Loop
+                    // 2. Flow & Trust Boundary Analysis Loop
                     console.log(`[generateRisks] Starting flow analysis for ${flows.length} flows`);
                     for (const flow of flows) {
                         try {
@@ -1168,6 +1767,30 @@ export const createThreatModelsRouter = (t: any, clientProcedure: any, recordPro
                             const targetType = targetComp ? targetComp.type : '';
 
                             console.log(`[generateRisks] Flow: ${source} (${sourceType}) -> ${target} (${targetType})`);
+
+                            const crossing = crossingByFlowId.get(flow.id);
+                            if (crossing?.crosses) {
+                                const uniqueKey = `Boundary-Cross-${flow.id}`;
+                                if (!seenTitles.has(uniqueKey)) {
+                                    const unencryptedAcrossBoundary = !flow.isEncrypted;
+                                    suggestedRisks.push({
+                                        title: `Trust Boundary Crossing: ${source} → ${target}`,
+                                        description: `Data flow (${flow.protocol || 'HTTPS'}) crosses from "${crossing.sourceBoundary.boundaryName}" into "${crossing.targetBoundary.boundaryName}"${unencryptedAcrossBoundary ? ' without transport encryption' : ''}. Requires mutual authentication, strict schema validation, and least-privilege authorization at the trust boundary.`,
+                                        category: unencryptedAcrossBoundary ? 'Tampering' : 'Spoofing',
+                                        componentName: `${source} -> ${target}`,
+                                        componentType: 'Trust Boundary Flow',
+                                        source: 'Trust Boundary Analysis',
+                                        likelihood: unencryptedAcrossBoundary ? 5 : 4,
+                                        impact: 4,
+                                        mitigations: [
+                                            'Enforce mTLS / TLS 1.3 across trust boundaries',
+                                            'Authenticate & authorize every request at the boundary',
+                                            'Validate and sanitize boundary-crossing payloads',
+                                        ],
+                                    });
+                                    seenTitles.add(uniqueKey);
+                                }
+                            }
 
                             // Rule 1: Trust Boundary Violation
                             if (sourceType === 'External Service' && targetType === 'Microservice') {
@@ -1239,13 +1862,47 @@ export const createThreatModelsRouter = (t: any, clientProcedure: any, recordPro
                         }
                     }
 
+                    // Include any imported/pre-existing threats already bound to this threat model
+                    const existingScenarios = await db.select()
+                        .from(riskScenarios)
+                        .where(eq(riskScenarios.threatModelId, input.threatModelId));
+                    for (const sc of existingScenarios) {
+                        if (!sc.title) continue;
+                        const exists = suggestedRisks.some((r) => r.title.toLowerCase() === sc.title.toLowerCase());
+                        if (!exists) {
+                            suggestedRisks.push({
+                                title: sc.title,
+                                description: sc.description || '',
+                                category: sc.threatCategory || 'Information Disclosure',
+                                componentName: model.name || 'Imported Component',
+                                componentType: 'Threat Dragon Import',
+                                source: 'Threat Dragon v2 Import',
+                                likelihood: sc.likelihood || 3,
+                                impact: sc.impact || 3,
+                                mitigations: sc.customMitigationPlan ? [sc.customMitigationPlan] : [],
+                            });
+                        }
+                    }
+
+                    if (methodology === "STRIDE_DREAD") {
+                        const savedDreads = ((model as any).methodologyData?.dreadScores || {}) as Record<string, any>;
+                        for (const item of suggestedRisks) {
+                            const dread = savedDreads[item.title] || item.dread || defaultDreadForCategory(item.category, item.likelihood || 3, item.impact || 3);
+                            const metrics = computeDreadMetrics(dread);
+                            item.dread = dread;
+                            item.dreadScore = metrics.average;
+                            item.likelihood = item.likelihood || metrics.likelihood;
+                            item.impact = item.impact || metrics.impact;
+                        }
+                    }
+
                     console.log(`[generateRisks] Risk generation completed. Generated ${suggestedRisks.length} risks`);
                     return suggestedRisks;
                 } catch (error: any) {
                     console.error("Error generating risks (STACK TRACE):", error);
                     throw new TRPCError({
                         code: 'INTERNAL_SERVER_ERROR',
-                        message: `Failed to generate risks: ${error.message}`
+                        message: `Failed to generate risks: ${error.message || uiText(chromeLocale(), "pleaseTryAgain")}`
                     });
                 }
             }),
@@ -1256,6 +1913,7 @@ export const createThreatModelsRouter = (t: any, clientProcedure: any, recordPro
                 clientId: z.number(),
                 devProjectId: z.number(),
                 threatModelId: z.number(),
+                aiSystemId: z.number().optional(),
                 risks: z.array(z.object({
                     title: z.string(),
                     description: z.string(),
@@ -1263,17 +1921,65 @@ export const createThreatModelsRouter = (t: any, clientProcedure: any, recordPro
                     impact: z.number().min(1).max(5),
                     privacyImpact: z.boolean().optional(),
                     category: z.string().optional(),
+                    owaspCategory: z.string().optional(),
+                    csfFunction: z.string().optional(),
+                    aiRmfCategory: z.string().optional(),
+                    asiTag: z.string().optional(),
+                    ai6001Tag: z.string().optional(),
+                    tacticId: z.string().optional(),
+                    techniqueId: z.string().optional(),
+                    capecId: z.string().optional(),
+                    dreadScore: z.number().optional(),
+                    dread: z.object({
+                        damage: z.number(),
+                        reproducibility: z.number(),
+                        exploitability: z.number(),
+                        affectedUsers: z.number(),
+                        discoverability: z.number(),
+                    }).optional(),
                     selectedMitigations: z.array(z.string()).optional(),
                     customMitigationPlan: z.string().optional()
                 }))
             }))
             .mutation(async ({ input, ctx }: any) => {
                 const db = await getDb();
-                const results = [];
+                const results: any[] = [];
+
+                const [[tm], tmComponents, [dp]] = await Promise.all([
+                    db.select().from(threatModels).where(and(eq(threatModels.id, input.threatModelId), eq(threatModels.clientId, input.clientId))).limit(1),
+                    db.select().from(threatModelComponents).where(eq(threatModelComponents.threatModelId, input.threatModelId)),
+                    db.select().from(devProjects).where(and(eq(devProjects.id, input.devProjectId), eq(devProjects.clientId, input.clientId))).limit(1),
+                ]);
+
+                const inferredAiIds = Array.from(new Set([
+                    ...parseLinkedAiSystemIds(dp?.techStack as string[] | null),
+                    ...extractAiSystemIdsFromComponents(tmComponents as any),
+                ]));
+                const effectiveAiSystemId = input.aiSystemId ?? (inferredAiIds.length === 1 ? inferredAiIds[0] : undefined);
+
+                if (effectiveAiSystemId && dp) {
+                    const nextStack = mergeAiSystemTag(dp.techStack as string[] | null, effectiveAiSystemId);
+                    if (nextStack.length !== ((dp.techStack as string[] | null)?.length || 0)) {
+                        await db.update(devProjects).set({ techStack: nextStack, updatedAt: new Date() }).where(eq(devProjects.id, dp.id));
+                    }
+                }
+
+                let aiRisksSyncedCount = 0;
 
                 for (const risk of input.risks) {
                     const inherentScore = risk.likelihood * risk.impact;
-                    const inherentRisk = scoreToRiskLevel(inherentScore);
+                    const inherentRisk = getMatrixScoreLevel(inherentScore);
+                    const aiMeta = inferAiGovernanceMetadata({
+                        title: risk.title,
+                        description: risk.description,
+                        category: risk.category,
+                        owaspCategory: risk.owaspCategory,
+                        methodology: tm?.methodology,
+                        aiRmfCategory: risk.aiRmfCategory,
+                        asiTag: risk.asiTag,
+                        ai6001Tag: risk.ai6001Tag,
+                    });
+                    if (aiMeta.isAiRisk) aiRisksSyncedCount++;
 
                     // 1. Create Risk Scenario (Project Level)
                     const [savedScenario] = await db.insert(riskScenarios).values({
@@ -1288,7 +1994,8 @@ export const createThreatModelsRouter = (t: any, clientProcedure: any, recordPro
                         inherentScore,
                         inherentRisk,
                         privacyImpact: risk.privacyImpact || false,
-                        category: risk.category || 'General',
+                        category: aiMeta.isAiRisk && (!risk.category || risk.category === 'General') ? 'AI' : (risk.category || 'General'),
+                        owaspCategory: aiMeta.owaspCategory || risk.owaspCategory || null,
                         customMitigationPlan: risk.customMitigationPlan || null,
                         status: 'draft',
                         updatedAt: new Date()
@@ -1307,12 +2014,28 @@ export const createThreatModelsRouter = (t: any, clientProcedure: any, recordPro
                         riskId: savedScenario.id, // Link back to scenario
                         projectId: input.devProjectId, // CRITICAL: Link to project for filtering
                         privacyImpact: risk.privacyImpact || false, // CRITICAL: Link for privacy dashboard
-                        category: risk.category || 'General',
+                        category: aiMeta.isAiRisk && (!risk.category || risk.category === 'General') ? 'AI' : (risk.category || 'General'),
+                        owaspCategory: aiMeta.owaspCategory || risk.owaspCategory || null,
+                        csfFunction: risk.csfFunction || null,
+                        aiSystemId: effectiveAiSystemId ?? null,
+                        aiRmfCategory: aiMeta.aiRmfCategory,
+                        ai6001Tag: aiMeta.ai6001Tag,
+                        asiTag: aiMeta.asiTag,
                         status: 'draft',
                         contextSnapshot: {
                             source: 'Threat Model',
                             projectId: input.devProjectId,
-                            threatModelId: input.threatModelId
+                            threatModelId: input.threatModelId,
+                            methodology: tm?.methodology || 'STRIDE',
+                            aiSystemId: effectiveAiSystemId ?? null,
+                            aiRmfCategory: aiMeta.aiRmfCategory,
+                            asiTag: aiMeta.asiTag,
+                            ai6001Tag: aiMeta.ai6001Tag,
+                            tacticId: risk.tacticId || null,
+                            techniqueId: risk.techniqueId || null,
+                            capecId: risk.capecId || null,
+                            dreadScore: risk.dreadScore ?? null,
+                            dread: risk.dread ?? null,
                         },
                         createdAt: new Date(),
                         updatedAt: new Date()
@@ -1338,16 +2061,234 @@ export const createThreatModelsRouter = (t: any, clientProcedure: any, recordPro
                     results.push(savedAssessment);
                 }
 
+                // Sync to Workspace Threat Catalog & Evidence Repository (using tm fetched above)
+
+                const existingThreats = await db.select({ name: threats.name })
+                    .from(threats)
+                    .where(eq(threats.clientId, input.clientId));
+                const existingThreatNames = new Set(existingThreats.map((t: any) => String(t.name || "").trim().toLowerCase()));
+
+                let threatsCatalogAdded = 0;
+                for (const saved of results) {
+                    const threatTitle = String(saved.title || "").trim();
+                    if (!threatTitle || existingThreatNames.has(threatTitle.toLowerCase())) continue;
+                    existingThreatNames.add(threatTitle.toLowerCase());
+                    await db.insert(threats).values({
+                        clientId: input.clientId,
+                        threatId: `THR-TM-${saved.id}`,
+                        name: threatTitle.slice(0, 255),
+                        description: saved.threatDescription || `Identified during threat modeling (${tm?.name || `Model #${input.threatModelId}`})`,
+                        category: "Technical",
+                        source: "External",
+                        intent: "Deliberate",
+                        likelihood: String(saved.likelihood || "Possible"),
+                        status: "active",
+                        owner: saved.riskOwner || ctx.user?.name || "Security Architecture",
+                    } as any);
+                    threatsCatalogAdded++;
+                }
+
+                const assuranceRecommendations = deriveAssuranceMappingsForThreatModel({
+                    methodology: tm?.methodology,
+                    components: tmComponents as any,
+                    risks: results,
+                });
+
+                const evidenceCode = `TM-${input.threatModelId}`;
+                const preferredControlId = await resolvePreferredAssuranceClientControlId(
+                    db,
+                    input.clientId,
+                    assuranceRecommendations
+                );
+
+                const evDescription = `Threat Model Verification Sign-Off: ${tm?.name || `Model #${input.threatModelId}`} — ${results.length} risk scenarios synced to Enterprise Risk Register & Threat Catalog.`;
+                const systemTag = tm?.devProjectId ? `dev-project-${tm.devProjectId}` : null;
+
+                let syncedEvidenceId: number | null = null;
+                if (preferredControlId) {
+                    const existingEvidence = await db.select()
+                        .from(evidence)
+                        .where(and(eq(evidence.clientId, input.clientId), eq(evidence.evidenceId, evidenceCode)))
+                        .limit(1);
+
+                    if (existingEvidence.length > 0) {
+                        syncedEvidenceId = existingEvidence[0].id;
+                        await db.update(evidence)
+                            .set({
+                                clientControlId: preferredControlId,
+                                description: evDescription,
+                                status: "verified",
+                                systemId: systemTag,
+                                lastVerified: new Date(),
+                                updatedAt: new Date(),
+                            } as any)
+                            .where(eq(evidence.id, existingEvidence[0].id));
+                    } else {
+                        const [createdEv] = await db.insert(evidence).values({
+                            clientId: input.clientId,
+                            clientControlId: preferredControlId,
+                            evidenceId: evidenceCode,
+                            systemId: systemTag,
+                            description: evDescription,
+                            type: "Threat Model Sign-Off",
+                            framework: tm?.methodology || "STRIDE",
+                            status: "verified",
+                            owner: ctx.user?.name || "Security Architecture",
+                            location: tm?.devProjectId ? `/clients/${input.clientId}/dev/projects/${tm.devProjectId}` : undefined,
+                            lastVerified: new Date(),
+                        } as any).returning();
+                        syncedEvidenceId = createdEv?.id ?? null;
+                    }
+                }
+
+                const assuranceMappingsSynced = await syncAssuranceComplianceMappings(db, {
+                    devProjectId: input.devProjectId,
+                    projectId: tm?.projectId ?? null,
+                    evidenceId: syncedEvidenceId,
+                    recommendations: assuranceRecommendations,
+                });
+
                 await logActivity({
                     userId: ctx.user.id,
                     clientId: input.clientId,
                     action: "update",
                     entityType: "threat_model",
                     entityId: input.threatModelId,
-                    details: { action: "committed_risks", count: results.length }
+                    details: {
+                        action: "committed_risks",
+                        count: results.length,
+                        threatsCatalogAdded,
+                        assuranceMappingsSynced,
+                        evidenceCode,
+                    }
                 });
 
+                // Mark the threat model as completed now that risks are committed
+                await db.update(threatModels)
+                    .set({ status: 'completed', updatedAt: new Date() })
+                    .where(and(eq(threatModels.id, input.threatModelId), eq(threatModels.clientId, input.clientId)));
+
                 return results;
+            }),
+
+        saveSnapshotEvidence: clientProcedure
+            .input(z.object({
+                clientId: z.number(),
+                threatModelId: z.coerce.number(),
+                pngDataUrl: z.string(),
+                note: z.string().optional(),
+            }))
+            .mutation(async ({ input, ctx }: any) => {
+                const db = await getDb();
+                const [tm] = await db.select()
+                    .from(threatModels)
+                    .where(and(eq(threatModels.id, input.threatModelId), eq(threatModels.clientId, input.clientId)))
+                    .limit(1);
+
+                if (!tm) {
+                    throw new TRPCError({ code: "NOT_FOUND", message: "Threat model not found" });
+                }
+
+                const prefix = "data:image/png;base64,";
+                if (!input.pngDataUrl.startsWith(prefix)) {
+                    throw new TRPCError({ code: "BAD_REQUEST", message: "Snapshot must be a PNG data URL" });
+                }
+
+                const base64Body = input.pngDataUrl.slice(prefix.length);
+                const buffer = Buffer.from(base64Body, "base64");
+                if (buffer.length === 0 || buffer.length > 8 * 1024 * 1024) {
+                    throw new TRPCError({ code: "BAD_REQUEST", message: "Snapshot size is invalid or exceeds 8MB" });
+                }
+
+                const filename = `threat-model-${tm.id}-diagram-${Date.now()}.png`;
+                const fileKey = buildTenantUploadKey(input.clientId, filename, "threat-models", String(Date.now()));
+                const saved = await storagePut(fileKey, buffer, "image/png");
+
+                const snapshotComps = await db.select()
+                    .from(threatModelComponents)
+                    .where(eq(threatModelComponents.threatModelId, tm.id));
+                const snapshotRecs = deriveAssuranceMappingsForThreatModel({
+                    methodology: tm.methodology,
+                    components: snapshotComps as any,
+                });
+
+                const evidenceCode = `TM-${tm.id}`;
+                const preferredControlId = await resolvePreferredAssuranceClientControlId(
+                    db,
+                    input.clientId,
+                    snapshotRecs
+                );
+
+                if (!preferredControlId) {
+                    throw new TRPCError({
+                        code: "PRECONDITION_FAILED",
+                        message: "At least one workspace control must exist before attaching architecture snapshots to Evidence.",
+                    });
+                }
+
+                const existingEv = await db.select()
+                    .from(evidence)
+                    .where(and(eq(evidence.clientId, input.clientId), eq(evidence.evidenceId, evidenceCode)))
+                    .limit(1);
+
+                const description =
+                    input.note ||
+                    `Threat Model Architecture Diagram Snapshot: ${tm.name} (${tm.methodology || "STRIDE"})`;
+
+                let evidenceRowId: number;
+                if (existingEv.length > 0) {
+                    evidenceRowId = existingEv[0].id;
+                    await db.update(evidence)
+                        .set({
+                            fileCount: (existingEv[0].fileCount || 0) + 1,
+                            location: saved.url,
+                            lastVerified: new Date(),
+                            updatedAt: new Date(),
+                        } as any)
+                        .where(eq(evidence.id, evidenceRowId));
+                } else {
+                    const [insertedEv] = await db.insert(evidence).values({
+                        clientId: input.clientId,
+                        clientControlId: preferredControlId,
+                        evidenceId: evidenceCode,
+                        systemId: tm.devProjectId ? `dev-project-${tm.devProjectId}` : null,
+                        description,
+                        type: "Threat Model Diagram",
+                        framework: tm.methodology || "STRIDE",
+                        status: "verified",
+                        fileCount: 1,
+                        owner: ctx.user?.name || "Security Architecture",
+                        location: saved.url,
+                        lastVerified: new Date(),
+                    } as any).returning();
+                    evidenceRowId = insertedEv.id;
+                }
+
+                await db.insert(evidenceFiles).values({
+                    evidenceId: evidenceRowId,
+                    filename,
+                    fileUrl: saved.url,
+                    fileKey: saved.key,
+                    contentType: "image/png",
+                    fileSize: buffer.length,
+                    uploadedBy: ctx.user?.id ?? null,
+                } as any);
+
+                await logActivity({
+                    userId: ctx.user?.id,
+                    clientId: input.clientId,
+                    action: "create",
+                    entityType: "evidence",
+                    entityId: evidenceRowId,
+                    details: { action: "threat_model_snapshot", threatModelId: tm.id, fileUrl: saved.url },
+                });
+
+                return {
+                    evidenceId: evidenceRowId,
+                    evidenceCode,
+                    filename,
+                    fileUrl: saved.url,
+                };
             }),
 
         exportToThreatDragon: clientProcedure
@@ -1358,60 +2299,23 @@ export const createThreatModelsRouter = (t: any, clientProcedure: any, recordPro
             .query(async ({ input }: any) => {
                 const db = await getDb();
                 const [model] = await db.select().from(threatModels).where(and(eq(threatModels.id, input.id), eq(threatModels.clientId, input.clientId)));
-                if (!model) throw new TRPCError({ code: 'NOT_FOUND', message: 'Model not found' });
+                if (!model) throw new TRPCError({ code: 'NOT_FOUND', message: uiText(chromeLocale(), "modelNotFound") });
 
-                const components = await db.select().from(threatModelComponents).where(eq(threatModelComponents.threatModelId, input.id));
-                const flows = await db.select().from(threatModelDataFlows).where(eq(threatModelDataFlows.threatModelId, input.id));
+                const [components, flows, modelRisks] = await Promise.all([
+                    db.select().from(threatModelComponents).where(eq(threatModelComponents.threatModelId, input.id)),
+                    db.select().from(threatModelDataFlows).where(eq(threatModelDataFlows.threatModelId, input.id)),
+                    db.select().from(riskScenarios).where(eq(riskScenarios.threatModelId, input.id)),
+                ]);
 
-                const cells = [];
-
-                // Map Components
-                components.forEach((c: any) => {
-                    cells.push({
-                        id: String(c.id),
-                        shape: c.type === 'Actor' ? 'actor' : c.type === 'Store' ? 'store' : 'process', // Simple mapping
-                        data: {
-                            name: c.name,
-                            type: c.type,
-                            description: c.description
-                        },
-                        position: { x: c.x, y: c.y },
-                        size: { width: 160, height: 80 },
-                        zIndex: 10
-                    });
+                return buildThreatDragonV2Json({
+                    title: model.name,
+                    owner: "ComplianceOS Security Architecture",
+                    description: `Exported from ComplianceOS (${model.methodology || "STRIDE"})`,
+                    methodology: model.methodology || "STRIDE",
+                    components,
+                    flows,
+                    risks: modelRisks,
                 });
-
-                // Map Flows
-                flows.forEach((f: any) => {
-                    cells.push({
-                        id: String(f.id),
-                        shape: 'flow',
-                        source: { cell: String(f.sourceComponentId) },
-                        target: { cell: String(f.targetComponentId) },
-                        data: {
-                            name: f.protocol || 'Flow',
-                            protocol: f.protocol,
-                            isEncrypted: f.isEncrypted
-                        },
-                        zIndex: 20
-                    });
-                });
-
-                return {
-                    summary: {
-                        title: model.name,
-                        owner: "GRCompliance User",
-                        description: "Exported from GRCompliance"
-                    },
-                    detail: {
-                        diagrams: [
-                            {
-                                title: "Main Diagram",
-                                cells: cells
-                            }
-                        ]
-                    }
-                };
             }),
 
         importFromThreatDragon: clientProcedure
@@ -1426,65 +2330,80 @@ export const createThreatModelsRouter = (t: any, clientProcedure: any, recordPro
                 try {
                     data = JSON.parse(input.json);
                 } catch (e) {
-                    throw new TRPCError({ code: 'BAD_REQUEST', message: 'Invalid JSON' });
+                    throw new TRPCError({ code: 'BAD_REQUEST', message: uiText(chromeLocale(), "invalidJson") });
                 }
 
-                const modelName = data.summary?.title || "Imported Threat Dragon Model";
+                const parsed = parseThreatDragonJson(data);
 
-                // Create Model
                 const [newModel] = await db.insert(threatModels)
                     .values({
                         clientId: input.clientId,
                         devProjectId: input.devProjectId,
-                        name: modelName,
-                        methodology: 'STRIDE',
+                        name: parsed.title || uiText(chromeLocale(), "importedThreatDragonModel"),
+                        methodology: parsed.methodology || 'STRIDE',
                         status: 'active'
                     } as any)
                     .returning();
 
-                // Import Diagram (Assuming first diagram)
-                const diagram = data.detail?.diagrams?.[0];
-                if (!diagram) return newModel;
+                const componentMap = new Map<string, number>();
 
-                const componentMap = new Map(); // Old ID -> New ID
-
-                // 1. Import Components (Nodes)
-                const nodes = diagram.cells.filter((c: any) => c.shape !== 'flow');
-                for (const node of nodes) {
-                    // Map TD shape to our Type
-                    let type = 'Process';
-                    if (node.shape === 'actor') type = 'Actor';
-                    if (node.shape === 'store') type = 'Store';
-                    // Fallback to name-based heuristic if shape is generic
-                    if (node.data?.type) type = node.data.type;
-
+                for (const node of parsed.components) {
                     const [comp] = await db.insert(threatModelComponents).values({
                         threatModelId: newModel.id,
-                        name: node.data?.name || 'Unnamed',
-                        type: type,
-                        description: node.data?.description || '',
-                        x: node.position?.x || 0,
-                        y: node.position?.y || 0
+                        name: node.name,
+                        type: node.type,
+                        description: node.description,
+                        x: node.x,
+                        y: node.y,
                     } as any).returning();
-                    componentMap.set(node.id, comp.id);
+                    componentMap.set(node.legacyId, comp.id);
                 }
 
-                // 2. Import Flows (Edges)
-                const edges = diagram.cells.filter((c: any) => c.shape === 'flow');
-                for (const edge of edges) {
-                    const sourceId = componentMap.get(edge.source?.cell);
-                    const targetId = componentMap.get(edge.target?.cell);
-
+                for (const edge of parsed.flows) {
+                    const sourceId = componentMap.get(edge.sourceLegacyId);
+                    const targetId = componentMap.get(edge.targetLegacyId);
                     if (sourceId && targetId) {
                         await db.insert(threatModelDataFlows).values({
                             threatModelId: newModel.id,
                             sourceComponentId: sourceId,
                             targetComponentId: targetId,
-                            protocol: edge.data?.protocol || 'HTTP',
-                            isEncrypted: edge.data?.isEncrypted || false,
-                            description: edge.data?.name || ''
+                            protocol: edge.protocol,
+                            isEncrypted: edge.isEncrypted,
+                            description: edge.description,
                         } as any);
                     }
+                }
+
+                let importedThreatsCount = 0;
+                for (const t of parsed.threats) {
+                    const sevLower = t.severity.toLowerCase();
+                    const likelihood = sevLower === "critical" || sevLower === "high" ? 4 : sevLower === "low" ? 2 : 3;
+                    const impact = sevLower === "critical" ? 5 : sevLower === "high" ? 4 : sevLower === "low" ? 2 : 3;
+                    const score = likelihood * impact;
+                    const band = getMatrixScoreLevel(score);
+                    const isMitigated = t.status.toLowerCase() === "mitigated";
+
+                    await db.insert(riskScenarios).values({
+                        clientId: input.clientId,
+                        assessmentType: 'scenario',
+                        devProjectId: input.devProjectId,
+                        threatModelId: newModel.id,
+                        title: `[TD] ${t.title} (${t.componentName})`.slice(0, 255),
+                        description: t.description || `Imported from OWASP Threat Dragon (${t.componentName})`,
+                        threatCategory: t.category,
+                        likelihood,
+                        impact,
+                        inherentScore: score,
+                        inherentRisk: band,
+                        residualLikelihood: isMitigated ? Math.max(1, likelihood - 2) : likelihood,
+                        residualImpact: impact,
+                        residualScore: isMitigated ? Math.max(1, likelihood - 2) * impact : score,
+                        residualRisk: isMitigated ? "Low" : band,
+                        status: isMitigated ? 'mitigated' : 'identified',
+                        customMitigationPlan: t.mitigation || undefined,
+                        owner: parsed.owner || ctx.user?.name || 'Security Architecture',
+                    } as any);
+                    importedThreatsCount++;
                 }
 
                 await logActivity({
@@ -1493,10 +2412,20 @@ export const createThreatModelsRouter = (t: any, clientProcedure: any, recordPro
                     action: "import",
                     entityType: "threat_model",
                     entityId: newModel.id,
-                    details: { name: modelName, components: nodes.length }
+                    details: {
+                        name: newModel.name,
+                        components: parsed.components.length,
+                        flows: parsed.flows.length,
+                        importedThreatsCount,
+                    }
                 });
 
-                return newModel;
+                return {
+                    ...newModel,
+                    importedComponents: parsed.components.length,
+                    importedFlows: parsed.flows.length,
+                    importedThreatsCount,
+                };
             }),
 
         list: clientProcedure
@@ -1508,6 +2437,7 @@ export const createThreatModelsRouter = (t: any, clientProcedure: any, recordPro
             }))
             .query(async ({ input }: any) => {
                 const db = await getDb();
+                await ensureThreatModelMethodologyColumn(db);
 
                 // Base condition: Client ID match
                 const conditions = [eq(threatModels.clientId, input.clientId)];
@@ -1530,6 +2460,113 @@ export const createThreatModelsRouter = (t: any, clientProcedure: any, recordPro
                 }
 
                 return await db.select().from(threatModels).where(and(...conditions));
+            }),
+
+        linkAiSystem: clientProcedure
+            .input(z.object({
+                clientId: z.coerce.number(),
+                threatModelId: z.coerce.number(),
+                aiSystemId: z.coerce.number(),
+            }))
+            .mutation(async ({ input, ctx }: any) => {
+                const db = await getDb();
+                const [tm] = await db.select().from(threatModels)
+                    .where(and(eq(threatModels.id, input.threatModelId), eq(threatModels.clientId, input.clientId)))
+                    .limit(1);
+                if (!tm) throw new TRPCError({ code: "NOT_FOUND", message: "Threat model not found" });
+
+                const [aiSys] = await db.select().from(aiSystems)
+                    .where(and(eq(aiSystems.id, input.aiSystemId), eq(aiSystems.clientId, input.clientId)))
+                    .limit(1);
+                if (!aiSys) throw new TRPCError({ code: "NOT_FOUND", message: "AI system not found" });
+
+                if (tm.devProjectId) {
+                    const [dp] = await db.select().from(devProjects)
+                        .where(and(eq(devProjects.id, tm.devProjectId), eq(devProjects.clientId, input.clientId)))
+                        .limit(1);
+                    if (dp) {
+                        const nextStack = mergeAiSystemTag(dp.techStack as string[] | null, input.aiSystemId);
+                        await db.update(devProjects).set({ techStack: nextStack, updatedAt: new Date() }).where(eq(devProjects.id, dp.id));
+                    }
+                }
+
+                // Also backfill any existing risk assessments committed from this threat model
+                const modelScenarios = await db.select({ id: riskScenarios.id })
+                    .from(riskScenarios)
+                    .where(eq(riskScenarios.threatModelId, input.threatModelId));
+                if (modelScenarios.length > 0) {
+                    const sIds = modelScenarios.map((s: any) => s.id);
+                    await db.update(riskAssessments)
+                        .set({ aiSystemId: input.aiSystemId, updatedAt: new Date() } as any)
+                        .where(and(eq(riskAssessments.clientId, input.clientId), inArray(riskAssessments.riskId, sIds)));
+                }
+
+                await logActivity({
+                    userId: ctx.user.id,
+                    clientId: input.clientId,
+                    action: "update",
+                    entityType: "threat_model",
+                    entityId: input.threatModelId,
+                    details: { action: "link_ai_system", aiSystemId: input.aiSystemId, aiSystemName: aiSys.name },
+                });
+
+                return { success: true, aiSystem: aiSys };
+            }),
+
+        syncToAiImpactAssessment: clientProcedure
+            .input(z.object({
+                clientId: z.coerce.number(),
+                threatModelId: z.coerce.number(),
+                aiSystemId: z.coerce.number(),
+            }))
+            .mutation(async ({ input, ctx }: any) => {
+                const db = await getDb();
+                const [[tm], [aiSys], modelRisks] = await Promise.all([
+                    db.select().from(threatModels).where(and(eq(threatModels.id, input.threatModelId), eq(threatModels.clientId, input.clientId))).limit(1),
+                    db.select().from(aiSystems).where(and(eq(aiSystems.id, input.aiSystemId), eq(aiSystems.clientId, input.clientId))).limit(1),
+                    db.select().from(riskScenarios).where(eq(riskScenarios.threatModelId, input.threatModelId)),
+                ]);
+                if (!tm || !aiSys) {
+                    throw new TRPCError({ code: "NOT_FOUND", message: "Threat model or AI system not found" });
+                }
+
+                const highCount = modelRisks.filter((r: any) => (r.inherentScore || 0) >= 12 || ["Critical", "High"].includes(String(r.inherentRisk || ""))).length;
+                const avgScore = modelRisks.length > 0
+                    ? Math.round(modelRisks.reduce((acc: number, r: any) => acc + (r.inherentScore || 9), 0) / modelRisks.length)
+                    : 12;
+
+                const securitySummary = [
+                    `Synced from Threat Model "${tm.name}" (${tm.methodology || "AI"}) — ${modelRisks.length} threat scenarios identified (${highCount} High/Critical).`,
+                    ...modelRisks.slice(0, 8).map((r: any) => `- ${r.title}: ${r.inherentRisk || "Medium"}`),
+                ].join("\n");
+
+                const recommendations = modelRisks
+                    .slice(0, 8)
+                    .map((r: any) => r.customMitigationPlan ? `${r.title}: ${r.customMitigationPlan}` : `${r.title}: Enforce technical guardrails & NIST AI RMF controls.`)
+                    .join("\n");
+
+                const [created] = await db.insert(aiImpactAssessments).values({
+                    clientId: input.clientId,
+                    aiSystemId: input.aiSystemId,
+                    assessorId: ctx.user?.id ?? null,
+                    status: "review",
+                    tier: highCount > 0 ? "enhanced" : "standard",
+                    securityImpact: securitySummary,
+                    overallRiskScore: Math.min(25, Math.max(1, avgScore)),
+                    recommendations,
+                    assessmentDate: new Date(),
+                } as any).returning();
+
+                await logActivity({
+                    userId: ctx.user.id,
+                    clientId: input.clientId,
+                    action: "create",
+                    entityType: "ai_impact_assessment",
+                    entityId: created.id,
+                    details: { source: "threat_model", threatModelId: tm.id, aiSystemId: aiSys.id, risksCount: modelRisks.length },
+                });
+
+                return created;
             })
     });
 };
