@@ -9,6 +9,10 @@
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
+  /* Brand palette — replaces the ~570 hardcoded #1C4D8D / #3ABEF9
+     literals that previously bypassed the theme system. */
+  --color-brand: #1C4D8D;
+  --color-brand-bright: #3ABEF9;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -17,6 +21,8 @@
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-primary-cta: var(--primary-cta);
+  --color-primary-cta-hover: var(--primary-cta-hover);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
@@ -255,12 +261,14 @@
 
 :root {
   /* ========================================
-     INTELLFENCE BRAND - REFINED PALETTE
+     GRCompliance brand palette
      ======================================== */
 
   /* Primary Brand Colors - Deep Navy/Teal */
   --primary: oklch(0.205 0 0);
   --primary-foreground: oklch(0.985 0 0);
+  --primary-cta: #0F2C59;
+  --primary-cta-hover: #3B82F6;
   --sidebar-primary: oklch(0.205 0 0);
   --sidebar-primary-foreground: oklch(0.985 0 0);
 
@@ -285,8 +293,8 @@
 
   --radius: 0.625rem;
 
-  --font-heading: 'Outfit', sans-serif;
-  --font-body: 'Inter', sans-serif;
+  --font-heading: 'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --font-body: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
 
   /* ========================================
      STATUS COLORS - REFINED FOR CLARITY
@@ -316,25 +324,25 @@
   --remediation-foreground: #db2777;
 
   /* ========================================
-     SURFACE COLORS - LIGHT MODE
+     SURFACE COLORS - LIGHT MODE (Crisp Segmented Canvas)
      ======================================== */
-  --background: oklch(1 0 0);
-  /* Slight warm gray instead of pure white */
-  --foreground: oklch(0.145 0 0);
-  /* Deep slate for better readability */
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
+  --background: #edf1f7;
+  /* Distinct cool-slate canvas so pure-white cards & panels lift cleanly on every monitor */
+  --foreground: #0f172a;
+  /* Crisp Slate-900 for high-contrast legibility */
+  --card: #ffffff;
+  --card-foreground: #0f172a;
+  --popover: #ffffff;
+  --popover-foreground: #0f172a;
 
   /* Muted & Secondary */
-  --secondary: oklch(0.97 0 0);
-  /* Slate 100 */
-  --secondary-foreground: oklch(0.205 0 0);
+  --secondary: #e6ecf3;
+  /* Tinted Slate surface */
+  --secondary-foreground: #334155;
   /* Slate 700 */
-  --muted: oklch(0.97 0 0);
-  /* Slate 200 */
-  --muted-foreground: oklch(0.556 0 0);
+  --muted: #e6ecf3;
+  /* Tinted Slate surface */
+  --muted-foreground: #64748b;
   /* Slate 500 */
 
   /* Destructive */
@@ -343,24 +351,22 @@
   --destructive-foreground: #FFFFFF;
 
   /* Borders & Inputs */
-  --border: oklch(0.922 0 0);
-  /* Slate 200 */
-  --input: oklch(0.922 0 0);
-  /* Slate 50 */
-  --ring: oklch(0.708 0 0);
-  /* Teal accent for focus */
+  --border: #cbd5e1;
+  /* Crisp 1px Slate-300 hairlines for unmistakable visual segmentation */
+  --input: #cbd5e1;
+  --ring: #1C4D8D;
 
   /* ========================================
-     SIDEBAR - BRAND IDENTITY
+     SIDEBAR - MODERN GRAPHITE RAIL
      ======================================== */
-  --sidebar: #002a40;
-  /* Deeper navy for sidebar */
-  --sidebar-foreground: #e2e8f0;
-  --sidebar-accent: #0ea5e9;
-  --sidebar-accent-foreground: #FFFFFF;
-  --sidebar-border: rgba(255, 255, 255, 0.08);
-  --sidebar-ring: #0ea5e9;
-  --sidebar-muted: rgba(255, 255, 255, 0.05);
+  --sidebar: #0b1120;
+  /* Refined deep slate-950 rail (Vanta / Linear style) */
+  --sidebar-foreground: #cbd5e1;
+  --sidebar-accent: #1e293b;
+  --sidebar-accent-foreground: #f8fafc;
+  --sidebar-border: rgba(255, 255, 255, 0.07);
+  --sidebar-ring: #38bdf8;
+  --sidebar-muted: rgba(255, 255, 255, 0.04);
 }
 
 .dark {
@@ -368,10 +374,11 @@
      DARK MODE - REFINED PALETTE
      ======================================== */
 
-  /* Primary stays the same for brand consistency */
-  --primary: oklch(0.922 0 0);
-  /* Teal for better visibility in dark mode */
-  --primary-foreground: oklch(0.205 0 0);
+  /* Primary stays readable even when branding sets --primary inline */
+  --primary: #3b82f6;
+  --primary-foreground: #ffffff;
+  --primary-cta: #1E3A8A;
+  --primary-cta-hover: #3B82F6;
   --sidebar-primary: oklch(0.488 0.243 264.376);
   --sidebar-primary-foreground: oklch(0.985 0 0);
 
@@ -441,6 +448,15 @@
   body {
     @apply bg-background text-foreground;
     font-family: var(--font-body);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  table,
+  td,
+  th {
+    font-variant-numeric: tabular-nums;
   }
 
   h1,
@@ -652,24 +668,6 @@
 .table-fancy tbody tr:hover {
   background-color: rgba(14, 165, 233, 0.03);
   box-shadow: inset 4px 0 0 #0ea5e9;
-}
-
-/* Paint a classic bar. Overlay scrollbars stay hidden until hover, so the
-   clipped register columns look unreachable. */
-.risk-register-scroll {
-  scrollbar-color: #94a3b8 #f1f5f9;
-}
-.risk-register-scroll::-webkit-scrollbar {
-  height: 14px;
-  width: 14px;
-}
-.risk-register-scroll::-webkit-scrollbar-thumb {
-  background: #64748b;
-  border-radius: 999px;
-  border: 3px solid #f1f5f9;
-}
-.risk-register-scroll::-webkit-scrollbar-track {
-  background: #f1f5f9;
 }
 
 /* Progress Bar Variants */
@@ -937,5 +935,405 @@
 
   .shadow-glow-blue {
     box-shadow: 0 0 25px -5px rgba(59, 130, 246, 0.4);
+  }
+}
+
+/* ========================================
+   UI STANDARD UTILITIES (see plans/pipeline/UI-STANDARD.md)
+   ======================================== */
+
+/* Dashed-border container for empty states */
+.custom-dashed-border {
+  border: 2px dashed var(--border);
+}
+
+/* Consistent page header block: title + subtitle stack */
+.page-header-title {
+  font-size: 1.5rem;
+  line-height: 1.25;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+
+@media (min-width: 768px) {
+  .page-header-title {
+    font-size: 1.875rem;
+  }
+}
+
+.page-header-subtitle {
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--muted-foreground);
+}
+
+/* Subtle hover lift for interactive cards (token-safe, dark-mode aware) */
+.card-hover-lift {
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.card-hover-lift:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.08), 0 8px 10px -6px rgba(0, 0, 0, 0.04);
+}
+
+/* Dark-mode scrollbar for overflow regions (subtle) */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+
+/* Horizontal nav strips stay scrollable but show no scrollbar.
+   Used by TPRM/Privacy navigation to hold a single row on narrow viewports. */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* ========================================
+   APP-WIDE DESIGN SYSTEM
+   Use these classes on every page
+   ======================================== */
+
+/* --- Hero Banner --- */
+.hero-banner {
+  background: linear-gradient(135deg, #1C4D8D 0%, #0F2C59 100%);
+  color: white;
+  border-radius: 1.5rem;
+  padding: 1.5rem 2rem;
+  box-shadow: 0 10px 25px -5px rgba(15, 44, 89, 0.3);
+}
+
+.hero-banner-lg {
+  padding: 2rem 3rem;
+}
+
+/* --- Metric Card (inside hero) --- */
+.metric-card {
+  background: rgba(255, 255, 255, 0.15);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 1rem;
+  padding: 1rem 1.25rem;
+}
+
+.metric-card-title {
+  color: rgba(255, 255, 255, 0.8);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.metric-card-value {
+  color: white;
+  font-size: 1.5rem;
+  font-weight: 600;
+}
+
+/* --- Navigation Tabs --- */
+.tab-active {
+  background-color: #1C4D8D;
+  color: white;
+  font-weight: 500;
+  border-radius: 0.75rem;
+  padding: 0.5rem 1rem;
+  font-size: 0.875rem;
+  transition: all 0.2s ease;
+}
+
+.tab-inactive {
+  color: #64748b;
+  font-weight: 500;
+  border-radius: 0.75rem;
+  padding: 0.5rem 1rem;
+  font-size: 0.875rem;
+  transition: all 0.2s ease;
+}
+
+.tab-inactive:hover {
+  color: #0f172a;
+  background-color: #f1f5f9;
+}
+
+/* --- Content Cards --- */
+.content-card {
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  border-radius: 1rem;
+  padding: 1.5rem;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+  transition: all 0.2s ease;
+}
+
+.content-card:hover {
+  box-shadow: 0 4px 12px -2px rgba(0, 0, 0, 0.08);
+}
+
+/* --- Highlight Section (Why Auditors Care, Best Practices, etc.) */
+.highlight-section {
+  background-color: #bfdbfe;
+  color: black;
+  border-radius: 0.75rem;
+  padding: 0.75rem;
+}
+
+.highlight-section-title {
+  font-weight: 500;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.highlight-section-text {
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+/* --- Status Badges --- */
+.badge-success {
+  background-color: #059669;
+  color: white;
+  font-weight: 500;
+  padding: 0.25rem 0.75rem;
+  border-radius: 9999px;
+  font-size: 0.75rem;
+}
+
+.badge-warning {
+  background-color: #d97706;
+  color: white;
+  font-weight: 500;
+  padding: 0.25rem 0.75rem;
+  border-radius: 9999px;
+  font-size: 0.75rem;
+}
+
+.badge-active {
+  background-color: #1C4D8D;
+  color: white;
+  font-weight: 500;
+  padding: 0.25rem 0.75rem;
+  border-radius: 9999px;
+  font-size: 0.75rem;
+}
+
+.badge-pending {
+  background-color: #f1f5f9;
+  color: #64748b;
+  font-weight: 500;
+  padding: 0.25rem 0.75rem;
+  border-radius: 9999px;
+  font-size: 0.75rem;
+}
+
+/* --- Action Buttons --- */
+.btn-primary {
+  background-color: #0a1f3d;
+  color: white;
+  font-weight: 500;
+  border-radius: 0.75rem;
+  padding: 0.5rem 1rem;
+  font-size: 0.875rem;
+  transition: all 0.2s ease;
+}
+
+.btn-primary:hover {
+  background-color: #061225;
+}
+
+.btn-outline {
+  border: 1px solid #e2e8f0;
+  color: #334155;
+  font-weight: 500;
+  border-radius: 0.75rem;
+  padding: 0.5rem 1rem;
+  font-size: 0.875rem;
+  transition: all 0.2s ease;
+}
+
+.btn-outline:hover {
+  background-color: #f1f5f9;
+  border-color: #cbd5e1;
+}
+
+/* --- Info Banner (Start Here Return) --- */
+.info-banner {
+  background-color: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  border-radius: 1rem;
+  padding: 1rem;
+}
+
+.info-banner-title {
+  color: #166534;
+  font-weight: 600;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.info-banner-text {
+  color: #334155;
+  font-size: 0.875rem;
+}
+
+.info-banner-badge {
+  background-color: #059669;
+  color: white;
+  font-weight: 500;
+  padding: 0.25rem 0.5rem;
+  border-radius: 9999px;
+  font-size: 0.75rem;
+}
+
+/* --- Progress Bar --- */
+.progress-bar {
+  height: 0.5rem;
+  border-radius: 9999px;
+  background-color: #e2e8f0;
+}
+
+.progress-bar-fill {
+  height: 100%;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, #1C4D8D 0%, #3B82F6 100%);
+}
+
+/* ========================================
+   GLOBAL LIGHT-MODE VISUAL SEGMENTATION
+   Ensures crisp separation between canvas (#edf1f7), cards (#ffffff),
+   structural panels, inputs, and tables across every page in the app.
+   ======================================== */
+:root:not(.dark) [data-app-canvas="true"] [data-slot="card"] {
+  background-color: #ffffff;
+  border-color: #cbd5e1;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.07), 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+:root:not(.dark) [data-app-canvas="true"] [data-slot="card"]:hover {
+  box-shadow: 0 6px 16px -4px rgba(15, 23, 42, 0.10), 0 2px 4px -2px rgba(15, 23, 42, 0.05);
+}
+
+/* Lift white rounded cards/panels that use faint slate-100/200 borders */
+:root:not(.dark) [data-app-canvas="true"] :is(.bg-white, .bg-card):is(.rounded-lg, .rounded-xl, .rounded-2xl):is(.border, .border-slate-100, .border-slate-200, .border-gray-100, .border-gray-200) {
+  border-color: #cbd5e1;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.03);
+}
+
+/* Strengthen faint structural dividers (headers, sidebars, stacked sections) */
+:root:not(.dark) [data-app-canvas="true"] :is(.border-b, .border-t, .border-l, .border-r):is(.border-slate-100, .border-slate-200, .border-gray-100, .border-gray-200, .border-border) {
+  border-color: #cbd5e1;
+}
+
+/* Crisp form inputs, selects & textareas so fields never fade into white panels */
+:root:not(.dark) [data-app-canvas="true"] :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea) {
+  border-color: #cbd5e1;
+}
+
+/* Prevent native <select> option text from wrapping/overflowing out of fixed-height dropdowns */
+select {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Clear table header contrast & row separation */
+:root:not(.dark) [data-app-canvas="true"] table thead {
+  background-color: #f1f5f9;
+}
+
+:root:not(.dark) [data-app-canvas="true"] table thead th {
+  border-bottom: 1px solid #cbd5e1;
+  color: #334155;
+}
+
+:root:not(.dark) [data-app-canvas="true"] table tbody tr {
+  border-bottom-color: #e2e8f0;
+}
+
+/* ========================================
+   ACTION CENTER — Clean Modern Styles
+   ======================================== */
+
+/* App-wide dialog theme — light surface, matching the app's card idiom
+   (bg-white / slate-200 border / slate-900 text). These rules previously
+   forced a navy surface on EVERY dialog regardless of theme, which made
+   dialogs stand out as "too dark too blue" against the rest of the app. */
+div[role="dialog"][data-state="open"] {
+  background-color: #FFFFFF !important;
+  border-color: rgba(203, 213, 225, 0.9) !important;
+  color: #0F172A !important;
+  border-radius: 1.5rem !important;
+}
+
+/* :not(.driver-popover) — the welcome-tour popover (driver.js) has role="dialog"
+   but must keep its own light theme from driver.css */
+/* Non-button content gets dark text for readability on the white surface.
+   Buttons are EXCLUDED so each Button variant keeps its own contrast —
+   e.g. white text on the navy primary button, matching the rest of the app.
+   (Forcing #1E293B here made primary-button labels dark-on-dark.)
+   Elements that declare their own background (badges, chips: bg-slate-700,
+   bg-amber-600, bg-rose-600, …) are also excluded — their paired text color
+   (usually text-white) is what keeps them readable. */
+div[role="dialog"]:not(.driver-popover) *:not(button):not(button *):not([class*="bg-"]) {
+  color: #1E293B !important;
+  font-weight: 400 !important;
+}
+
+/* Restore the muted-text hierarchy that the universal color rule above
+   flattens (descriptions, helper copy). */
+div[role="dialog"]:not(.driver-popover) .text-muted-foreground,
+div[role="dialog"]:not(.driver-popover) p[class*="text-muted-foreground"],
+div[role="dialog"] p[class*="text-muted-foreground"] {
+  color: #64748B !important;
+}
+
+div[role="dialog"]:not(.driver-popover) h2 {
+  color: #0F2C59 !important;
+  font-weight: 600 !important;
+  font-size: 1.125rem !important;
+  line-height: 1.4 !important;
+}
+
+/* Remove X close button */
+div[role="dialog"] > button.absolute {
+  display: none !important;
+}
+
+/* Dialog inner cards */
+div[role="dialog"] [class*="bg-white"],
+div[role="dialog"] [class*="bg-slate-50"],
+div[role="dialog"] [class*="bg-blue-50"],
+div[role="dialog"] [class*="bg-slate-800"] {
+  background-color: rgba(241, 245, 249, 0.92) !important;
+  border-color: rgba(203, 213, 225, 0.5) !important;
+  color: #334155 !important;
+}
+
+/* Same exclusions as the rule above: a button label must keep the contrast its
+   variant declares (white on the primary fill), and an element with its own
+   background keeps its paired text colour. Without these, a dialog footer
+   carrying bg-slate-50 repainted every button label slate-700. */
+div[role="dialog"] [class*="bg-white"] *:not(button):not(button *):not([class*="bg-"]),
+div[role="dialog"] [class*="bg-slate-50"] *:not(button):not(button *):not([class*="bg-"]),
+div[role="dialog"] [class*="bg-blue-50"] *:not(button):not(button *):not([class*="bg-"]) {
+  color: #334155 !important;
+}
+
+/* Dialog buttons — keep the app's rounded shape only. Colors and weights
+   come from the Button component's own variants (bg-primary, outline, ghost):
+   forcing navy here painted every button-shaped element inside dialogs —
+   including selectable list cards — dark and unreadable on the white surface. */
+div[role="dialog"]:not(.driver-popover) button {
+  border-radius: 0.75rem !important;
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
   }
 }

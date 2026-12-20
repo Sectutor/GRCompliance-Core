@@ -18,7 +18,12 @@ export type ThreatMethodologyId =
     | "NIST_800_154"
     | "TRIKE"
     | "STRIDE_DREAD"
-    | "PLOT4AI";
+    | "PLOT4AI"
+    | "MAESTRO"
+    | "STRIDE_AI"
+    | "GOOGLE_SAIF"
+    | "NIST_AI_100_2"
+    | "OWASP_AISVS";
 
 export interface ThreatMethodologyDescriptor {
     id: ThreatMethodologyId;
@@ -165,8 +170,48 @@ export const THREAT_METHODOLOGY_CATALOG: ThreatMethodologyDescriptor[] = [
         complianceFrameworks: ["EU AI Act FRIA", "GDPR", "ISO 42001"],
     },
     {
+        id: "MAESTRO",
+        name: "CSA MAESTRO (7-Layer Agentic AI Threat Model)",
+        shortLabel: "CSA MAESTRO",
+        group: "AI & Privacy",
+        description: "7-layer Cloud Security Alliance threat model for agentic & multi-agent AI: Foundation Models, Data Operations, Agent Frameworks, Deployment Infra, Evaluation & Guardrails, Inter-Agent Orchestration, and Agent Ecosystem.",
+        complianceFrameworks: ["CSA MAESTRO", "OWASP Agentic", "EU AI Act Art. 14/15", "NIST AI RMF"],
+    },
+    {
+        id: "STRIDE_AI",
+        name: "Microsoft STRIDE-AI (STRIDE for AI & Agents)",
+        shortLabel: "STRIDE-AI",
+        group: "AI & Privacy",
+        description: "Maps Microsoft's 6 STRIDE threat categories directly onto LLMs, RAG pipelines, ML models, and autonomous tool-calling agents.",
+        complianceFrameworks: ["Microsoft SFI", "OWASP LLM", "ISO 42001", "ISO 27001"],
+    },
+    {
+        id: "GOOGLE_SAIF",
+        name: "Google SAIF (Secure AI Framework)",
+        shortLabel: "Google SAIF",
+        group: "AI & Privacy",
+        description: "Lifecycle security threat modeling & control mapping across data supply chain, model serving, automated defenses, continuous monitoring, and agent orchestration.",
+        complianceFrameworks: ["Google SAIF", "NIST AI RMF", "SOC 2", "ISO 42001"],
+    },
+    {
+        id: "NIST_AI_100_2",
+        name: "NIST AI 100-2 (Adversarial ML Taxonomy)",
+        shortLabel: "NIST AI 100-2",
+        group: "AI & Privacy",
+        description: "U.S. NIST Adversarial Machine Learning taxonomy covering evasion, poisoning, privacy/extraction, generative prompt abuse, and agentic attacks by lifecycle stage.",
+        complianceFrameworks: ["NIST AI 100-2", "NIST AI RMF", "FedRAMP AI", "EO 14110"],
+    },
+    {
+        id: "OWASP_AISVS",
+        name: "OWASP AISVS (AI Security Verification Standard)",
+        shortLabel: "OWASP AISVS",
+        group: "AI & Privacy",
+        description: "Testable security verification requirements for AI apps covering training data governance, prompt/input validation, model weight security, output handling, agent identity, MCP sandboxing, and red-teaming.",
+        complianceFrameworks: ["OWASP AISVS", "OWASP LLM", "EU AI Act", "ISO 42001"],
+    },
+    {
         id: "AI_COMBINED",
-        name: "AI Full Governance Suite (LLM + Agentic + ATLAS + PLOT4AI + STRIDE)",
+        name: "AI Full Governance Suite (LLM + Agentic + ATLAS + MAESTRO + PLOT4AI + STRIDE)",
         shortLabel: "AI Full Suite",
         group: "AI & Privacy",
         description: "Comprehensive AI technical, adversarial, agentic, safety, ethics, and privacy evaluation.",
@@ -555,6 +600,108 @@ export const PLOT4AI_RULES: Array<{
     { card: "8. Security", title: "PLOT4AI [Security]: Adversarial Evasion & Indirect Prompt Injection", category: "Tampering", description: "Crafted adversarial prompts or poisoned context hijack the AI pipeline's safety guardrails.", explanation: "Completes the holistic PLOT4AI octagon alongside technical AI hardening.", aiRmfCategory: "Measure", euAiActArticle: "Art. 15 Cybersecurity", likelihood: 5, impact: 4, mitigations: ["Prompt Guardrails & output schema validation", "Continuous adversarial red-teaming"] },
 ];
 
+// --- CSA MAESTRO (7-Layer Agentic AI Threat Modeling) ---
+export const MAESTRO_LAYER_RULES: Array<{
+    layer: string;
+    title: string;
+    category: string;
+    description: string;
+    explanation: string;
+    aiRmfCategory: "Govern" | "Map" | "Measure" | "Manage";
+    euAiActArticle: string;
+    likelihood: number;
+    impact: number;
+    mitigations: string[];
+}> = [
+    { layer: "L1: Foundation Models", title: "MAESTRO L1 [Foundation Models]: Model Backdoors, Jailbreaks & Weight Poisoning", category: "Tampering", description: "Base or fine-tuned foundation models exhibit sleeper triggers, adversarial jailbreaks, or unauthorized model weight extraction.", explanation: "MAESTRO Layer 1 evaluates integrity, provenance, and adversarial resilience of underlying LLMs.", aiRmfCategory: "Measure", euAiActArticle: "Art. 15 Cybersecurity & Robustness", likelihood: 4, impact: 5, mitigations: ["Verify model checksums & signed safetensors provenance", "Run automated jailbreak & red-team suites before promotion"] },
+    { layer: "L2: Data Operations", title: "MAESTRO L2 [Data Operations]: RAG Vector Poisoning & Indirect Prompt Injection", category: "Tampering", description: "Malicious instructions embedded in ingested documents or vector indices hijack downstream agent reasoning and leak cross-tenant context.", explanation: "MAESTRO Layer 2 covers RAG pipelines, embeddings, fine-tuning corpora, and tenant data isolation.", aiRmfCategory: "Map", euAiActArticle: "Art. 10 Data Governance", likelihood: 5, impact: 5, mitigations: ["Enforce tenant-scoped vector metadata ACLs on every retrieval", "Sanitize & quarantine untrusted ingested documents before indexing"] },
+    { layer: "L3: Agent Frameworks", title: "MAESTRO L3 [Agent Frameworks]: Unsafe Sandbox Execution & Persistent Memory Corruption", category: "Elevation of Privilege", description: "Agent runtime loops (LangGraph/CrewAI/AutoGen) execute arbitrary code or persist attacker-tainted instructions into long-term agent memory.", explanation: "MAESTRO Layer 3 targets orchestration frameworks, state machines, and persistent memory stores.", aiRmfCategory: "Manage", euAiActArticle: "Art. 14 Human Oversight", likelihood: 4, impact: 5, mitigations: ["Isolate code/tool execution in ephemeral microVMs or gVisor sandboxes", "Sign & expire agent memory entries with strict schema validation"] },
+    { layer: "L4: Deployment Infrastructure", title: "MAESTRO L4 [Deployment Infra]: Over-Privileged Runtime IAM & Inference API Abuse", category: "Elevation of Privilege", description: "Agent containers or serverless functions hold broad cloud IAM roles, enabling lateral movement or unbounded inference cost exhaustion.", explanation: "MAESTRO Layer 4 analyzes cloud runtime, container isolation, secrets, and API gateway throttling.", aiRmfCategory: "Manage", euAiActArticle: "Art. 15 Infrastructure Security", likelihood: 4, impact: 4, mitigations: ["Apply least-privilege workload identity & short-lived credentials", "Enforce per-tenant token budgets, rate limits, and egress allowlists"] },
+    { layer: "L5: Evaluation & Guardrails", title: "MAESTRO L5 [Evaluation & Guardrails]: Safety Classifier Evasion & Feedback Loop Poisoning", category: "Tampering", description: "Attackers bypass input/output guardrails using encoding, multi-turn decomposition, or poisoned evaluation datasets.", explanation: "MAESTRO Layer 5 scrutinizes guardrails, safety classifiers, and continuous evaluation telemetry.", aiRmfCategory: "Measure", euAiActArticle: "Art. 9 Risk Management & Testing", likelihood: 4, impact: 4, mitigations: ["Layer deterministic policy engines alongside ML guardrails", "Test guardrails continuously against multi-turn & multilingual evasions"] },
+    { layer: "L6: Orchestration & Inter-Agent", title: "MAESTRO L6 [Orchestration]: Rogue Agent Spoofing & Poisoned MCP Tool Descriptions", category: "Spoofing", description: "Compromised peer agents or rug-pulled MCP tool servers spoof identities, inject hidden tool instructions, or trigger cascading multi-agent failures.", explanation: "MAESTRO Layer 6 models Agent-to-Agent (A2A) protocols, MCP tool registries, and delegation chains.", aiRmfCategory: "Manage", euAiActArticle: "Art. 15 Supply Chain & Agent Control", likelihood: 4, impact: 5, mitigations: ["Pin signed MCP tool manifests & require mTLS/OIDC agent identity", "Enforce circuit breakers and max hop/step limits across agent swarms"] },
+    { layer: "L7: Agent Ecosystem", title: "MAESTRO L7 [Agent Ecosystem]: Unauthorized Real-World Actions & Privilege Creep", category: "Elevation of Privilege", description: "Autonomous agents trigger high-impact enterprise actions (payments, deletes, external emails) without human-in-the-loop approval or auditability.", explanation: "MAESTRO Layer 7 governs user-facing apps, third-party SaaS integrations, and business accountability.", aiRmfCategory: "Govern", euAiActArticle: "Art. 14 Human-in-the-Loop Approval", likelihood: 4, impact: 5, mitigations: ["Require explicit human approval gates for destructive or financial tool calls", "Emit immutable signed audit logs linking user identity, prompt, and tool call"] },
+];
+
+// --- Microsoft STRIDE-AI (STRIDE Mapped to AI Models & Agents) ---
+export const STRIDE_AI_RULES: Array<{
+    stride: "Spoofing" | "Tampering" | "Repudiation" | "Information Disclosure" | "Denial of Service" | "Elevation of Privilege";
+    title: string;
+    description: string;
+    explanation: string;
+    aiRmfCategory: "Govern" | "Map" | "Measure" | "Manage";
+    likelihood: number;
+    impact: number;
+    mitigations: string[];
+}> = [
+    { stride: "Spoofing", title: "STRIDE-AI [Spoofing]: Agent, Model Endpoint, or RAG Source Impersonation", description: "An attacker impersonates a trusted peer agent, injects forged knowledge-base sources, or spoofs user identity to inherit privileged AI context.", explanation: "Microsoft STRIDE-AI Spoofing evaluates cryptographic identity of users, agents, MCP tools, and data feeds.", aiRmfCategory: "Manage", likelihood: 4, impact: 4, mitigations: ["Bind user OIDC claims to every agent session and RAG query", "Authenticate model endpoints and MCP servers with mTLS / signed tokens"] },
+    { stride: "Tampering", title: "STRIDE-AI [Tampering]: Prompt Injection, Weight Poisoning & Tool Schema Manipulation", description: "Adversarial inputs alter system instructions, poison fine-tuning/RAG data, or tamper with tool parameters prior to execution.", explanation: "Microsoft STRIDE-AI Tampering covers integrity of prompts, context windows, datasets, weights, and tool arguments.", aiRmfCategory: "Measure", likelihood: 5, impact: 5, mitigations: ["Separate trusted system instructions from untrusted user/retrieved data", "Validate tool arguments against strict JSON schemas before execution"] },
+    { stride: "Repudiation", title: "STRIDE-AI [Repudiation]: Non-Auditable Autonomous Agent Decisions & Actions", description: "Autonomous AI actions cannot be traced back to the triggering user, prompt version, retrieved context, or model snapshot during incident response.", explanation: "Microsoft STRIDE-AI Repudiation addresses auditability and accountability of probabilistic workflows.", aiRmfCategory: "Govern", likelihood: 4, impact: 3, mitigations: ["Log immutable trace IDs capturing user, model version, prompt hash, and tool calls", "Retain signed approval records for human-in-the-loop overrides"] },
+    { stride: "Information Disclosure", title: "STRIDE-AI [Info Disclosure]: System Prompt Leakage, PII Extraction & Cross-Tenant RAG Bleed", description: "Crafted prompts extract confidential system instructions, memorized training PII, or private documents belonging to other tenants.", explanation: "Microsoft STRIDE-AI Information Disclosure targets confidentiality across training sets, vector stores, and completions.", aiRmfCategory: "Map", likelihood: 4, impact: 5, mitigations: ["Enforce row/tenant ACL filtering inside the vector database before LLM synthesis", "Run output DLP/PII redaction and keep secrets out of system prompts"] },
+    { stride: "Denial of Service", title: "STRIDE-AI [DoS]: Token Flooding, Recursive Agent Loops & Inference Exhaustion", description: "Adversarial prompts trigger infinite tool-calling loops, sponge examples, or massive context-window fills that exhaust GPU quota and budgets.", explanation: "Microsoft STRIDE-AI Denial of Service protects model availability and financial resilience.", aiRmfCategory: "Manage", likelihood: 4, impact: 4, mitigations: ["Enforce hard max-step, max-token, and per-user rate/cost circuit breakers", "Timeout slow tool invocations and cap context expansion"] },
+    { stride: "Elevation of Privilege", title: "STRIDE-AI [EoP]: Confused-Deputy Tool Execution & Unauthorized Privilege Escalation", description: "An agent executes privileged APIs, shell commands, or database writes on behalf of an unprivileged user via prompt-driven confused-deputy abuse.", explanation: "Microsoft STRIDE-AI Elevation of Privilege enforces least-privilege tool scoping and user-delegated auth.", aiRmfCategory: "Manage", likelihood: 4, impact: 5, mitigations: ["Scope every tool call to the calling user's RBAC permissions (never static admin keys)", "Require step-up human approval for write/delete/external actions"] },
+];
+
+// --- Google SAIF (Secure AI Framework) ---
+export const GOOGLE_SAIF_RULES: Array<{
+    pillar: string;
+    title: string;
+    category: string;
+    description: string;
+    explanation: string;
+    aiRmfCategory: "Govern" | "Map" | "Measure" | "Manage";
+    likelihood: number;
+    impact: number;
+    mitigations: string[];
+}> = [
+    { pillar: "1. Strong Security Foundations", title: "Google SAIF [Foundations]: Unhardened Model Serving & Insecure Artifact Supply Chain", category: "Tampering", description: "Third-party models, tokenizers, or ML dependencies are deployed without SLSA provenance, pickle-free formats, or hardened serving enclaves.", explanation: "SAIF Pillar 1 extends proven infrastructure & supply-chain security controls into ML/GenAI stacks.", aiRmfCategory: "Manage", likelihood: 4, impact: 5, mitigations: ["Mandate SafeTensors & SLSA-verified model artifacts in an internal registry", "Scan ML containers & notebooks for vulnerabilities before production deploy"] },
+    { pillar: "2. Detection & Response", title: "Google SAIF [Detection]: Blind Spots in AI Telemetry, Prompt Abuse & Drift Monitoring", category: "Repudiation", description: "SOC/SIEM pipelines lack visibility into prompt injection bursts, anomalous tool calls, data exfiltration patterns, or model behavior drift.", explanation: "SAIF Pillar 2 integrates AI-specific threat signals into continuous security monitoring and incident response.", aiRmfCategory: "Measure", likelihood: 4, impact: 4, mitigations: ["Stream guardrail blocks, tool invocations, and token spikes to SIEM/SOAR", "Maintain an AI incident response playbook for prompt/model compromise"] },
+    { pillar: "3. Automated Defenses", title: "Google SAIF [Automation]: Missing Automated Red-Teaming & Regression Guardrails", category: "Tampering", description: "Model or prompt updates ship without automated adversarial evaluation, allowing regressions in jailbreak or hallucination resistance.", explanation: "SAIF Pillar 3 uses automation to keep pace with adversarial AI attacks across CI/CD.", aiRmfCategory: "Measure", likelihood: 4, impact: 4, mitigations: ["Gate CI/CD model & prompt releases on automated adversarial test suites", "Deploy adaptive input/output safety classifiers with versioned policies"] },
+    { pillar: "4. Platform-Level Controls", title: "Google SAIF [Platform Controls]: Inconsistent Guardrails Across Perception, Reasoning & Action Nodes", category: "Elevation of Privilege", description: "Individual AI services implement ad-hoc controls instead of centralized policy enforcement for authentication, DLP, and tool authorization.", explanation: "SAIF Pillar 4 harmonizes platform-wide security controls across all AI applications.", aiRmfCategory: "Govern", likelihood: 4, impact: 4, mitigations: ["Route all LLM/agent traffic through a centralized AI Gateway with uniform DLP & auth", "Standardize approved model catalog and tool-permission templates"] },
+    { pillar: "5. Feedback Loop & Red-Teaming", title: "Google SAIF [Feedback Loop]: Unvalidated RLHF / User Feedback Poisoning", category: "Tampering", description: "Adversaries manipulate thumbs-up/down telemetry or support transcripts fed into continuous fine-tuning loops to skew model safety.", explanation: "SAIF Pillar 5 protects continuous learning and adapts controls using real incident feedback.", aiRmfCategory: "Measure", likelihood: 3, impact: 4, mitigations: ["Quarantine and anomaly-check user feedback before fine-tuning ingestion", "Run differential safety benchmarks before promoting newly tuned weights"] },
+    { pillar: "6. Contextual Risk Management", title: "Google SAIF [Risk Context]: Unassessed Business Impact & Missing Kill-Switch for Autonomous Agents", category: "Business Impact", description: "High-impact AI features launch without contextual risk tiers, blast-radius limits, or an emergency kill-switch to halt rogue behavior.", explanation: "SAIF Pillar 6 ties AI controls directly to business risk, compliance obligations, and operational safety.", aiRmfCategory: "Govern", likelihood: 3, impact: 5, mitigations: ["Classify AI use cases by business criticality and enforce matching approval gates", "Implement a tested feature-flag kill-switch for all autonomous AI workflows"] },
+];
+
+// --- NIST AI 100-2 (Adversarial Machine Learning Taxonomy) ---
+export const NIST_AI_100_2_RULES: Array<{
+    taxonomy: string;
+    title: string;
+    category: string;
+    description: string;
+    explanation: string;
+    aiRmfCategory: "Govern" | "Map" | "Measure" | "Manage";
+    likelihood: number;
+    impact: number;
+    mitigations: string[];
+}> = [
+    { taxonomy: "Evasion Attack (Deployment)", title: "NIST AI 100-2 [Evasion]: Adversarial Perturbation & Classifier Bypass at Inference", category: "Tampering", description: "Attackers craft perturbed inputs (text, image, tabular, or audio) at inference time to force misclassification or bypass fraud/safety detectors.", explanation: "NIST AI 100-2 Evasion covers inference-time manipulation across white-box and black-box attacker knowledge.", aiRmfCategory: "Measure", likelihood: 4, impact: 4, mitigations: ["Apply adversarial training and input canonicalization/normalization", "Combine ML classifiers with deterministic rule-based sanity checks"] },
+    { taxonomy: "Poisoning Attack (Training/RAG)", title: "NIST AI 100-2 [Poisoning]: Data, Label, or Backdoor Poisoning in Training & RAG Pipelines", category: "Tampering", description: "Malicious samples injected into training datasets, fine-tuning corpora, or RAG knowledge bases implant targeted availability or backdoor failures.", explanation: "NIST AI 100-2 Poisoning addresses training-time and retrieval-time data integrity compromises.", aiRmfCategory: "Map", likelihood: 4, impact: 5, mitigations: ["Enforce cryptographic dataset lineage and outlier/trigger detection", "Restrict write permissions to training and RAG ingestion pipelines"] },
+    { taxonomy: "Privacy Attack (Inference)", title: "NIST AI 100-2 [Privacy]: Membership Inference, Model Inversion & Training Data Extraction", category: "Information Disclosure", description: "Repeated black-box queries reveal whether specific individuals were in the training set or reconstruct sensitive records and proprietary weights.", explanation: "NIST AI 100-2 Privacy covers confidentiality breaches against training data and model intellectual property.", aiRmfCategory: "Map", likelihood: 3, impact: 5, mitigations: ["Apply differential privacy (DP-SGD), output rounding, and query rate limiting", "Scrub PII and secrets from training corpora prior to model training"] },
+    { taxonomy: "GenAI Abuse (Prompt Injection)", title: "NIST AI 100-2 [GenAI Abuse]: Direct & Indirect Prompt Injection Subverting Alignment", category: "Tampering", description: "Untrusted user prompts or external web/document content override developer instructions to elicit harmful outputs or unauthorized actions.", explanation: "NIST AI 100-2 E2025 explicitly categorizes generative AI prompt injection and alignment bypasses.", aiRmfCategory: "Measure", likelihood: 5, impact: 5, mitigations: ["Enforce strict instruction-data separation and structured output schemas", "Deploy multi-layer prompt injection detection and human review for high-risk actions"] },
+    { taxonomy: "Agentic Abuse (Memory & Tools)", title: "NIST AI 100-2 [Agentic Abuse]: Goal Hijacking, Memory Poisoning & Unauthorized Tool Chaining", category: "Elevation of Privilege", description: "Autonomous agents with persistent memory and external tool access are hijacked into executing unintended multi-step workflows.", explanation: "NIST AI 100-2 extends AML taxonomy to autonomous agent planning, memory, and tool ecosystems.", aiRmfCategory: "Manage", likelihood: 4, impact: 5, mitigations: ["Apply least-privilege per-tool authorization and step-up approval for side effects", "Isolate and validate persistent agent memory across sessions"] },
+    { taxonomy: "Supply Chain & Governance", title: "NIST AI 100-2 [Supply Chain]: Compromised Pre-Trained Checkpoints & Unverified Adapters", category: "Tampering", description: "External foundation models, LoRA adapters, or ML libraries introduce hidden vulnerabilities or malicious serialization payloads.", explanation: "NIST AI 100-2 highlights third-party model and dependency provenance as a primary attack vector.", aiRmfCategory: "Govern", likelihood: 3, impact: 5, mitigations: ["Maintain an AI-BOM and restrict models to vetted, signed internal mirrors", "Disallow unsafe pickle deserialization in ML runtimes"] },
+];
+
+// --- OWASP AISVS (AI Security Verification Standard) ---
+export const OWASP_AISVS_RULES: Array<{
+    domain: string;
+    title: string;
+    category: string;
+    description: string;
+    explanation: string;
+    aiRmfCategory: "Govern" | "Map" | "Measure" | "Manage";
+    likelihood: number;
+    impact: number;
+    mitigations: string[];
+}> = [
+    { domain: "AISVS C1: Training Data Governance", title: "OWASP AISVS [C1]: Unverified Dataset Provenance, Consent & PII Scrubbing", category: "Compliance Impact", description: "Training and RAG datasets lack verifiable provenance, license/consent verification, and automated PII sanitization before ingestion.", explanation: "AISVS C1 defines testable verification controls for AI data collection, labeling, and storage.", aiRmfCategory: "Map", likelihood: 4, impact: 4, mitigations: ["Verify dataset lineage, consent, and PII redaction gates in ingestion CI", "Maintain an auditable Data Bill of Materials per model release"] },
+    { domain: "AISVS C2: Prompt & Input Validation", title: "OWASP AISVS [C2]: Missing Prompt Boundary Isolation & Untrusted Input Sanitization", category: "Tampering", description: "User prompts and retrieved external content are concatenated into system instructions without delimiters, length caps, or injection screening.", explanation: "AISVS C2 provides verifiable requirements for prompt construction and input validation.", aiRmfCategory: "Measure", likelihood: 5, impact: 4, mitigations: ["Use parameterized prompt templates with strict role separation", "Enforce input size limits, encoding normalization, and injection classifiers"] },
+    { domain: "AISVS C3: Model & Weight Security", title: "OWASP AISVS [C3]: Unsigned Model Artifacts & Unrestricted Model API Extraction", category: "Tampering", description: "Model weights lack cryptographic signing/integrity checks, and inference APIs allow high-volume scraping or distillation.", explanation: "AISVS C3 verifies model storage integrity, serialization safety, and anti-extraction controls.", aiRmfCategory: "Manage", likelihood: 3, impact: 5, mitigations: ["Sign and verify model weights at load time (SafeTensors only)", "Enforce API auth, quota throttling, and anomaly detection on inference endpoints"] },
+    { domain: "AISVS C4: Output & Action Handling", title: "OWASP AISVS [C4]: Unvalidated Model Output Rendered or Executed Downstream", category: "Tampering", description: "LLM responses are rendered as raw HTML/Markdown or passed into SQL/shell/API calls without strict schema validation and encoding.", explanation: "AISVS C4 treats all model output as untrusted data requiring contextual encoding and validation.", aiRmfCategory: "Manage", likelihood: 4, impact: 5, mitigations: ["Validate structured outputs against strict JSON/Zod schemas", "Apply context-aware output encoding (XSS/SQLi/SSRF protection) on all AI responses"] },
+    { domain: "AISVS C5: Agent Identity & Least Privilege", title: "OWASP AISVS [C5]: Shared Static Service Accounts Instead of Delegated User Identity", category: "Elevation of Privilege", description: "AI agents invoke enterprise APIs using static over-privileged service tokens rather than user-scoped least-privilege permissions.", explanation: "AISVS C5 enforces verifiable identity binding and RBAC scoping for AI agents.", aiRmfCategory: "Manage", likelihood: 4, impact: 5, mitigations: ["Propagate end-user OIDC/RBAC scope on every agent tool call", "Require human confirmation before executing state-changing or financial actions"] },
+    { domain: "AISVS C6: Tool & MCP Sandboxing", title: "OWASP AISVS [C6]: Unsandboxed Code/Tool Execution & Unpinned MCP Server Schemas", category: "Elevation of Privilege", description: "Agents execute generated code or call external MCP tools without network egress restrictions, container sandboxing, or schema pinning.", explanation: "AISVS C6 verifies runtime isolation for code interpreters, plugins, and MCP tool servers.", aiRmfCategory: "Manage", likelihood: 4, impact: 5, mitigations: ["Run tool/code execution in ephemeral network-isolated sandboxes", "Pin approved MCP tool versions and block unapproved dynamic tool discovery"] },
+    { domain: "AISVS C7: Logging, Monitoring & Red-Teaming", title: "OWASP AISVS [C7]: Missing AI Audit Trails & Pre-Release Adversarial Verification", category: "Repudiation", description: "AI workflows lack tamper-evident prompt/tool audit logging and repeatable pre-production adversarial red-team verification.", explanation: "AISVS C7 verifies operational observability, incident readiness, and continuous security testing.", aiRmfCategory: "Measure", likelihood: 4, impact: 4, mitigations: ["Log model version, prompt hash, guardrail verdict, and tool calls centrally", "Run automated OWASP AISVS verification checklists prior to launch sign-off"] },
+];
+
 export function collectExtendedMethodologyThreats(params: {
     methodology: string;
     components: ThreatModelComponentLike[];
@@ -816,6 +963,112 @@ export function collectExtendedMethodologyThreats(params: {
                 aiRmfCategory: card.aiRmfCategory,
                 euAiActArticle: card.euAiActArticle,
                 mitigations: card.mitigations,
+            });
+        }
+    }
+
+    // 10. CSA MAESTRO (7-Layer Agentic AI Threat Modeling)
+    if (m === "MAESTRO" || m === "AI_COMBINED") {
+        const aiNodes = params.components.filter((c) => isAiComponentType(c.type));
+        const targetLabel = aiNodes.map((n) => n.name).slice(0, 2).join(", ") || "Agentic AI Architecture";
+        for (const rule of MAESTRO_LAYER_RULES) {
+            push({
+                title: `${rule.title} (${targetLabel})`,
+                description: rule.description,
+                explanation: rule.explanation,
+                category: rule.category,
+                componentName: targetLabel,
+                componentType: rule.layer,
+                source: `CSA MAESTRO (${rule.layer})`,
+                likelihood: rule.likelihood,
+                impact: rule.impact,
+                aiRmfCategory: rule.aiRmfCategory,
+                euAiActArticle: rule.euAiActArticle,
+                mitigations: rule.mitigations,
+            });
+        }
+    }
+
+    // 11. Microsoft STRIDE-AI (STRIDE Mapped to AI Models & Agents)
+    if (m === "STRIDE_AI") {
+        const aiNodes = params.components.filter((c) => isAiComponentType(c.type));
+        const targetLabel = aiNodes.map((n) => n.name).slice(0, 2).join(", ") || "AI Application";
+        for (const rule of STRIDE_AI_RULES) {
+            push({
+                title: `${rule.title} (${targetLabel})`,
+                description: rule.description,
+                explanation: rule.explanation,
+                category: rule.stride,
+                componentName: targetLabel,
+                componentType: "AI Component",
+                source: `Microsoft STRIDE-AI (${rule.stride})`,
+                likelihood: rule.likelihood,
+                impact: rule.impact,
+                aiRmfCategory: rule.aiRmfCategory,
+                mitigations: rule.mitigations,
+            });
+        }
+    }
+
+    // 12. Google SAIF (Secure AI Framework)
+    if (m === "GOOGLE_SAIF") {
+        const aiNodes = params.components.filter((c) => isAiComponentType(c.type));
+        const targetLabel = aiNodes.map((n) => n.name).slice(0, 2).join(", ") || "AI Lifecycle";
+        for (const rule of GOOGLE_SAIF_RULES) {
+            push({
+                title: `${rule.title} (${targetLabel})`,
+                description: rule.description,
+                explanation: rule.explanation,
+                category: rule.category,
+                componentName: targetLabel,
+                componentType: rule.pillar,
+                source: `Google SAIF (${rule.pillar})`,
+                likelihood: rule.likelihood,
+                impact: rule.impact,
+                aiRmfCategory: rule.aiRmfCategory,
+                mitigations: rule.mitigations,
+            });
+        }
+    }
+
+    // 13. NIST AI 100-2 (Adversarial Machine Learning Taxonomy)
+    if (m === "NIST_AI_100_2") {
+        const aiNodes = params.components.filter((c) => isAiComponentType(c.type));
+        const targetLabel = aiNodes.map((n) => n.name).slice(0, 2).join(", ") || "ML / GenAI System";
+        for (const rule of NIST_AI_100_2_RULES) {
+            push({
+                title: `${rule.title} (${targetLabel})`,
+                description: rule.description,
+                explanation: rule.explanation,
+                category: rule.category,
+                componentName: targetLabel,
+                componentType: rule.taxonomy,
+                source: `NIST AI 100-2 (${rule.taxonomy})`,
+                likelihood: rule.likelihood,
+                impact: rule.impact,
+                aiRmfCategory: rule.aiRmfCategory,
+                mitigations: rule.mitigations,
+            });
+        }
+    }
+
+    // 14. OWASP AISVS (AI Security Verification Standard)
+    if (m === "OWASP_AISVS") {
+        const aiNodes = params.components.filter((c) => isAiComponentType(c.type));
+        const targetLabel = aiNodes.map((n) => n.name).slice(0, 2).join(", ") || "AI Application";
+        for (const rule of OWASP_AISVS_RULES) {
+            push({
+                title: `${rule.title} (${targetLabel})`,
+                description: rule.description,
+                explanation: rule.explanation,
+                category: rule.category,
+                componentName: targetLabel,
+                componentType: rule.domain,
+                source: `OWASP AISVS (${rule.domain})`,
+                likelihood: rule.likelihood,
+                impact: rule.impact,
+                aiRmfCategory: rule.aiRmfCategory,
+                mitigations: rule.mitigations,
             });
         }
     }

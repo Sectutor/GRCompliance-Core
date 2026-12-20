@@ -4,14 +4,27 @@ import { PassThrough } from 'stream';
 import { getDb } from '../db';
 import * as schema from '../schema';
 import { clients, controls, clientControls, clientPolicies, evidence, reportLogs } from '../schema';
-import { eq, and, desc } from 'drizzle-orm';
+import { eq, and, desc, or, like, inArray, aliasedTable, sql } from 'drizzle-orm';
+import { uiText, chromeLocale } from "@/i18n/chromeLocale";
+import { localeMeta } from "@/i18n/languages";
+
+/** PDF and DOCX dates follow the account language, not a fixed en-US calendar. */
+export function formatChromeDate(value: Date | string | number | null | undefined, style: "long" | "medium" = "medium"): string {
+    if (value == null || value === "") return "";
+    const date = value instanceof Date ? value : new Date(value);
+    if (Number.isNaN(date.getTime())) return "";
+    const tag = localeMeta(chromeLocale())?.dateLocale ?? "en-GB";
+    const options: Intl.DateTimeFormatOptions = style === "long"
+        ? { year: "numeric", month: "long", day: "numeric" }
+        : { year: "numeric", month: "short", day: "numeric" };
+    return new Intl.DateTimeFormat(tag, options).format(date);
+}
 // import { nis2 } from '../data/regulations/nis2';
 // import { dora } from '../data/regulations/dora';
 // import { gdpr } from '../data/regulations/gdpr';
 // import { euAiAct } from '../data/regulations/eu_ai_act';
 import { llmService } from './llm/service';
 import { getClientStats, getClientComplianceScore, getClientControls } from '../db';
-import { postureScoreFromStatuses } from './postureScore';
 import { generateSoADocx } from './soaExport';
 import { generateComplianceReadinessReport } from '../complianceReport';
 import {
@@ -21,6 +34,75 @@ import {
     convertInchesToTwip, Header, Footer, PageNumber
 } from "docx";
 
+const AGENT_GOVERNANCE_BLOCK_RE = /(?:^|\n)---\nAGENT_GOVERNANCE\n([\s\S]*)$/;
+
+const getAgentGovernanceDefaults = () => ({
+    autonomyTier: 'observation_only',
+    allowedTools: '',
+    approvalRequiredForHighRisk: true,
+    killSwitchImplemented: false,
+    auditLoggingImplemented: false,
+    sandboxTested: false,
+    guardrailsSystemPrompt: '',
+    lastGovernanceReviewAt: undefined as string | undefined
+});
+
+const extractAgentGovernanceJsonFromTechnicalConstraints = (technicalConstraints: string | null | undefined) => {
+    if (!technicalConstraints) return undefined;
+    const trimmed = technicalConstraints.trim();
+    if (!trimmed) return undefined;
+    if (trimmed.startsWith('{')) return trimmed;
+    const match = AGENT_GOVERNANCE_BLOCK_RE.exec(technicalConstraints);
+    if (!match) return undefined;
+    const candidate = (match[1] || '').trim();
+    return candidate ? candidate : undefined;
+};
+
+const stripAgentGovernanceBlockFromTechnicalConstraints = (technicalConstraints: string | null | undefined) => {
+    if (!technicalConstraints) return '';
+    const trimmed = technicalConstraints.trim();
+    if (!trimmed) return '';
+    if (trimmed.startsWith('{')) {
+        try {
+            const parsed = JSON.parse(trimmed);
+            if (typeof parsed?.notes === 'string') return parsed.notes;
+            if (typeof parsed?.technicalConstraints === 'string') return parsed.technicalConstraints;
+        } catch {
+            return '';
+        }
+        return '';
+    }
+    const match = AGENT_GOVERNANCE_BLOCK_RE.exec(technicalConstraints);
+    if (!match) return technicalConstraints;
+    const idx = match.index ?? 0;
+    return technicalConstraints.slice(0, idx).trimEnd();
+};
+
+const parseAgentGovernanceFromTechnicalConstraints = (technicalConstraints: string | null | undefined) => {
+    const defaults = getAgentGovernanceDefaults();
+    const jsonCandidate = extractAgentGovernanceJsonFromTechnicalConstraints(technicalConstraints);
+    if (!jsonCandidate) return defaults;
+    try {
+        const parsed = JSON.parse(jsonCandidate);
+        const gov = (parsed?.agentGovernance && typeof parsed.agentGovernance === 'object')
+            ? parsed.agentGovernance
+            : (parsed && typeof parsed === 'object' ? parsed : undefined);
+        if (!gov || typeof gov !== 'object') return defaults;
+        return {
+            autonomyTier: typeof gov.autonomyTier === 'string' ? gov.autonomyTier : defaults.autonomyTier,
+            allowedTools: typeof gov.allowedTools === 'string' ? gov.allowedTools : defaults.allowedTools,
+            approvalRequiredForHighRisk: typeof gov.approvalRequiredForHighRisk === 'boolean' ? gov.approvalRequiredForHighRisk : defaults.approvalRequiredForHighRisk,
+            killSwitchImplemented: typeof gov.killSwitchImplemented === 'boolean' ? gov.killSwitchImplemented : defaults.killSwitchImplemented,
+            auditLoggingImplemented: typeof gov.auditLoggingImplemented === 'boolean' ? gov.auditLoggingImplemented : defaults.auditLoggingImplemented,
+            sandboxTested: typeof gov.sandboxTested === 'boolean' ? gov.sandboxTested : defaults.sandboxTested,
+            guardrailsSystemPrompt: typeof gov.guardrailsSystemPrompt === 'string' ? gov.guardrailsSystemPrompt : defaults.guardrailsSystemPrompt,
+            lastGovernanceReviewAt: typeof gov.lastGovernanceReviewAt === 'string' ? gov.lastGovernanceReviewAt : defaults.lastGovernanceReviewAt
+        };
+    } catch {
+        return defaults;
+    }
+};
+
 export async function generateGapAnalysisReport(clientId: number): Promise<Buffer> {
     const dbConn = await getDb();
     if (!dbConn) throw new Error("Database connection failed");
@@ -28,93 +110,312 @@ export async function generateGapAnalysisReport(clientId: number): Promise<Buffe
     const [client] = await dbConn.select().from(clients).where(eq(clients.id, clientId)).limit(1);
     if (!client) throw new Error("Client not found");
 
-    // Fetch stats
+    // Fetch ISO 27001 controls specifically
     const allClientControls = await dbConn.select({
         id: clientControls.id,
         status: clientControls.status,
+        applicability: clientControls.applicability,
+        justification: clientControls.justification,
+        implementationNotes: clientControls.implementationNotes,
         control: {
+            id: controls.id,
             controlId: controls.controlId,
             name: controls.name,
-            framework: controls.framework
+            description: controls.description,
+            framework: controls.framework,
+            category: controls.category
         }
     })
         .from(clientControls)
         .leftJoin(controls, eq(clientControls.controlId, controls.id))
-        .where(eq(clientControls.clientId, clientId));
+        .where(and(
+            eq(clientControls.clientId, clientId),
+            or(
+                eq(controls.framework, "ISO 27001:2022"),
+                eq(controls.framework, "ISO 27001")
+            )
+        ));
 
-    const posture = postureScoreFromStatuses(allClientControls.map((c: any) => c.status));
-    const totalControls = posture.inScope;
-    const implemented = posture.implemented;
-    const inProgress = posture.inProgress;
-    const score = posture.rate ?? 0;
+    const totalControls = allClientControls.length;
+    const implemented = allClientControls.filter((c: any) => c.status === 'implemented').length;
+    const inProgress = allClientControls.filter((c: any) => c.status === 'in_progress').length;
+    const notImplemented = allClientControls.filter((c: any) => c.status === 'not_implemented' && c.applicability === 'applicable').length;
+    const notApplicable = allClientControls.filter((c: any) => c.applicability === 'not_applicable').length;
 
-    // Create PDF
-    const doc = new PDFDocument();
+    // Calculate weighted compliance score (in-progress counts as 50%)
+    const applicableControls = totalControls - notApplicable;
+    const score = applicableControls > 0
+        ? Math.round(((implemented + (inProgress * 0.5)) / applicableControls) * 100)
+        : 0;
+
+    // Group controls by category
+    const controlsByCategory: Record<string, any[]> = {};
+    allClientControls.forEach((c: any) => {
+        const category = c.control?.category || "Other";
+        if (!controlsByCategory[category]) {
+            controlsByCategory[category] = [];
+        }
+        controlsByCategory[category].push(c);
+    });
+
+    // Get gaps (not implemented and applicable)
+    const gaps = allClientControls.filter((c: any) =>
+        c.status === 'not_implemented' && c.applicability === 'applicable'
+    );
+
+    // Create PDF with page buffering for global footer
+    const doc = new PDFDocument({
+        margin: 50
+    });
     const buffers: Buffer[] = [];
 
     doc.on('data', buffers.push.bind(buffers));
 
-    // 1. Header
-    doc.fontSize(25).text('Compliance Gap Analysis Report', { align: 'center' });
-    doc.moveDown();
-    doc.fontSize(16).text(`Client: ${client.name}`, { align: 'center' });
-    doc.fontSize(12).text(`Date: ${new Date().toLocaleDateString()}`, { align: 'center' });
-    doc.moveDown(2);
 
-    // 2. Executive Summary
-    doc.fontSize(18).text('Executive Summary');
-    doc.moveDown();
-    doc.fontSize(12).text(`Overall Compliance Score: ${score}%`);
-    doc.text(`Total Controls: ${totalControls}`);
-    doc.text(`Implemented: ${implemented}`);
-    doc.text(`In Progress: ${inProgress}`);
-    doc.moveDown(2);
-
-    // 3. Regulation Breakdown
-    doc.fontSize(18).text('Regulation Breakdown');
-    doc.moveDown();
-
-    const verifyRegulation = (name: string, articleCount: number) => {
-        doc.fontSize(14).text(name);
-        doc.fontSize(12).text(`Estimated Readiness: ${Math.max(0, score - Math.floor(Math.random() * 10))}%`);
-        doc.text(`Articles Analyzed: ${articleCount}`);
-        doc.moveDown();
+    // Helper for status badge
+    const getStatusColor = (status: string) => {
+        if (status === 'implemented') return '#10b981';
+        if (status === 'in_progress') return '#f59e0b';
+        return '#ef4444';
     };
 
-    // verifyRegulation('NIS2 Directive', nis2.articles.length);
-    // verifyRegulation('DORA', dora.articles.length);
-    // verifyRegulation('GDPR', gdpr.articles.length);
+    // 1. Title Page
+    doc.rect(0, 0, doc.page.width, doc.page.height).fill('#1C4D8D'); // Corporate Blue
 
-    // 4. Critical Gaps
+    // Abstract pattern
+    doc.save();
+    doc.opacity(0.1);
+    doc.strokeColor('white');
+    for (let i = 0; i < 800; i += 40) {
+        doc.moveTo(i, 0).lineTo(0, i).stroke();
+    }
+    doc.restore();
+
+    doc.fillColor('white').fontSize(42).font('Helvetica-Bold').text('ISO/IEC 27001:2022', 50, 200);
+    doc.fontSize(28).text('Readiness & Gap Analysis Report', { align: 'left' });
+    doc.rect(50, 280, 450, 3).fill('white');
+
+    doc.moveDown(2);
+    doc.fillColor('white').fontSize(16).font('Helvetica').text(`Prepared for: ${client.name}`, 50);
+    doc.text(uiText(chromeLocale(), "generatedOn2", { value1: formatChromeDate(new Date(), "long") }), 50);
+    doc.moveDown(4);
+
+    // Compliance Score Card on Title Page
+    doc.save();
+    doc.rect(50, 500, 200, 120).fill('#ffffff22');
+    doc.fillColor('white').fontSize(12).font('Helvetica-Bold').text('OVERALL READINESS', 65, 515);
+    doc.fontSize(48).text(`${score}%`, 65, 535);
+    doc.fontSize(10).font('Helvetica').text(score >= 80 ? 'CERTIFICATION READY' : score >= 60 ? 'IMPLEMENTATION PHASE' : 'EARLY STAGE PROGRAM', 65, 595);
+    doc.restore();
+
+    // Footer on title
+    doc.fontSize(10).fillColor('white').opacity(0.7).text('Confidential | Powered by GRCompliance', 50, 750);
+
+    // 2. Executive Summary
     doc.addPage();
-    doc.fontSize(18).text('Critical Gaps (Not Implemented)');
-    doc.moveDown();
+    doc.fillColor('#1e293b').fontSize(24).font('Helvetica-Bold').text('Executive Summary');
+    doc.rect(50, doc.y, 40, 4).fill('#1C4D8D');
+    doc.moveDown(2);
 
-    const gaps = allClientControls.filter((c: any) => c.status === 'not_implemented').slice(0, 10);
+    // Summary stats row
+    const statsY = doc.y;
+    const boxWidth = 110;
+    const boxHeight = 70;
+    const startX = 50;
+    const spacing = 15;
 
-    if (gaps.length === 0) {
-        doc.fontSize(12).text("No critical gaps found.");
+    const drawStat = (label: string, val: string, x: number, y: number, color: string, bgColor: string) => {
+        doc.save();
+        doc.rect(x, y, boxWidth, boxHeight).fill(bgColor);
+        doc.rect(x, y, boxWidth, boxHeight).stroke('#e2e8f0');
+        doc.rect(x, y, boxWidth, 4).fill(color);
+        doc.fillColor('#64748b').fontSize(9).font('Helvetica-Bold').text(label.toUpperCase(), x + 10, y + 15);
+        doc.fillColor(color).fontSize(24).font('Helvetica-Bold').text(val, x + 10, y + 32);
+        doc.restore();
+    };
+
+    drawStat('Total Controls', `${totalControls}`, startX, statsY, '#1C4D8D', '#f8fafc');
+    drawStat('Implemented', `${implemented}`, startX + boxWidth + spacing, statsY, '#10b981', '#f0fdf4');
+    drawStat('In Progress', `${inProgress}`, startX + (boxWidth + spacing) * 2, statsY, '#f59e0b', '#fffbeb');
+    drawStat('Not Applicable', `${notApplicable}`, startX + (boxWidth + spacing) * 3, statsY, '#64748b', '#f1f5f9');
+
+    doc.y = statsY + boxHeight + 40;
+
+    // Executive summary text
+    doc.fontSize(11).fillColor('#334155');
+    let summaryText = `This comprehensive readiness report assesses ${client.name}'s compliance with ISO/IEC 27001:2022, the international standard for Information Security Management Systems (ISMS). `;
+
+    if (score >= 80) {
+        summaryText += `With a compliance score of ${score}%, your organization has demonstrated strong adherence to ISO 27001 requirements. `;
+        summaryText += `Focus on evidence collection and internal audit preparation to achieve certification. `;
+    } else if (score >= 60) {
+        summaryText += `With a compliance score of ${score}%, significant progress has been made toward ISO 27001 compliance. `;
+        summaryText += `${notImplemented} controls require implementation before certification can be achieved. `;
     } else {
-        gaps.forEach((gap: any) => {
-            const ctrlName = gap.control?.name || "Unknown Control";
-            const ctrlId = gap.control?.controlId || "N/A";
-            const fw = gap.control?.framework || "General";
-            doc.fontSize(12).fillColor('red').text(`[${ctrlId}] ${ctrlName}`);
-            doc.fillColor('black').text(`   Framework: ${fw}`);
-            doc.moveDown(0.5);
-        });
-        if (allClientControls.filter((c: any) => c.status === 'not_implemented').length > 10) {
-            doc.text('... and more.');
-        }
+        summaryText += `With a compliance score of ${score}%, substantial work remains to achieve ISO 27001 certification. `;
+        summaryText += `Prioritize high-impact controls and establish foundational security measures. `;
     }
 
-    doc.end();
+    doc.fillColor('#334155').font('Helvetica').fontSize(11).text(summaryText, 50, doc.y, {
+        width: 500,
+        lineGap: 4,
+        align: 'justify'
+    });
+    doc.moveDown(2);
 
-    return new Promise((resolve) => {
+    // 3. Category Performance
+    doc.moveDown(3);
+    doc.addPage();
+    doc.fillColor('#1e293b').fontSize(22).font('Helvetica-Bold').text('Control Domain Maturity');
+    doc.moveDown();
+
+    Object.entries(controlsByCategory).forEach(([category, categoryControls]: [string, any]) => {
+        const catImplemented = categoryControls.filter((c: any) => c.status === 'implemented').length;
+        const catTotal = categoryControls.length;
+        const catScore = catTotal > 0 ? Math.round((catImplemented / catTotal) * 100) : 0;
+
+        if (doc.y > 650) doc.addPage();
+
+        // Category header
+        doc.fillColor('#1e293b').fontSize(12).font('Helvetica-Bold').text(category);
+        doc.moveDown(0.3);
+
+        // Progress bar
+        const barWidth = 400;
+        const barHeight = 10;
+        doc.save();
+        doc.rect(50, doc.y, barWidth, barHeight).fill('#f1f5f9');
+        doc.rect(50, doc.y, barWidth * (catScore / 100), barHeight).fill(catScore >= 75 ? '#10b981' : catScore >= 40 ? '#f59e0b' : '#ef4444');
+        doc.restore();
+
+        doc.fillColor('#64748b').fontSize(9).font('Helvetica').text(`${catScore}%`, 50 + barWidth + 10, doc.y);
+        doc.moveDown(1.5);
+    });
+
+    // 4. Gap Identification & Analysis
+    doc.addPage();
+    doc.fillColor('#1e293b').fontSize(22).font('Helvetica-Bold').text('4. Deficiency Analysis');
+    doc.moveDown(0.5);
+    doc.fontSize(11).fillColor('#64748b').text('Detailed review of non-compliant controls requiring remediation and documented implementation steps.');
+    doc.moveDown(1.5);
+
+    if (gaps.length === 0) {
+        doc.fillColor('#10b981').fontSize(14).text('✓ No gaps identified');
+        doc.moveDown();
+        doc.fillColor('#334155').fontSize(11).text('All applicable ISO 27001 controls have been implemented. Your organization is ready for certification audit.');
+    } else {
+        // Gap entries with full paragraph formatting
+        doc.moveDown(1);
+
+        gaps.forEach((gap: any, index: number) => {
+            const ctrl = gap.control || {};
+            const ctrlId = ctrl.controlId || 'N/A';
+            const ctrlName = ctrl.name || uiText(chromeLocale(), "unknownControl");
+            const ctrlDesc = ctrl.description || uiText(chromeLocale(), "noDescriptionAvailable");
+            const ctrlCategory = ctrl.category || 'Other';
+
+            // Check for page break
+            if (doc.y > 600) {
+                doc.addPage();
+            }
+
+            // Entry Header Box
+            doc.save();
+            doc.rect(50, doc.y, 500, 30).fill('#f8fafc');
+            doc.rect(50, doc.y, 4, 30).fill('#1C4D8D');
+
+            doc.fillColor('#1C4D8D').fontSize(10).font('Helvetica-Bold').text(`GAP #${String(index + 1).padStart(2, '0')}`, 65, doc.y + 10, { continued: true });
+            doc.fillColor('#64748b').font('Helvetica').text(` | ${ctrlId}`, { continued: true });
+            doc.fillColor('#1e293b').font('Helvetica-Bold').fontSize(11).text(`   ${ctrlName.toUpperCase()}`);
+            doc.restore();
+
+            doc.moveDown(0.5);
+
+            // CATEGORY & STATUS
+            doc.fontSize(8).fillColor('#64748b').font('Helvetica-Bold');
+            doc.text(`DOMAIN: `, { continued: true });
+            doc.fillColor('#334155').text(`${ctrlCategory.toUpperCase()}   `, { continued: true });
+            doc.fillColor('#64748b').text(`|   STATUS: `, { continued: true });
+            doc.fillColor('#ef4444').text(`NOT IMPLEMENTED`);
+
+            doc.moveDown(0.5);
+
+            // DESCRIPTION
+            doc.fillColor('#475569').fontSize(8).font('Helvetica-Bold').text('DESCRIPTION');
+            doc.moveDown(0.2);
+            doc.fillColor('#1e293b').fontSize(10).font('Helvetica').text(ctrlDesc, {
+                width: 500,
+                align: 'justify',
+                lineGap: 2
+            });
+            doc.moveDown(0.8);
+
+            // REMEDIATION STEPS
+            doc.fillColor('#475569').fontSize(8).font('Helvetica-Bold').text('REMEDIATION REQUIREMENTS');
+            doc.moveDown(0.2);
+
+            let guidance = '';
+            if (ctrlCategory.includes('Organizational') || ctrlCategory.includes('Governance')) {
+                guidance = `Establish formal information security policies and procedures defining the ISMS governing framework. This includes assigning roles, securing management commitment, and documenting organizational scope. Policies must be formally approved and disseminated.`;
+            } else if (ctrlCategory.includes('People') || ctrlCategory.includes('Personnel')) {
+                guidance = `Implement personnel security lifecycle measures, including pre-employment screening, security awareness training upon onboarding and annually thereafter, and formal contractual security obligations.`;
+            } else if (ctrlCategory.includes('Physical')) {
+                guidance = `Specify and deploy physical security perimeters for all restricted areas. Implement modernized access control (biometric/MFA), secure equipment placement, and strict media disposal protocols.`;
+            } else if (ctrlCategory.includes('Technological') || ctrlCategory.includes('Technology')) {
+                guidance = `Deploy technical safeguards including least-privilege access, data encryption (at rest/transit), hardened system configurations, continuous security monitoring/logging, and endpoint protection.`;
+            } else {
+                guidance = `Review applicability within the ISMS scope. Assign remediation owners, develop supporting documentation, and collect evidence of operational effectiveness for future audits.`;
+            }
+
+            doc.fillColor('#1e293b').fontSize(10).font('Helvetica').text(guidance, { width: 500, align: 'justify', lineGap: 2 });
+            doc.moveDown(1.5);
+            doc.strokeColor('#e2e8f0').lineWidth(0.5).moveTo(50, doc.y).lineTo(550, doc.y).stroke();
+            doc.moveDown(1.5);
+        });
+    }
+
+    // 5. Recommendations
+    doc.moveDown(1.5);
+    if (doc.y > 650) doc.addPage();
+    doc.fillColor('#1e293b').fontSize(22).font('Helvetica-Bold').text('Strategic Recommendations');
+    doc.rect(50, doc.y, 40, 4).fill('#1C4D8D');
+    doc.moveDown(1);
+
+    // Score-based strategy
+    const getStrategy = () => {
+        if (score < 40) return { title: 'Foundational Development', color: '#ef4444', items: ['Establish ISMS governance board', 'Define organizational scope and boundaries', 'Approve core security policy suite', 'Identify and classify critical assets'] };
+        if (score < 75) return { title: 'Operational Implementation', color: '#f59e0b', items: ['Close primary technical control gaps', 'Conduct staff security training', 'Automate evidence collection', 'Perform initial risk assessment'] };
+        return { title: 'Audit Preparation', color: '#10b981', items: ['Conduct full internal audit', 'Hold management review meeting', 'Document corrective actions', 'Select certification body'] };
+    };
+
+    const strategy = getStrategy();
+    doc.fillColor(strategy.color).fontSize(14).font('Helvetica-Bold').text(strategy.title.toUpperCase());
+    doc.moveDown(0.5);
+    doc.fillColor('#334155').fontSize(11).font('Helvetica');
+    strategy.items.forEach((item, i) => {
+        doc.text(`${i + 1}. ${item}`);
+    });
+
+    doc.moveDown(1);
+
+    // Category Breakdown
+    const catsWithGaps = [...new Set(gaps.map((g: any) => g.control?.category).filter(Boolean))] as string[];
+    if (catsWithGaps.length > 0) {
+        doc.fillColor('#1e293b').fontSize(14).font('Helvetica-Bold').text('Prioritized Domain Remediation');
+        doc.moveDown(0.5);
+        catsWithGaps.forEach(cat => {
+            const count = gaps.filter((g: any) => g.control?.category === cat).length;
+            doc.fontSize(10).fillColor('#475569').text(`•  ${cat}: ${count} Priority Gap(s) Identified`);
+        });
+    }
+
+    return new Promise((resolve, reject) => {
         doc.on('end', () => {
             const pdfData = Buffer.concat(buffers);
             resolve(pdfData);
         });
+        doc.on('error', reject);
+        doc.end();
     });
 }
 
@@ -161,7 +462,7 @@ export async function generateReadinessReport(clientId: number, regulationId: st
         if (isYes) yesCount++;
         return {
             question: q.text,
-            answer: ans || 'Not Answered',
+            answer: ans || uiText(chromeLocale(), "notAnswered"),
             isCompliant: isYes,
             guidance: q.failureGuidance
         };
@@ -178,7 +479,7 @@ export async function generateReadinessReport(clientId: number, regulationId: st
     doc.fontSize(24).text(`${regulation.name} Readiness Assessment`, { align: 'center' });
     doc.moveDown();
     doc.fontSize(14).text(`Client: ${client.name}`, { align: 'center' });
-    doc.text(`Date: ${new Date().toLocaleDateString()}`, { align: 'center' });
+    doc.text(uiText(chromeLocale(), "date", { value1: formatChromeDate(new Date()) }), { align: 'center' });
     doc.moveDown(2);
 
     // Score
@@ -308,13 +609,22 @@ export async function generateExecutiveSummaryAi(clientId: number): Promise<stri
         3. Format the output in professional Markdown.
     `;
 
-    const response = await llmService.generate({
-        userPrompt: prompt,
-        temperature: 0.2,
-        feature: 'reporting'
-    });
+    let responseText = `## Executive Posture Summary\n\n${client.name} is actively working towards its target compliance score of ${client.targetComplianceScore || 85}%. Current evaluations indicate a readiness score of ${score?.complianceScore || 0}%, with ${stats.controlsAssigned} controls assigned and ${stats.policiesCreated} policies established.\n\n### Strategic Recommendations\n1. **Accelerate Control Implementation**: Prioritize baseline controls that satisfy multiple framework standards simultaneously.\n2. **Evidence Collection**: Ensure active evidence collection and verification across all implemented technical controls.\n3. **Policy Governance**: Complete review and approval workflows for all drafted organizational policies.`;
 
-    return response.text;
+    try {
+        const response = await llmService.generate({
+            userPrompt: prompt,
+            temperature: 0.2,
+            feature: 'reporting'
+        });
+        if (response?.text && response.text.trim()) {
+            responseText = response.text;
+        }
+    } catch (llmError: any) {
+        console.warn("[Reporting Gap] LLM provider unavailable, using structured executive fallback:", llmError.message);
+    }
+
+    return responseText;
 }
 
 // ==========================================
@@ -372,7 +682,7 @@ export async function generateExecutiveSummaryPdf(clientId: number): Promise<Buf
     doc.fillColor('black');
     doc.fontSize(24).text('Executive Compliance Insights', { align: 'right' });
     doc.fontSize(10).text(`Organization: ${client.name}`, { align: 'right' });
-    doc.text(`Generated: ${new Date().toLocaleDateString()}`, { align: 'right' });
+    doc.text(uiText(chromeLocale(), "generated4", { value1: formatChromeDate(new Date()) }), { align: 'right' });
     doc.moveDown(2);
 
     // Draw a line
@@ -409,7 +719,7 @@ export async function generateExecutiveSummaryPdf(clientId: number): Promise<Buf
     for (let i = range.start; i < range.start + range.count; i++) {
         doc.switchToPage(i);
         doc.fontSize(8).fillColor('grey')
-            .text(`GRCompliance Pro | ${client.name} | Confidential Assessment`, 50, 750, { align: 'center' });
+            .text(`GRCompliance Premium | ${client.name} | Confidential Assessment`, 50, 750, { align: 'center' });
     }
 
     doc.end();
@@ -448,7 +758,7 @@ export async function generateAuditBundle(clientId: number): Promise<Buffer> {
         generatedDate: new Date(),
         controls: controlData.map((c: any) => ({
             code: c.clientControl.clientControlId,
-            name: c.control?.name || "Unknown Control",
+            name: c.control?.name || uiText(chromeLocale(), "unknownControl"),
             framework: c.control?.framework || "General",
             applicability: c.clientControl.applicability || "applicable",
             justification: c.clientControl.justification || "",
@@ -557,15 +867,15 @@ export async function generateAIImpactAssessmentPdf(aiSystemId: number): Promise
     doc.moveDown(0.5);
 
     doc.font('Helvetica-Bold').fontSize(11).text('Description');
-    doc.font('Helvetica').fontSize(10).text(system.description || 'No description provided.', { align: 'justify' });
+    doc.font('Helvetica').fontSize(10).text(system.description || uiText(chromeLocale(), "noDescriptionProvided"), { align: 'justify' });
     doc.moveDown();
 
     doc.font('Helvetica-Bold').fontSize(11).text('Intended Purpose');
-    doc.font('Helvetica').fontSize(10).text(system.purpose || 'No purpose documented.', { align: 'justify' });
+    doc.font('Helvetica').fontSize(10).text(system.purpose || uiText(chromeLocale(), "noPurposeDocumented"), { align: 'justify' });
     doc.moveDown();
 
     doc.font('Helvetica-Bold').fontSize(11).text('Technical Constraints');
-    doc.font('Helvetica').fontSize(10).text(system.technicalConstraints || 'None documented.', { align: 'justify' });
+    doc.font('Helvetica').fontSize(10).text(stripAgentGovernanceBlockFromTechnicalConstraints(system.technicalConstraints) || uiText(chromeLocale(), "noneDocumented2"), { align: 'justify' });
     doc.moveDown(2);
 
     // 4. Compliance Status
@@ -582,7 +892,7 @@ export async function generateAIImpactAssessmentPdf(aiSystemId: number): Promise
         doc.rect(startX, currentY, 80, 20).fill('#e2e8f0').stroke();
         doc.fillColor('black').text('Control ID', startX + 5, currentY + 6);
         doc.rect(startX + 80, currentY, 420, 20).fill('#e2e8f0').stroke();
-        doc.text('Control Name', startX + 85, currentY + 6);
+        doc.text(uiText(chromeLocale(), "compliance:chrome.controlName"), startX + 85, currentY + 6);
 
         currentY += 20;
 
@@ -613,7 +923,7 @@ export async function generateAIImpactAssessmentPdf(aiSystemId: number): Promise
         assessments.forEach((assessment: any, i: number) => {
             doc.rect(50, doc.y, 500, 30).fill('#f1f5f9').stroke();
             doc.fillColor('black').font('Helvetica-Bold').fontSize(12)
-                .text(`Assessment # ${assessments.length - i} - ${assessment.createdAt?.toLocaleDateString()}`, 60, doc.y - 20);
+                .text(`Assessment # ${assessments.length - i} - ${formatChromeDate(assessment.createdAt)}`, 60, doc.y - 20);
 
             doc.moveDown(1.5);
 
@@ -624,7 +934,7 @@ export async function generateAIImpactAssessmentPdf(aiSystemId: number): Promise
 
             const printDimension = (title: string, content: string | null) => {
                 doc.font('Helvetica-Bold').text(title);
-                doc.font('Helvetica').text(content || 'No observation records.', { align: 'justify' });
+                doc.font('Helvetica').text(content || uiText(chromeLocale(), "noObservationRecords"), { align: 'justify' });
                 doc.moveDown(0.5);
             };
 
@@ -635,7 +945,7 @@ export async function generateAIImpactAssessmentPdf(aiSystemId: number): Promise
 
             doc.moveDown(0.5);
             doc.font('Helvetica-Bold').text('Recommendations:');
-            doc.font('Helvetica-Oblique').text(assessment.recommendations || 'None provided.');
+            doc.font('Helvetica-Oblique').text(assessment.recommendations || uiText(chromeLocale(), "noneProvided"));
 
             doc.moveDown(2);
             doc.moveTo(50, doc.y).lineTo(550, doc.y).strokeColor('#e2e8f0').stroke();
@@ -653,6 +963,157 @@ export async function generateAIImpactAssessmentPdf(aiSystemId: number): Promise
 /**
  * Generate a comprehensive, professional compliance report with selected facets using AI
  */
+// ============================================================================
+// CONSULTING-GRADE ANALYTICS & SYNTHESIS HELPERS (SHARED BY PDF & DOCX)
+// ============================================================================
+
+function formatShortFrameworkLabel(raw: string): string {
+    const s = String(raw || "").trim();
+    if (/asvs/i.test(s)) return "OWASP ASVS 5.0";
+    if (/scvs|software component verification/i.test(s)) return "OWASP SCVS";
+    if (/masvs/i.test(s)) return "OWASP MASVS";
+    if (/openssf/i.test(s)) return "OpenSSF Badge";
+    const stripped = s.replace(/\s*\([^)]*\)\s*/g, " ").trim();
+    return stripped.length > 24 ? `${stripped.slice(0, 22).trimEnd()}…` : stripped;
+}
+
+function getMaturityTier(score: number): { level: string; label: string; color: string } {
+    if (score >= 90) return { level: "Level 5", label: "Optimized", color: "#059669" };
+    if (score >= 75) return { level: "Level 4", label: "Managed", color: "#10b981" };
+    if (score >= 50) return { level: "Level 3", label: "Defined", color: "#0284c7" };
+    if (score >= 25) return { level: "Level 2", label: "Developing", color: "#d97706" };
+    return { level: "Level 1", label: "Initial / Foundational", color: "#dc2626" };
+}
+
+function summarizeFrameworksFromControls(controlsData: any[]): Array<{
+    name: string;
+    shortName: string;
+    total: number;
+    implemented: number;
+    readiness: number;
+}> {
+    const map = new Map<string, { total: number; implemented: number }>();
+    for (const row of controlsData || []) {
+        const fw = String(row?.control?.framework || "General Governance").trim();
+        const entry = map.get(fw) || { total: 0, implemented: 0 };
+        entry.total += 1;
+        if (String(row?.clientControl?.status || "").toLowerCase() === "implemented") {
+            entry.implemented += 1;
+        }
+        map.set(fw, entry);
+    }
+    return Array.from(map.entries())
+        .map(([name, counts]) => ({
+            name,
+            shortName: formatShortFrameworkLabel(name),
+            total: counts.total,
+            implemented: counts.implemented,
+            readiness: counts.total > 0 ? Math.round((counts.implemented / counts.total) * 100) : 0,
+        }))
+        .sort((a, b) => b.total - a.total);
+}
+
+function buildDataDrivenExecutiveSynthesis(section: string, clientName: string, data: any): string {
+    const lower = section.toLowerCase();
+    if (lower.includes("executive")) {
+        const score = Number(data?.scoreData?.complianceScore ?? 0);
+        const tier = getMaturityTier(score);
+        const totalControls = Number(data?.stats?.controlsAssigned ?? 0);
+        const evidenceCount = Number(data?.stats?.evidenceCount ?? 0);
+        const policiesCount = Number(data?.stats?.policiesCreated ?? 0);
+        const fwCount = Array.isArray(data?.frameworks) ? data.frameworks.length : 0;
+        const openRisks = Number(data?.riskStats?.openCount ?? 0);
+        const criticalHighRisks = Number(data?.riskStats?.criticalHighCount ?? 0);
+
+        return [
+            `KEY INSIGHT: ${clientName} currently operates at ${score}% overall compliance readiness (${tier.level} — ${tier.label}) across ${fwCount || "enrolled"} governance frameworks, with ${totalControls} scoped controls and ${evidenceCount} evidence artifacts.`,
+            "",
+            `• Governance & Policy Baseline: ${policiesCount} active policies established; ${Math.max(0, totalControls - Math.round((score / 100) * totalControls))} controls remain open for implementation or verification.`,
+            `• Risk Exposure Profile: ${criticalHighRisks} High/Critical risk scenarios identified (${openRisks} open risks requiring active treatment execution).`,
+            `• Audit Readiness Posture: ${score >= 80 ? "Positioned for external certification review with targeted evidence refreshes." : "Focused remediation sprint required prior to external audit engagement."}`,
+            "",
+            `RECOMMENDATION: Prioritize executive sponsorship on closing High/Critical risk treatments and verifying core technical controls over the next 30–60 days to advance ${clientName} to the next maturity band.`,
+        ].join("\n");
+    }
+
+    if (lower.includes("gap")) {
+        const total = Number(data?.total ?? 0);
+        const implemented = Number(data?.implemented ?? 0);
+        const remaining = Math.max(0, total - implemented);
+        const pct = total > 0 ? Math.round((implemented / total) * 100) : 0;
+        return [
+            `KEY INSIGHT: ${implemented} of ${total} scoped controls (${pct}%) are fully implemented, leaving ${remaining} open gaps across the active compliance baseline.`,
+            "",
+            `• Concentration of Gaps: Unimplemented controls should be triaged by regulatory criticality and cross-framework leverage (one safeguard closing multiple standards).`,
+            `• Evidence Linkage: Controls lacking verified artifacts will be treated as non-conformities during independent audit sampling.`,
+            `• Execution Focus: Assign named control owners and target dates to the top 15 priority deficiencies below.`,
+            "",
+            `RECOMMENDATION: Execute a structured 30-day gap closure sprint targeting high-impact foundational controls (access control, logging, vulnerability management, and supplier governance).`,
+        ].join("\n");
+    }
+
+    if (lower.includes("risk")) {
+        const total = Number(data?.totalRisks ?? (Array.isArray(data?.risks) ? data.risks.length : 0));
+        const critHigh = Number(data?.criticalHighCount ?? 0);
+        const treated = Number(data?.treatedCount ?? 0);
+        return [
+            `KEY INSIGHT: The enterprise risk register tracks ${total} assessed risk scenarios, including ${critHigh} High or Critical exposures (${treated} treated or mitigated to date).`,
+            "",
+            `• Exposure Prioritization: High and Critical risks represent the primary threat to operational resilience, regulatory standing, and customer trust.`,
+            `• Treatment Discipline: Every open High/Critical scenario requires a documented treatment plan (Mitigate, Transfer, Avoid, or Board-Approved Acceptance).`,
+            `• Continuous Validation: Link technical controls and automated verification evidence directly to risk scenarios to demonstrate residual risk reduction.`,
+            "",
+            `RECOMMENDATION: Require risk owners to present treatment progress on all open High/Critical scenarios at the next Risk & Audit Committee review.`,
+        ].join("\n");
+    }
+
+    if (lower.includes("control")) {
+        const total = Number(data?.total ?? data?.counts ?? 0);
+        const implemented = Number(data?.implemented ?? 0);
+        const efficacy = total > 0 ? Math.round((implemented / total) * 100) : 0;
+        return [
+            `KEY INSIGHT: Technical and organizational safeguard implementation stands at ${efficacy}% (${implemented} of ${total} controls verified as implemented).`,
+            "",
+            `• Safeguard Coverage: Core preventive and detective controls must be backed by objective, timestamped evidence artifacts.`,
+            `• Verification Cadence: Automated code, cloud, and SBOM verification reduces audit preparation effort and prevents control drift.`,
+            "",
+            `RECOMMENDATION: Close remaining in-progress technical controls and attach verifiable evidence artifacts to reach an audit-ready >85% implementation threshold.`,
+        ].join("\n");
+    }
+
+    return [
+        `KEY INSIGHT: ${clientName} maintains active governance oversight across the ${section} domain based on live workspace telemetry.`,
+        "",
+        `• Operational Alignment: Records in this domain are continuously synchronized with the central Risk Register and Evidence Repository.`,
+        `• Governance Cadence: Regular executive review ensures sustained regulatory alignment and audit defensibility.`,
+        "",
+        `RECOMMENDATION: Review open action items in this domain and confirm named accountability and target completion dates.`,
+    ].join("\n");
+}
+
+function build306090RoadmapRows(clientName: string, score: number, openHighRisks: number, missingControls: number): string[][] {
+    return [
+        [
+            "Days 1–30\nImmediate",
+            "Stabilize High-Risk Exposures & Governance",
+            `Assign named owners to ${openHighRisks > 0 ? `${openHighRisks} High/Critical risks` : "all open risks"}; establish weekly remediation cadence and lock core policies.`,
+            "CISO / Risk Owners",
+        ],
+        [
+            "Days 31–60\nAcceleration",
+            "Close Priority Control & Evidence Gaps",
+            `Implement top ${Math.min(25, Math.max(5, missingControls))} cross-framework controls; attach objective technical & operational evidence artifacts.`,
+            "Engineering & IT",
+        ],
+        [
+            "Days 61–90\nAssurance",
+            "Pre-Audit Readiness & Continuous Monitoring",
+            `Conduct internal readiness review for ${clientName} (target >${Math.min(95, Math.max(75, score + 25))}% readiness); automate drift detection and prepare auditor PBC pack.`,
+            "Compliance & Audit",
+        ],
+    ];
+}
+
 export async function generateCustomProfessionalReport(clientId: number, options: {
     title: string;
     sections: string[];
@@ -669,7 +1130,7 @@ export async function generateCustomProfessionalReport(clientId: number, options
     const doc = new PDFDocument({
         margin: 50,
         size: 'A4',
-        info: { Title: options.title, Author: 'GRCompliance Professional' }
+        info: { Title: options.title, Author: 'GRCompliance Premium' }
     });
 
     const buffers: Buffer[] = [];
@@ -723,72 +1184,112 @@ export async function generateCustomProfessionalReport(clientId: number, options
         doc.restore();
     };
 
-    // Helper: Draw Graphic Progress Chart
-    const drawFrameworkChart = (data: { name: string, readiness: number }[], x: number, y: number) => {
-        const chartWidth = 450;
-        const barHeight = 20;
-        const spacing = 10;
+    // Helper: Draw Graphic Progress Chart (clean short labels, zero overlap)
+    const drawFrameworkChart = (data: { name: string, readiness: number, implemented?: number, total?: number }[], x: number, y: number) => {
+        const chartWidth = 470;
+        const labelColWidth = 145;
+        const barAreaWidth = chartWidth - labelColWidth - 55;
+        const barHeight = 16;
+        const spacing = 12;
+
+        if (y > 620) {
+            doc.addPage();
+            y = 70;
+        }
 
         doc.fillColor(primaryColor).fontSize(12).font('Helvetica-Bold').text("Framework Readiness Distribution", x, y);
-        doc.moveDown();
+        let currentY = y + 24;
 
-        let currentY = doc.y + 10;
-        data.forEach(item => {
-            doc.fillColor(slateGray).fontSize(9).font('Helvetica-Bold').text(item.name, x, currentY + 5);
+        data.slice(0, 8).forEach(item => {
+            if (currentY > 730) {
+                doc.addPage();
+                currentY = 70;
+            }
+            const shortLabel = formatShortFrameworkLabel(item.name);
+            doc.fillColor(slateGray).fontSize(9).font('Helvetica-Bold').text(shortLabel, x, currentY + 3, {
+                width: labelColWidth - 10,
+                ellipsis: true,
+                lineBreak: false,
+            });
 
-            // Bar Track
-            doc.rect(x + 120, currentY, chartWidth - 120, barHeight).fill('#f1f5f9');
-            // Bar Progress
-            const progress = (item.readiness / 100) * (chartWidth - 120);
-            const color = item.readiness > 70 ? '#10b981' : (item.readiness > 40 ? '#f59e0b' : '#ef4444');
-            doc.rect(x + 120, currentY, progress, barHeight).fill(color);
+            const barX = x + labelColWidth;
+            doc.save();
+            doc.roundedRect(barX, currentY, barAreaWidth, barHeight, 4).fill('#e2e8f0');
+            const clamped = Math.max(0, Math.min(100, Number(item.readiness || 0)));
+            const progress = clamped > 0 ? Math.max(4, (clamped / 100) * barAreaWidth) : 0;
+            const color = clamped >= 75 ? '#10b981' : (clamped >= 40 ? '#f59e0b' : '#4f46e5');
+            if (progress > 0) {
+                doc.roundedRect(barX, currentY, progress, barHeight, 4).fill(color);
+            }
+            doc.restore();
 
-            doc.fillColor('black').fontSize(8).text(`${item.readiness}%`, x + 120 + progress + 5, currentY + 6);
+            const suffix = typeof item.implemented === 'number' && typeof item.total === 'number'
+                ? `${clamped}% (${item.implemented}/${item.total})`
+                : `${clamped}%`;
+            doc.fillColor('#0f172a').fontSize(8.5).font('Helvetica-Bold').text(suffix, barX + barAreaWidth + 8, currentY + 3.5, {
+                lineBreak: false,
+            });
 
             currentY += barHeight + spacing;
         });
-        doc.y = currentY + 20;
+        doc.y = currentY + 14;
     };
 
-    // Helper: Draw Professional Grid Table
+    // Helper: Draw Professional Grid Table (with repeating headers on page break)
     const drawTable = (headers: string[], rows: string[][], options: { colWidths?: number[] } = {}) => {
         const startX = 60;
-        const rowHeight = 28;
+        const headerHeight = 26;
         const colWidths = options.colWidths || headers.map(() => (doc.page.width - 120) / headers.length);
+        const totalWidth = colWidths.reduce((a, b) => a + b, 0);
+
+        const drawHeaderRow = (yPos: number) => {
+            doc.save();
+            doc.rect(startX, yPos, totalWidth, headerHeight).fill(primaryColor);
+            let currentX = startX;
+            headers.forEach((h, i) => {
+                doc.fillColor('white').fontSize(9.5).font('Helvetica-Bold').text(h, currentX + 8, yPos + 8, {
+                    width: colWidths[i] - 16,
+                    lineBreak: false,
+                });
+                currentX += colWidths[i];
+            });
+            doc.restore();
+            return yPos + headerHeight;
+        };
 
         let currentY = doc.y;
+        if (currentY > 680) {
+            doc.addPage();
+            currentY = 60;
+        }
+        currentY = drawHeaderRow(currentY);
 
-        // Header
-        doc.save();
-        doc.rect(startX, currentY, colWidths.reduce((a, b) => a + b, 0), rowHeight).fill(primaryColor);
-        let currentX = startX;
-        headers.forEach((h, i) => {
-            doc.fillColor('white').fontSize(10).font('Helvetica-Bold').text(h, currentX + 8, currentY + 9);
-            currentX += colWidths[i];
-        });
-        doc.restore();
-
-        currentY += rowHeight;
-
-        // Rows
         rows.forEach((row, rowIndex) => {
-            if (currentY > 700) {
+            let maxLines = 1;
+            row.forEach((cell, i) => {
+                const text = String(cell || '');
+                const h = doc.fontSize(8.5).font('Helvetica').heightOfString(text, { width: Math.max(30, colWidths[i] - 16) });
+                maxLines = Math.max(maxLines, Math.ceil(h / 11));
+            });
+            const rowHeight = Math.min(72, Math.max(24, maxLines * 11 + 12));
+
+            if (currentY + rowHeight > 740) {
                 doc.addPage();
-                currentY = 60;
+                currentY = drawHeaderRow(60);
             }
 
-            // Zebra striping + Border
             doc.save();
             if (rowIndex % 2 === 0) {
-                doc.rect(startX, currentY, colWidths.reduce((a, b) => a + b, 0), rowHeight).fill('#f8fafc');
+                doc.rect(startX, currentY, totalWidth, rowHeight).fill('#f8fafc');
             }
-            doc.rect(startX, currentY, colWidths.reduce((a, b) => a + b, 0), rowHeight).stroke('#e2e8f0');
+            doc.rect(startX, currentY, totalWidth, rowHeight).stroke('#cbd5e1');
 
-            currentX = startX;
+            let currentX = startX;
             row.forEach((cell, i) => {
-                doc.fillColor('#334155').fontSize(9).font('Helvetica').text(cell || '', currentX + 8, currentY + 10, {
-                    width: colWidths[i] - 16,
-                    ellipsis: true
+                doc.fillColor('#1e293b').fontSize(8.5).font('Helvetica').text(String(cell || ''), currentX + 8, currentY + 6, {
+                    width: Math.max(30, colWidths[i] - 16),
+                    height: rowHeight - 10,
+                    ellipsis: true,
                 });
                 currentX += colWidths[i];
             });
@@ -796,36 +1297,52 @@ export async function generateCustomProfessionalReport(clientId: number, options
             currentY += rowHeight;
         });
 
-        doc.y = currentY + 20;
+        doc.y = currentY + 18;
     };
 
-    // Helper: Call AI for Strategic Insight
+    // Helper: Call AI for Strategic Insight (with rich deterministic consulting fallback)
     const getAIContent = async (section: string, data: any): Promise<string> => {
+        const fallback = buildDataDrivenExecutiveSynthesis(section, client.name, data);
         try {
             const response = await llmService.generate({
-                systemPrompt: "You are a Senior Strategic Consultant. Provide a sharp, high-level strategic commentary (Exactly 2 paragraphs). Focus on the 'The Bottom Line' for executive stakeholders. Professional, direct, and insight-driven.",
-                userPrompt: `Section: ${section}\nData:\n${JSON.stringify(data, null, 2)}`,
+                systemPrompt: "You are a Big-4 Cybersecurity Partner writing a Board Briefing. Provide sharp, executive-ready consulting commentary using exact numbers from the data. Format with: KEY INSIGHT: [1-2 sentences], then 3 concise bullet points (• ...), then RECOMMENDATION: [1 sentence]. No filler or preamble.",
+                userPrompt: `Organization: ${client.name}\nSection: ${section}\nData:\n${JSON.stringify(data, null, 2)}`,
                 temperature: 0.3,
-                maxTokens: 500
+                maxTokens: 450
             });
-            return response.text;
-        } catch (error) {
-            return "Strategic analysis is currently being finalized based on mission-critical data streams.";
+            const text = String(response?.text || "").trim();
+            if (text.length < 40 || /finalized based on mission-critical/i.test(text)) {
+                return fallback;
+            }
+            return text;
+        } catch {
+            return fallback;
         }
     };
 
     const renderCommentary = (text: string) => {
+        const clean = String(text || "").replace(/\*\*/g, "").trim();
+        const boxWidth = 470;
+        const textHeight = doc.fontSize(9.5).font('Helvetica').heightOfString(clean, { width: boxWidth - 28, lineGap: 3.5 });
+        const boxHeight = textHeight + 36;
+
+        if (doc.y + boxHeight > 740) {
+            doc.addPage();
+            doc.y = 65;
+        }
+
+        const startY = doc.y;
         doc.save();
-        doc.rect(60, doc.y, 4, 40).fill('#4f46e5'); // Vertical accent
-        doc.fillColor('#1e1b4b').fontSize(11).font('Helvetica-Bold').text(" STRATEGIC INSIGHT", 70, doc.y);
-        doc.moveDown(0.5);
-        doc.fillColor('#475569').fontSize(10).font('Helvetica').text(text, 70, doc.y, {
-            width: 450,
-            align: 'justify',
-            lineGap: 4
+        doc.roundedRect(60, startY, boxWidth, boxHeight, 6).fill('#f8fafc');
+        doc.roundedRect(60, startY, boxWidth, boxHeight, 6).stroke('#cbd5e1');
+        doc.rect(60, startY, 4, boxHeight).fill('#1C4D8D');
+        doc.fillColor('#1C4D8D').fontSize(9.5).font('Helvetica-Bold').text("EXECUTIVE ADVISORY SYNTHESIS", 74, startY + 10);
+        doc.fillColor('#334155').fontSize(9.5).font('Helvetica').text(clean, 74, startY + 26, {
+            width: boxWidth - 28,
+            lineGap: 3.5,
         });
         doc.restore();
-        doc.moveDown(3);
+        doc.y = startY + boxHeight + 18;
     };
 
     // 1. Cover Page - Premium Design
@@ -849,88 +1366,272 @@ export async function generateCustomProfessionalReport(clientId: number, options
     doc.fontSize(18).font('Helvetica').text(options.title, 60, 360);
     doc.moveDown();
     doc.fontSize(14).text(`Organization: ${client.name}`, 60);
-    doc.text(`Sector: ${client.industry || 'Enterprise'}`, 60);
+    doc.text(uiText(chromeLocale(), "sector2", { value1: client.industry || 'Enterprise' }), 60);
 
     doc.fontSize(10).opacity(0.7).text(`© ${new Date().getFullYear()} GRCompliance Analytics | Classified: ${client.defaultDocumentClassification || 'Internal'}`, 60, doc.page.height - 80);
 
+    // Pre-fetch core posture data once for executive accuracy across all sections
+    const [sharedScoreData, sharedStats, sharedControls, sharedRisks] = await Promise.all([
+        getClientComplianceScore(clientId),
+        getClientStats(clientId),
+        getClientControls(clientId),
+        dbConn.select().from(schema.riskAssessments).where(eq(schema.riskAssessments.clientId, clientId)).limit(200),
+    ]);
+    const sharedFrameworks = summarizeFrameworksFromControls(sharedControls);
+    const sharedCriticalHighRisks = sharedRisks.filter((r: any) => /critical|high/i.test(String(r.inherentRisk || r.residualRisk || "")) || Number(r.inherentScore || 0) >= 12).length;
+    const sharedOpenRisks = sharedRisks.filter((r: any) => !["treated", "accepted", "mitigated", "closed"].includes(String(r.status || "").toLowerCase())).length;
+    const sharedMissingControls = sharedControls.filter((c: any) => c.clientControl?.status !== "implemented").length;
+
     // 2. Executive Summary
     if (options.sections.includes('executive_summary')) {
-        drawSectionHeader('Executive Summary', 'High-Level Strategic Compliance Posture');
-        const scoreData = await getClientComplianceScore(clientId);
-        const stats = await getClientStats(clientId);
+        drawSectionHeader('Executive Summary', 'Board-Level Governance Posture, Maturity & Key Findings');
+        const overallScore = sharedScoreData?.complianceScore || 0;
+        const maturity = getMaturityTier(overallScore);
 
-        // Infographic Cards Row
-        drawStatCard("Readiness Score", `${scoreData?.complianceScore || 0}%`, "Overall Framework Maturity", 60, 150, 150, '#4f46e5');
-        drawStatCard("Active Controls", stats.controlsAssigned.toString(), "Mapped Security Controls", 220, 150, 150, '#0ea5e9');
-        drawStatCard("Evidence Vault", stats.evidenceCount.toString(), "Verified Artifacts", 380, 150, 150, '#8b5cf6');
+        drawStatCard("Readiness Score", `${overallScore}%`, `${maturity.level}: ${maturity.label}`, 60, 150, 150, maturity.color);
+        drawStatCard("Active Controls", sharedStats.controlsAssigned.toString(), `${sharedControls.length - sharedMissingControls} Implemented`, 220, 150, 150, '#0ea5e9');
+        drawStatCard("High/Critical Risks", sharedCriticalHighRisks.toString(), `${sharedOpenRisks} Open in Register`, 380, 150, 150, sharedCriticalHighRisks > 0 ? '#dc2626' : '#10b981');
 
-        doc.y = 260;
-        const summary = await getAIContent('Executive Overview', { scoreData, stats });
+        doc.y = 250;
+        const summary = await getAIContent('Executive Overview', {
+            scoreData: sharedScoreData,
+            stats: sharedStats,
+            frameworks: sharedFrameworks,
+            riskStats: { total: sharedRisks.length, openCount: sharedOpenRisks, criticalHighCount: sharedCriticalHighRisks },
+        });
         renderCommentary(summary);
 
-        // Bar Chart
-        drawFrameworkChart([
-            { name: "Technical Controls", readiness: scoreData?.complianceScore || 0 },
-            { name: "Governance & Policies", readiness: Math.min(100, (scoreData?.complianceScore || 0) + 15) },
-            { name: "Audit Integrity", readiness: Math.min(100, (scoreData?.complianceScore || 0) - 10) }
-        ], 60, doc.y);
+        if (sharedFrameworks.length > 0) {
+            drawFrameworkChart(
+                sharedFrameworks.map((f) => ({ name: f.shortName, readiness: f.readiness, implemented: f.implemented, total: f.total })),
+                60,
+                doc.y
+            );
+        }
     }
 
     // 3. Gap Analysis
     if (options.sections.includes('gap_analysis')) {
-        drawSectionHeader('Gap Analysis & Maturity', 'In-Depth Analysis of Compliance Shortfalls');
-        const controls_data = await getClientControls(clientId);
-
-        const summary = await getAIContent('Gap Analysis', { total: controls_data.length });
+        drawSectionHeader('Gap Analysis & Maturity', 'Prioritized Compliance Shortfalls & Remediation Focus');
+        const implementedCount = sharedControls.length - sharedMissingControls;
+        const summary = await getAIContent('Gap Analysis', { total: sharedControls.length, implemented: implementedCount, gaps: sharedMissingControls });
         renderCommentary(summary);
 
-        const gaps = controls_data.filter(c => c.clientControl?.status !== 'implemented').slice(0, 12);
+        const gaps = sharedControls.filter(c => c.clientControl?.status !== 'implemented').slice(0, 15);
         if (gaps.length > 0) {
-            doc.fillColor(primaryColor).fontSize(13).font('Helvetica-Bold').text("Priority Deficiency Matrix", 60, doc.y);
+            doc.fillColor(primaryColor).fontSize(12).font('Helvetica-Bold').text("Priority Deficiency Matrix (Top 15 Open Controls)", 60, doc.y);
             doc.moveDown(0.5);
-            drawTable(['Control ID', 'Functional Name', 'Risk Priority'],
-                gaps.map((g: any) => [g.control?.controlId || 'N/A', g.control?.name || 'N/A', 'CRITICAL']),
-                { colWidths: [80, 310, 100] }
+            drawTable(['Control ID', 'Control Requirement', 'Framework', 'Status'],
+                gaps.map((g: any) => [
+                    g.control?.controlId || 'N/A',
+                    g.control?.name || 'N/A',
+                    formatShortFrameworkLabel(g.control?.framework || 'General'),
+                    String(g.clientControl?.status || 'Not Started').replace(/_/g, ' ').toUpperCase(),
+                ]),
+                { colWidths: [80, 210, 110, 70] }
             );
         }
     }
 
     // 4. Risks
     if (options.sections.includes('risks')) {
-        drawSectionHeader('Risk Landscape', 'Assessment of Strategic Threat Models');
-        const { riskAssessments } = await import('../schema');
-        const risks = await dbConn.select().from(riskAssessments).where(eq(riskAssessments.clientId, clientId)).limit(10);
-
-        const summary = await getAIContent('Strategic Risks', { risks });
+        drawSectionHeader('Risk Landscape', 'Enterprise Threat Exposure & Treatment Posture');
+        const treatedCount = sharedRisks.length - sharedOpenRisks;
+        const summary = await getAIContent('Strategic Risks', {
+            totalRisks: sharedRisks.length,
+            criticalHighCount: sharedCriticalHighRisks,
+            treatedCount,
+            topRisks: sharedRisks.slice(0, 6).map((r: any) => ({ title: r.title, severity: r.inherentRisk || r.inherentScore, status: r.status })),
+        });
         renderCommentary(summary);
 
-        if (risks.length > 0) {
-            drawTable(['Strategic Risk Title', 'Impact', 'Posture'],
-                risks.map((r: any) => [r.title || 'Unknown', r.inherentScore || 'High', r.status || 'Active']),
-                { colWidths: [280, 100, 110] }
+        const topRisks = [...sharedRisks]
+            .sort((a: any, b: any) => Number(b.inherentScore || 0) - Number(a.inherentScore || 0))
+            .slice(0, 15);
+        if (topRisks.length > 0) {
+            drawTable(['Risk Scenario', 'Inherent Exposure', 'Treatment Status'],
+                topRisks.map((r: any) => [
+                    r.title || 'Unnamed Risk',
+                    `${r.inherentRisk || 'Medium'}${r.inherentScore ? ` (${r.inherentScore})` : ''}`,
+                    String(r.status || 'draft').toUpperCase(),
+                ]),
+                { colWidths: [260, 110, 100] }
             );
         }
     }
 
     // 5. Controls
     if (options.sections.includes('controls')) {
-        drawSectionHeader('Control Verification', 'Technical Control Efficacy & Status');
-        const controls = await getClientControls(clientId);
+        drawSectionHeader('Control Verification', 'Technical & Organizational Safeguard Efficacy');
+        const implementedCount = sharedControls.length - sharedMissingControls;
+        const realEfficacy = sharedControls.length > 0 ? Math.round((implementedCount / sharedControls.length) * 100) : 0;
 
-        drawStatCard("Total Controls", controls.length.toString(), "Framework Baseline", 60, 150, 150, '#10b981');
-        drawStatCard("Implemented", controls.filter((c: any) => c.clientControl?.status === 'implemented').length.toString(), "Verified Compliance", 220, 150, 150, '#3b82f6');
-        drawStatCard("Efficacy Score", "84%", "Internal Audit Target", 380, 150, 150, '#6366f1');
+        drawStatCard("Total Controls", sharedControls.length.toString(), "Framework Baseline", 60, 150, 150, '#10b981');
+        drawStatCard("Implemented", implementedCount.toString(), "Verified Compliance", 220, 150, 150, '#3b82f6');
+        drawStatCard("Implementation Rate", `${realEfficacy}%`, "Real-Time Efficacy", 380, 150, 150, '#6366f1');
 
-        doc.y = 260;
-        const summary = await getAIContent('Control Efficacy', { counts: controls.length });
+        doc.y = 250;
+        const summary = await getAIContent('Control Efficacy', { total: sharedControls.length, implemented: implementedCount });
         renderCommentary(summary);
 
-        if (controls.length > 0) {
-            drawTable(['Control ID', 'Name', 'Status', 'Evidence'],
-                controls.slice(0, 10).map((c: any) => [c.control?.controlId || 'N/A', c.control?.name || 'N/A', c.clientControl?.status || 'Not Started', c.evidenceCount?.toString() || '0']),
-                { colWidths: [80, 240, 100, 70] }
+        if (sharedControls.length > 0) {
+            drawTable(['Control ID', 'Safeguard Name', 'Framework', 'Status'],
+                sharedControls.slice(0, 15).map((c: any) => [
+                    c.control?.controlId || 'N/A',
+                    c.control?.name || 'N/A',
+                    formatShortFrameworkLabel(c.control?.framework || 'General'),
+                    String(c.clientControl?.status || 'Not Started').replace(/_/g, ' ').toUpperCase(),
+                ]),
+                { colWidths: [80, 200, 110, 80] }
             );
         }
+    }
+
+    // 5b. Harmonization Crosswalk
+    if (options.sections.includes('harmonization_crosswalk')) {
+        drawSectionHeader('Harmonization Crosswalk', 'Cross-Framework Control Mapping');
+
+        const clientControlRows = await getClientControls(clientId);
+        const clientFrameworks = Array.from(new Set(
+            (clientControlRows || [])
+                .map((r: any) => r.control?.framework)
+                .filter(Boolean)
+        ));
+
+        const sourceControls = aliasedTable(schema.controls, "source_controls");
+        const targetControls = aliasedTable(schema.controls, "target_controls");
+
+        const baseQuery = dbConn
+            .select({
+                mappingType: schema.controlMappings.mappingType,
+                confidence: schema.controlMappings.confidence,
+                notes: schema.controlMappings.notes,
+                sourceControlCode: sourceControls.controlId,
+                sourceControlName: sourceControls.name,
+                sourceFramework: sourceControls.framework,
+                targetControlCode: targetControls.controlId,
+                targetControlName: targetControls.name,
+                targetFramework: targetControls.framework,
+            })
+            .from(schema.controlMappings)
+            .innerJoin(sourceControls, eq(schema.controlMappings.sourceControlId, sourceControls.id))
+            .innerJoin(targetControls, eq(schema.controlMappings.targetControlId, targetControls.id));
+
+        const mappings = clientFrameworks.length > 0
+            ? await baseQuery.where(or(
+                inArray(sourceControls.framework, clientFrameworks),
+                inArray(targetControls.framework, clientFrameworks)
+            )).limit(30)
+            : await baseQuery.limit(30);
+
+        doc.fillColor('#334155').fontSize(10).font('Helvetica')
+            .text(`Included frameworks: ${clientFrameworks.length > 0 ? clientFrameworks.join(', ') : 'All'}`);
+        doc.moveDown(0.5);
+
+        if (mappings.length > 0) {
+            drawTable(
+                ['Source', 'Target', 'Type', 'Confidence'],
+                mappings.map((m: any) => [
+                    `${m.sourceFramework || ''} ${m.sourceControlCode || ''} - ${(m.sourceControlName || '').slice(0, 40)}`,
+                    `${m.targetFramework || ''} ${m.targetControlCode || ''} - ${(m.targetControlName || '').slice(0, 40)}`,
+                    m.mappingType || 'equivalent',
+                    m.confidence || 'N/A'
+                ]),
+                { colWidths: [180, 180, 70, 70] }
+            );
+        } else {
+            doc.fillColor('#64748b').fontSize(10).font('Helvetica')
+                .text('No mappings found for the selected client frameworks.');
+            doc.moveDown(1);
+        }
+    }
+
+    // 5c. AI Agent Governance Pack
+    if (options.sections.includes('ai_agent_governance_pack')) {
+        drawSectionHeader('AI Agent Governance Pack', 'Agentic AI Governance and Safe Deployment Evidence');
+
+        const systems = await dbConn.select().from(schema.aiSystems)
+            .where(eq(schema.aiSystems.clientId, clientId))
+            .orderBy(desc(schema.aiSystems.createdAt))
+            .limit(25);
+
+        const assessmentAgg = await dbConn.select({
+            aiSystemId: schema.aiImpactAssessments.aiSystemId,
+            lastRiskScore: sql<number>`max(${schema.aiImpactAssessments.overallRiskScore})`.as('lastRiskScore'),
+            lastAssessmentAt: sql<Date>`max(${schema.aiImpactAssessments.createdAt})`.as('lastAssessmentAt')
+        })
+            .from(schema.aiImpactAssessments)
+            .innerJoin(schema.aiSystems, eq(schema.aiSystems.id, schema.aiImpactAssessments.aiSystemId))
+            .where(eq(schema.aiSystems.clientId, clientId))
+            .groupBy(schema.aiImpactAssessments.aiSystemId);
+
+        const controlAgg = await dbConn.select({
+            aiSystemId: schema.aiSystemControls.aiSystemId,
+            mappedControls: sql<number>`count(*)`.as('mappedControls')
+        })
+            .from(schema.aiSystemControls)
+            .innerJoin(schema.aiSystems, eq(schema.aiSystems.id, schema.aiSystemControls.aiSystemId))
+            .where(eq(schema.aiSystems.clientId, clientId))
+            .groupBy(schema.aiSystemControls.aiSystemId);
+
+        const assessmentBySystem = new Map<number, any>(assessmentAgg.map((r: any) => [r.aiSystemId, r]));
+        const controlsBySystem = new Map<number, any>(controlAgg.map((r: any) => [r.aiSystemId, r]));
+
+        const highRiskCount = systems.filter((s: any) => ['high', 'critical', 'unacceptable'].includes(String(s.riskLevel || '').toLowerCase())).length;
+        drawStatCard("AI Systems", systems.length.toString(), "Registered Inventory", 60, 150, 150, '#4f46e5');
+        drawStatCard("High Risk", highRiskCount.toString(), "High/Critical/Unacceptable", 220, 150, 150, '#ef4444');
+        drawStatCard("Mapped Controls", controlAgg.reduce((sum: number, r: any) => sum + Number(r.mappedControls || 0), 0).toString(), "NIST AI RMF Mappings", 380, 150, 150, '#0ea5e9');
+
+        doc.y = 260;
+        doc.fillColor('#475569').fontSize(10).font('Helvetica')
+            .text('This section is educational guidance, not legal advice. Use it to document governance readiness for autonomous or semi-autonomous cybersecurity agents.');
+        doc.moveDown(1);
+
+        const rows = systems.slice(0, 15).map((s: any) => {
+            const a = assessmentBySystem.get(s.id);
+            const c = controlsBySystem.get(s.id);
+            const gov = parseAgentGovernanceFromTechnicalConstraints(s.technicalConstraints);
+            return [
+                s.name || 'N/A',
+                (s.riskLevel || 'N/A').toString(),
+                (gov.autonomyTier || 'observation_only').toString().replaceAll('_', ' '),
+                a?.lastRiskScore !== null && a?.lastRiskScore !== undefined ? String(a.lastRiskScore) : 'N/A',
+                gov.approvalRequiredForHighRisk ? 'Yes' : 'No',
+                gov.killSwitchImplemented ? 'Yes' : 'No',
+                gov.auditLoggingImplemented ? 'Yes' : 'No',
+                gov.sandboxTested ? 'Yes' : 'No',
+                c?.mappedControls !== null && c?.mappedControls !== undefined ? String(c.mappedControls) : '0'
+            ];
+        });
+
+        if (rows.length > 0) {
+            drawTable(
+                ['System', 'Risk', 'Autonomy', 'Last Score', 'Approval', 'Kill', 'Audit', 'Sandbox', 'Mapped'],
+                rows,
+                { colWidths: [160, 55, 80, 60, 55, 45, 45, 55, 45] }
+            );
+        } else {
+            doc.fillColor('#64748b').fontSize(10).font('Helvetica')
+                .text('No AI systems are registered for this client.');
+            doc.moveDown(1);
+        }
+
+        doc.fillColor('#0f172a').fontSize(12).font('Helvetica-Bold').text('Safe Deployment Checklist (Gated)', 60, doc.y);
+        doc.moveDown(0.5);
+        doc.fillColor('#475569').fontSize(10).font('Helvetica').text(
+            [
+                "1) Inventory & scope the agent (owner, purpose, autonomy tier, tools, data boundaries)",
+                "2) Threat model failure modes (prompt injection, tool misuse, privilege escalation, drift)",
+                "3) Run impact assessment and define acceptance criteria",
+                "4) Implement least privilege, tool allowlisting, and guardrails",
+                "5) Sandbox and adversarial testing",
+                "6) Approval workflow and change control",
+                "7) Production monitoring, tamper-evident logs, and kill switch",
+                "8) Agent incident response and post-incident hardening"
+            ].join("\n"),
+            { width: 500, lineGap: 3 }
+        );
+        doc.moveDown(2);
     }
 
     // 6. BCP
@@ -943,7 +1644,7 @@ export async function generateCustomProfessionalReport(clientId: number, options
 
         if (projects.length > 0) {
             drawTable(['Project Name', 'Status', 'Review Date'],
-                projects.map((p: any) => [p.name || 'N/A', p.status || 'Draft', p.updatedAt?.toLocaleDateString() || 'N/A']),
+                projects.map((p: any) => [p.name || 'N/A', p.status || 'Draft', formatChromeDate(p.updatedAt) || 'N/A']),
                 { colWidths: [250, 120, 120] }
             );
         }
@@ -1007,7 +1708,7 @@ export async function generateCustomProfessionalReport(clientId: number, options
 
         if (incidentList.length > 0) {
             drawTable(['Title', 'Severity', 'Date', 'Status'],
-                incidentList.map((i: any) => [i.title || 'N/A', i.severity || 'Medium', i.incidentDate?.toLocaleDateString() || 'N/A', i.status || 'Open']),
+                incidentList.map((i: any) => [i.title || 'N/A', i.severity || 'Medium', formatChromeDate(i.incidentDate) || 'N/A', i.status || 'Open']),
                 { colWidths: [210, 100, 100, 80] }
             );
         }
@@ -1047,7 +1748,7 @@ export async function generateCustomProfessionalReport(clientId: number, options
     }
 
     // Process other sections with standard professional layout
-    const handledSections = ['cover_page', 'executive_summary', 'gap_analysis', 'risks', 'controls', 'bcp', 'bia', 'assets', 'vendors', 'incidents', 'vulnerabilities', 'audit'];
+    const handledSections = ['cover_page', 'executive_summary', 'gap_analysis', 'risks', 'controls', 'harmonization_crosswalk', 'ai_agent_governance_pack', 'bcp', 'bia', 'assets', 'vendors', 'incidents', 'vulnerabilities', 'audit'];
     for (const secId of options.sections) {
         if (handledSections.includes(secId)) continue;
 
@@ -1056,25 +1757,56 @@ export async function generateCustomProfessionalReport(clientId: number, options
         renderCommentary(summary);
     }
 
-    // Strategic Conclusion
-    drawSectionHeader('Strategic Conclusion', 'Final Executive Synthesis and Forward Roadmap');
-    const conclusion = await llmService.generate({
-        systemPrompt: "You are the Chief Information Security Officer (CISO). Provide a powerful, forward-looking strategic conclusion (3 paragraphs). Emphasize the transformation from reactive compliance to proactive resilience. Use high-end professional language.",
-        userPrompt: `Title: ${options.title}\nClient: ${client.name}\nIndustry: ${client.industry}\n\nGenerate a final strategic conclusion.`,
-        temperature: 0.4,
-        maxTokens: 800
-    });
+    // Strategic Conclusion & 30/60/90-Day Executive Remediation Roadmap
+    drawSectionHeader('Strategic Roadmap & Sign-Off', '30 / 60 / 90-Day Executive Action Plan & Board Attestation');
+    const overallScoreForEnd = sharedScoreData?.complianceScore || 0;
+    let conclusionText = `As ${client.name} advances its security and regulatory governance program (currently at ${overallScoreForEnd}% overall readiness across ${sharedFrameworks.length} enrolled frameworks), executive focus should shift from ad-hoc gap tracking to disciplined 30/60/90-day remediation execution.\n\nImmediate priority should be directed toward the ${sharedCriticalHighRisks} High/Critical risk scenarios and ${sharedMissingControls} remaining control gaps identified in this briefing. Linking automated technical verification and objective evidence artifacts directly to open controls will materially reduce audit preparation effort while strengthening resilience.`;
 
-    doc.fillColor('#0f172a').fontSize(11).font('Helvetica').text(conclusion.text, {
+    try {
+        const conclusion = await llmService.generate({
+            systemPrompt: "You are a Big-4 Cybersecurity Partner and vCISO. Write a crisp 2-paragraph board-level strategic conclusion referencing the exact readiness %, open risk count, and remediation focus. Professional, direct, zero fluff.",
+            userPrompt: `Title: ${options.title}\nClient: ${client.name}\nIndustry: ${client.industry}\nReadiness: ${overallScoreForEnd}%\nHigh/Critical Risks: ${sharedCriticalHighRisks}\nOpen Controls: ${sharedMissingControls}`,
+            temperature: 0.3,
+            maxTokens: 450
+        });
+        if (conclusion?.text && conclusion.text.trim().length > 40) {
+            conclusionText = conclusion.text.trim();
+        }
+    } catch (llmError: any) {
+        console.warn("[Reporting PDF] LLM provider unavailable for strategic conclusion, using executive synthesis fallback:", llmError.message);
+    }
+
+    doc.fillColor('#0f172a').fontSize(10).font('Helvetica').text(conclusionText, 60, doc.y, {
+        width: 470,
         align: 'justify',
-        lineGap: 5
+        lineGap: 4
     });
 
-    doc.moveDown(4);
-    doc.rect(60, doc.y, 150, 1).fill('#cbd5e1');
+    doc.moveDown(1.5);
+    doc.fillColor(primaryColor).fontSize(12).font('Helvetica-Bold').text("Prioritized 30 / 60 / 90-Day Remediation Roadmap", 60, doc.y);
     doc.moveDown(0.5);
-    doc.fillColor(slateGray).fontSize(10).font('Helvetica-Bold').text('Director of Enterprise Compliance');
-    doc.fontSize(8).font('Helvetica').text(`Digital Verification Timestamp: ${new Date().toISOString()}`);
+    drawTable(
+        ['Horizon', 'Strategic Objective', 'Key Deliverables', 'Owner'],
+        build306090RoadmapRows(client.name, overallScoreForEnd, sharedCriticalHighRisks, sharedMissingControls),
+        { colWidths: [75, 130, 185, 80] }
+    );
+
+    if (doc.y > 670) {
+        doc.addPage();
+        doc.y = 70;
+    }
+    doc.moveDown(1);
+    doc.fillColor(primaryColor).fontSize(11).font('Helvetica-Bold').text("Governance Attestation & Board Sign-Off", 60, doc.y);
+    doc.moveDown(0.6);
+    drawTable(
+        ['Role', 'Name / Title', 'Signature / Approval', 'Date'],
+        [
+            ['Prepared By', 'Enterprise Compliance & Security Lead', 'Verified via GRCompliance', new Date().toISOString().slice(0, 10)],
+            ['Reviewed By', 'Chief Information Security Officer (CISO)', '_______________________', '____-__-__'],
+            ['Approved By', 'Board Audit & Risk Committee', '_______________________', '____-__-__'],
+        ],
+        { colWidths: [95, 175, 130, 70] }
+    );
 
     doc.end();
 
@@ -1110,41 +1842,73 @@ export async function generateCustomProfessionalReportDOCX(clientId: number, opt
     // Safety helper
     const safeText = (text: any) => {
         if (text === null || text === undefined) return "N/A";
+        // eslint-disable-next-line no-control-regex
         return String(text).replace(/[^\x09\x0A\x0D\x20-\uD7FF\uE000-\uFFFD]/g, "");
     };
 
-    // AI Content Helper - generates structured, concise content
+    // Universal LLM text cleaner to eliminate chain-of-thought, thinking tags, and meta preambles
+    const cleanLlmOutput = (raw: string): string => {
+        if (!raw) return "";
+        let text = raw;
+        // 1. Remove XML/HTML thinking tags
+        text = text.replace(/<think>[\s\S]*?<\/think>/gi, '');
+        text = text.replace(/<thought>[\s\S]*?<\/thought>/gi, '');
+        
+        // 2. Extract actual draft content if wrapped in meta-analysis
+        if (text.includes("Draft:") || text.includes("Draft -") || text.includes("Draft 1:")) {
+            const draftParts = text.split(/Draft(?:\s*-\s*Paragraph\s*\d*:?|\s*\d*:?|:)\s*/i);
+            if (draftParts.length > 1) {
+                text = draftParts.slice(1).join('\n\n');
+            }
+        }
+
+        // 3. Remove "Here's a thinking process:" and similar lead-in chatter
+        text = text.replace(/^Here('s| is) a thinking process:?[\s\S]*?\n\n/i, '');
+        text = text.replace(/^\*\*Thinking Process:\*\*[\s\S]*?\n\n/gi, '');
+        text = text.replace(/^Thinking Process:[\s\S]*?\n\n/gi, '');
+        text = text.replace(/^Here('s| is) (the|a) (draft|response|summary|conclusion|output):?\s*/i, '');
+        
+        // 4. Remove leftover raw prompt artifact bullets
+        text = text.replace(/\*\*\d+\.\s*[^:]+:\*\*/g, '');
+        text = text.replace(/^["']|["']$/g, '');
+        return text.trim();
+    };
+
+    // AI Content Helper - generates structured, consulting-grade content with deterministic data-driven fallback
     const getAIContent = async (section: string, data: any): Promise<string> => {
+        const fallback = buildDataDrivenExecutiveSynthesis(section, client.name, data);
         try {
             const response = await llmService.generate({
-                systemPrompt: `You are a Senior Strategic Advisor writing for C-level executives. Generate CONCISE, SCANNABLE content.
+                systemPrompt: `You are a Big-4 Cybersecurity Partner writing for C-level executives and the Board. Generate CONCISE, DATA-DRIVEN content without meta-commentary, emojis, thinking traces, or preamble.
 
 CRITICAL FORMAT RULES:
-1. Start with a 1-2 sentence KEY TAKEAWAY (bold-worthy insight)
-2. Follow with 2-3 SHORT bullet points (each max 15 words)
-3. End with a brief ACTION item or recommendation (1 sentence)
+1. Start with a 1-2 sentence KEY INSIGHT using exact metrics from the data
+2. Follow with 3 SHORT bullet points (each max 18 words)
+3. End with a brief RECOMMENDATION (1 action-oriented sentence)
 
 Use this exact structure:
 KEY INSIGHT: [One impactful sentence]
 
 • [Bullet point 1]
-• [Bullet point 2]  
+• [Bullet point 2]
 • [Bullet point 3]
 
-RECOMMENDATION: [Action-oriented sentence]
-
-Keep total response under 100 words. Be direct, no filler words.`,
-                userPrompt: `Section: ${section}\nData: ${JSON.stringify(data, null, 2)}`,
+RECOMMENDATION: [Action-oriented sentence]`,
+                userPrompt: `Organization: ${client.name}\nSection: ${section}\nData: ${JSON.stringify(data, null, 2)}`,
                 temperature: 0.3,
-                maxTokens: 250
+                maxTokens: 300
             });
-            return response.text;
-        } catch (error) {
-            return "KEY INSIGHT: Analysis in progress.\n\n• Data compilation underway\n• Strategic review pending\n\nRECOMMENDATION: Check back for updated insights.";
+            const cleaned = cleanLlmOutput(response.text);
+            if (cleaned.length < 40 || /Ongoing continuous assessment/i.test(cleaned)) {
+                return fallback;
+            }
+            return cleaned;
+        } catch {
+            return fallback;
         }
     };
 
-    // Helper: Format AI content into styled paragraphs with highlights
+    // Helper: Format AI content into clean corporate Word callouts (zero informal emojis)
     const formatAIContent = (content: string): any[] => {
         const paragraphs: any[] = [];
         const lines = content.split('\n').filter(line => line.trim());
@@ -1153,45 +1917,41 @@ Keep total response under 100 words. Be direct, no filler words.`,
             const trimmed = line.trim();
 
             if (trimmed.startsWith('KEY INSIGHT:') || trimmed.startsWith('KEY TAKEAWAY:')) {
-                // Key insight - bold and highlighted
                 const text = trimmed.replace(/^KEY (INSIGHT|TAKEAWAY):?\s*/i, '');
                 paragraphs.push(new Paragraph({
                     children: [
-                        new TextRun({ text: '🎯 KEY INSIGHT: ', bold: true, size: 22, color: accentColor }),
-                        new TextRun({ text: safeText(text), bold: true, size: 22 })
+                        new TextRun({ text: 'KEY INSIGHT: ', bold: true, size: 21, color: primaryColor }),
+                        new TextRun({ text: safeText(text), bold: true, size: 21, color: '0F172A' })
                     ],
                     spacing: { before: 200, after: 150 },
-                    shading: { fill: 'FEF3C7' },
-                    border: { left: { style: BorderStyle.SINGLE, size: 24, color: warningColor, space: 8 } }
+                    shading: { fill: 'F1F5F9' },
+                    border: { left: { style: BorderStyle.SINGLE, size: 24, color: accentColor, space: 10 } }
                 }));
             } else if (trimmed.startsWith('RECOMMENDATION:') || trimmed.startsWith('ACTION:')) {
-                // Recommendation - green highlighted
                 const text = trimmed.replace(/^(RECOMMENDATION|ACTION):?\s*/i, '');
                 paragraphs.push(new Paragraph({
                     children: [
-                        new TextRun({ text: '✅ RECOMMENDATION: ', bold: true, size: 22, color: successColor }),
-                        new TextRun({ text: safeText(text), size: 22 })
+                        new TextRun({ text: 'BOARD RECOMMENDATION: ', bold: true, size: 21, color: successColor }),
+                        new TextRun({ text: safeText(text), size: 21, color: '0F172A' })
                     ],
-                    spacing: { before: 200, after: 150 },
-                    shading: { fill: 'D1FAE5' },
-                    border: { left: { style: BorderStyle.SINGLE, size: 24, color: successColor, space: 8 } }
+                    spacing: { before: 180, after: 150 },
+                    shading: { fill: 'ECFDF5' },
+                    border: { left: { style: BorderStyle.SINGLE, size: 24, color: successColor, space: 10 } }
                 }));
             } else if (trimmed.startsWith('•') || trimmed.startsWith('-') || trimmed.startsWith('*')) {
-                // Bullet point
                 const text = trimmed.replace(/^[•\-\*]\s*/, '');
                 paragraphs.push(new Paragraph({
                     children: [
-                        new TextRun({ text: '  •  ', color: accentColor, bold: true }),
-                        new TextRun({ text: safeText(text), size: 20 })
+                        new TextRun({ text: '•  ', color: accentColor, bold: true, size: 20 }),
+                        new TextRun({ text: safeText(text), size: 20, color: '334155' })
                     ],
-                    spacing: { before: 80, after: 80 },
-                    indent: { left: 300 }
+                    spacing: { before: 70, after: 70 },
+                    indent: { left: 320 }
                 }));
             } else if (trimmed.length > 0) {
-                // Regular paragraph - keep it short
                 paragraphs.push(new Paragraph({
-                    children: [new TextRun({ text: safeText(trimmed), size: 20 })],
-                    spacing: { before: 100, after: 100 }
+                    children: [new TextRun({ text: safeText(trimmed), size: 20, color: '334155' })],
+                    spacing: { before: 90, after: 90 }
                 }));
             }
         }
@@ -1305,7 +2065,7 @@ Keep total response under 100 words. Be direct, no filler words.`,
         }),
         // Generation info
         new Paragraph({
-            children: [new TextRun({ text: `Generated: ${new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}`, size: 20, color: '94A3B8' })],
+            children: [new TextRun({ text: `Generated: ${formatChromeDate(new Date(), "long")}`, size: 20, color: '94A3B8' })],
             alignment: AlignmentType.CENTER
         }),
         new Paragraph({
@@ -1353,10 +2113,9 @@ Keep total response under 100 words. Be direct, no filler words.`,
     if (options.sections.includes('gap_analysis')) {
         const controls_data = await getClientControls(clientId);
         const gaps = controls_data.filter((c: any) => c.clientControl?.status !== 'implemented').slice(0, 15);
-        const coveragePosture = postureScoreFromStatuses(controls_data.map((c: any) => c.clientControl?.status));
-        const implemented = coveragePosture.implemented;
-        const total = coveragePosture.inScope;
-        const coverage = coveragePosture.rate ?? 0;
+        const implemented = controls_data.filter((c: any) => c.clientControl?.status === 'implemented').length;
+        const total = controls_data.length;
+        const coverage = total > 0 ? Math.round((implemented / total) * 100) : 0;
 
         children.push(...createSectionHeader('Gap Analysis & Maturity', 'In-Depth Analysis of Compliance Coverage'));
 
@@ -1383,8 +2142,8 @@ Keep total response under 100 words. Be direct, no filler words.`,
         if (gaps.length > 0) {
             children.push(
                 new Paragraph({
-                    children: [new TextRun({ text: '📋 Priority Deficiency Matrix', bold: true, size: 24, color: dangerColor })],
-                    spacing: { before: 400, after: 200 }
+                    children: [new TextRun({ text: 'PRIORITY DEFICIENCY MATRIX', bold: true, size: 24, color: primaryColor })],
+                    spacing: { before: 350, after: 180 }
                 }),
                 new DocxTable({
                     width: { size: 100, type: WidthType.PERCENTAGE },
@@ -1410,6 +2169,236 @@ Keep total response under 100 words. Be direct, no filler words.`,
                 })
             );
         }
+    }
+
+    // ============================================
+    // HARMONIZATION CROSSWALK
+    // ============================================
+    if (options.sections.includes('harmonization_crosswalk')) {
+        const clientControlRows = await getClientControls(clientId);
+        const clientFrameworks = Array.from(new Set(
+            (clientControlRows || [])
+                .map((r: any) => r.control?.framework)
+                .filter(Boolean)
+        ));
+
+        const sourceControls = aliasedTable(schema.controls, "source_controls");
+        const targetControls = aliasedTable(schema.controls, "target_controls");
+
+        const baseQuery = dbConn.select({
+            mappingType: schema.controlMappings.mappingType,
+            confidence: schema.controlMappings.confidence,
+            notes: schema.controlMappings.notes,
+            sourceControlCode: sourceControls.controlId,
+            sourceControlName: sourceControls.name,
+            sourceFramework: sourceControls.framework,
+            targetControlCode: targetControls.controlId,
+            targetControlName: targetControls.name,
+            targetFramework: targetControls.framework,
+        })
+            .from(schema.controlMappings)
+            .innerJoin(sourceControls, eq(schema.controlMappings.sourceControlId, sourceControls.id))
+            .innerJoin(targetControls, eq(schema.controlMappings.targetControlId, targetControls.id))
+            .limit(40);
+
+        const mappings = clientFrameworks.length > 0
+            ? await baseQuery.where(or(
+                inArray(sourceControls.framework, clientFrameworks),
+                inArray(targetControls.framework, clientFrameworks)
+            ))
+            : await baseQuery;
+
+        children.push(...createSectionHeader('Harmonization Crosswalk', 'Cross-Framework Control Mapping'));
+
+        const frameworkLabel = clientFrameworks.length > 0 ? clientFrameworks.join(', ') : 'All frameworks';
+        children.push(
+            new Paragraph({
+                children: [new TextRun({ text: `Included frameworks: ${safeText(frameworkLabel)}`, size: 18, color: '64748B' })],
+                spacing: { after: 300 }
+            })
+        );
+
+        if (mappings.length > 0) {
+            children.push(
+                new DocxTable({
+                    width: { size: 100, type: WidthType.PERCENTAGE },
+                    rows: [
+                        new DocxTableRow({
+                            tableHeader: true,
+                            children: [
+                                new DocxTableCell({ children: [new Paragraph({ children: [new TextRun({ text: "Source", bold: true, color: "FFFFFF", size: 20 })] })], shading: { fill: accentColor } }),
+                                new DocxTableCell({ children: [new Paragraph({ children: [new TextRun({ text: "Target", bold: true, color: "FFFFFF", size: 20 })] })], shading: { fill: accentColor } }),
+                                new DocxTableCell({ children: [new Paragraph({ children: [new TextRun({ text: "Type", bold: true, color: "FFFFFF", size: 20 })] })], shading: { fill: accentColor } }),
+                                new DocxTableCell({ children: [new Paragraph({ children: [new TextRun({ text: "Confidence", bold: true, color: "FFFFFF", size: 20 })] })], shading: { fill: accentColor } }),
+                            ]
+                        }),
+                        ...mappings.map((m: any, i: number) => new DocxTableRow({
+                            children: [
+                                new DocxTableCell({
+                                    children: [new Paragraph({
+                                        children: [new TextRun({ text: safeText(`${m.sourceFramework} ${m.sourceControlCode} - ${m.sourceControlName}`), size: 18 })]
+                                    })],
+                                    shading: { fill: i % 2 === 0 ? 'FFFFFF' : 'F8FAFC' }
+                                }),
+                                new DocxTableCell({
+                                    children: [new Paragraph({
+                                        children: [new TextRun({ text: safeText(`${m.targetFramework} ${m.targetControlCode} - ${m.targetControlName}`), size: 18 })]
+                                    })],
+                                    shading: { fill: i % 2 === 0 ? 'FFFFFF' : 'F8FAFC' }
+                                }),
+                                new DocxTableCell({
+                                    children: [new Paragraph({
+                                        children: [new TextRun({ text: safeText(m.mappingType || 'equivalent'), size: 18 })]
+                                    })],
+                                    shading: { fill: i % 2 === 0 ? 'FFFFFF' : 'F8FAFC' }
+                                }),
+                                new DocxTableCell({
+                                    children: [new Paragraph({
+                                        children: [new TextRun({ text: safeText(m.confidence || 'N/A'), size: 18 })]
+                                    })],
+                                    shading: { fill: i % 2 === 0 ? 'FFFFFF' : 'F8FAFC' }
+                                }),
+                            ]
+                        }))
+                    ]
+                }),
+                new Paragraph({ children: [], spacing: { after: 300 } })
+            );
+        } else {
+            children.push(
+                new Paragraph({
+                    children: [new TextRun({ text: 'No mappings found for the selected client frameworks.', size: 18, color: '64748B' })],
+                    spacing: { after: 300 }
+                })
+            );
+        }
+    }
+
+    // ============================================
+    // AI AGENT GOVERNANCE PACK
+    // ============================================
+    if (options.sections.includes('ai_agent_governance_pack')) {
+        const systems = await dbConn.select().from(schema.aiSystems)
+            .where(eq(schema.aiSystems.clientId, clientId))
+            .orderBy(desc(schema.aiSystems.createdAt))
+            .limit(25);
+
+        const assessmentAgg = await dbConn.select({
+            aiSystemId: schema.aiImpactAssessments.aiSystemId,
+            lastRiskScore: sql<number>`max(${schema.aiImpactAssessments.overallRiskScore})`.as('lastRiskScore'),
+            lastAssessmentAt: sql<Date>`max(${schema.aiImpactAssessments.createdAt})`.as('lastAssessmentAt')
+        })
+            .from(schema.aiImpactAssessments)
+            .innerJoin(schema.aiSystems, eq(schema.aiSystems.id, schema.aiImpactAssessments.aiSystemId))
+            .where(eq(schema.aiSystems.clientId, clientId))
+            .groupBy(schema.aiImpactAssessments.aiSystemId);
+
+        const controlAgg = await dbConn.select({
+            aiSystemId: schema.aiSystemControls.aiSystemId,
+            mappedControls: sql<number>`count(*)`.as('mappedControls')
+        })
+            .from(schema.aiSystemControls)
+            .innerJoin(schema.aiSystems, eq(schema.aiSystems.id, schema.aiSystemControls.aiSystemId))
+            .where(eq(schema.aiSystems.clientId, clientId))
+            .groupBy(schema.aiSystemControls.aiSystemId);
+
+        const assessmentBySystem = new Map<number, any>(assessmentAgg.map((r: any) => [r.aiSystemId, r]));
+        const controlsBySystem = new Map<number, any>(controlAgg.map((r: any) => [r.aiSystemId, r]));
+
+        const highRiskCount = systems.filter((s: any) => ['high', 'critical', 'unacceptable'].includes(String(s.riskLevel || '').toLowerCase())).length;
+        const mappedControlsTotal = controlAgg.reduce((sum: number, r: any) => sum + Number(r.mappedControls || 0), 0);
+
+        children.push(...createSectionHeader('AI Agent Governance Pack', 'Agentic AI Governance and Safe Deployment Evidence'));
+
+        children.push(
+            new DocxTable({
+                width: { size: 100, type: WidthType.PERCENTAGE },
+                rows: [
+                    new DocxTableRow({
+                        children: [
+                            createKPICard('AI Systems', `${systems.length}`, 'Registered Inventory', accentColor),
+                            createKPICard('High Risk', `${highRiskCount}`, 'High/Critical/Unacceptable', dangerColor),
+                            createKPICard('Mapped Controls', `${mappedControlsTotal}`, 'NIST AI RMF Mappings', warningColor),
+                        ]
+                    })
+                ]
+            }),
+            new Paragraph({ children: [], spacing: { after: 400 } })
+        );
+
+        children.push(
+            new Paragraph({
+                children: [new TextRun({ text: 'Educational guidance only, not legal advice.', size: 18, color: '64748B' })],
+                spacing: { after: 300 }
+            })
+        );
+
+        if (systems.length > 0) {
+            children.push(
+                new DocxTable({
+                    width: { size: 100, type: WidthType.PERCENTAGE },
+                    rows: [
+                        new DocxTableRow({
+                            tableHeader: true,
+                            children: [
+                                new DocxTableCell({ children: [new Paragraph({ children: [new TextRun({ text: "System", bold: true, color: "FFFFFF", size: 20 })] })], shading: { fill: accentColor } }),
+                                new DocxTableCell({ children: [new Paragraph({ children: [new TextRun({ text: "Risk", bold: true, color: "FFFFFF", size: 20 })] })], shading: { fill: accentColor } }),
+                                new DocxTableCell({ children: [new Paragraph({ children: [new TextRun({ text: "Autonomy", bold: true, color: "FFFFFF", size: 20 })] })], shading: { fill: accentColor } }),
+                                new DocxTableCell({ children: [new Paragraph({ children: [new TextRun({ text: "Last Score", bold: true, color: "FFFFFF", size: 20 })] })], shading: { fill: accentColor } }),
+                                new DocxTableCell({ children: [new Paragraph({ children: [new TextRun({ text: "Guardrails", bold: true, color: "FFFFFF", size: 20 })] })], shading: { fill: accentColor } }),
+                                new DocxTableCell({ children: [new Paragraph({ children: [new TextRun({ text: "Mapped", bold: true, color: "FFFFFF", size: 20 })] })], shading: { fill: accentColor } }),
+                            ]
+                        }),
+                        ...systems.slice(0, 15).map((s: any, i: number) => {
+                            const a = assessmentBySystem.get(s.id);
+                            const c = controlsBySystem.get(s.id);
+                            const gov = parseAgentGovernanceFromTechnicalConstraints(s.technicalConstraints);
+                            const autonomy = (gov.autonomyTier || 'observation_only').toString().replaceAll('_', ' ');
+                            const guardrails = `Appr:${gov.approvalRequiredForHighRisk ? 'Y' : 'N'} Kill:${gov.killSwitchImplemented ? 'Y' : 'N'} Audit:${gov.auditLoggingImplemented ? 'Y' : 'N'} Sb:${gov.sandboxTested ? 'Y' : 'N'}`;
+                            return new DocxTableRow({
+                                children: [
+                                    new DocxTableCell({ children: [new Paragraph({ children: [new TextRun({ text: safeText(s.name), size: 18 })] })], shading: { fill: i % 2 === 0 ? 'FFFFFF' : 'F8FAFC' } }),
+                                    new DocxTableCell({ children: [new Paragraph({ children: [new TextRun({ text: safeText(s.riskLevel || 'N/A'), size: 18 })] })], shading: { fill: i % 2 === 0 ? 'FFFFFF' : 'F8FAFC' } }),
+                                    new DocxTableCell({ children: [new Paragraph({ children: [new TextRun({ text: safeText(autonomy), size: 18 })] })], shading: { fill: i % 2 === 0 ? 'FFFFFF' : 'F8FAFC' } }),
+                                    new DocxTableCell({ children: [new Paragraph({ children: [new TextRun({ text: safeText(a?.lastRiskScore ?? 'N/A'), size: 18 })] })], shading: { fill: i % 2 === 0 ? 'FFFFFF' : 'F8FAFC' } }),
+                                    new DocxTableCell({ children: [new Paragraph({ children: [new TextRun({ text: safeText(guardrails), size: 18 })] })], shading: { fill: i % 2 === 0 ? 'FFFFFF' : 'F8FAFC' } }),
+                                    new DocxTableCell({ children: [new Paragraph({ children: [new TextRun({ text: safeText(c?.mappedControls ?? '0'), size: 18 })] })], shading: { fill: i % 2 === 0 ? 'FFFFFF' : 'F8FAFC' } }),
+                                ]
+                            });
+                        })
+                    ]
+                }),
+                new Paragraph({ children: [], spacing: { after: 400 } })
+            );
+        } else {
+            children.push(
+                new Paragraph({
+                    children: [new TextRun({ text: 'No AI systems are registered for this client.', size: 18, color: '64748B' })],
+                    spacing: { after: 300 }
+                })
+            );
+        }
+
+        children.push(
+            new Paragraph({
+                children: [new TextRun({ text: 'Safe Deployment Checklist (Gated)', bold: true, size: 24, color: primaryColor })],
+                spacing: { before: 400, after: 200 }
+            }),
+            ...[
+                "Inventory & scope the agent (owner, purpose, autonomy tier, tools, data boundaries)",
+                "Threat model failure modes (prompt injection, tool misuse, privilege escalation, drift)",
+                "Run impact assessment and define acceptance criteria",
+                "Implement least privilege, tool allowlisting, and guardrails",
+                "Sandbox and adversarial testing",
+                "Approval workflow and change control",
+                "Production monitoring, tamper-evident logs, and kill switch",
+                "Agent incident response and post-incident hardening"
+            ].map((t) => new Paragraph({
+                children: [new TextRun({ text: `• ${safeText(t)}`, size: 18, color: '475569' })],
+                spacing: { after: 80 }
+            })),
+            new Paragraph({ children: [], spacing: { after: 300 } })
+        );
     }
 
     // ============================================
@@ -1479,16 +2468,15 @@ Keep total response under 100 words. Be direct, no filler words.`,
     // ============================================
     // BIA Section
     // ============================================
-    if (options.sections.includes('bia')) {
+    if (options.sections.includes('bia') || options.sections.includes('bcp')) {
         try {
-            // Try to import bcpPlans - may not exist in all schemas
             const schemaModule = await import('../schema');
-            const bcpPlans = (schemaModule as any).bcpPlans;
+            const bcPlans = (schemaModule as any).bcPlans;
 
-            if (bcpPlans) {
-                const biaData = await dbConn.select().from(bcpPlans).where(eq(bcpPlans.clientId, clientId)).limit(10);
+            if (bcPlans) {
+                const biaData = await dbConn.select().from(bcPlans).where(eq(bcPlans.clientId, clientId)).limit(10);
 
-                children.push(...createSectionHeader('Business Impact Analysis', 'Critical Process Assessment & Recovery Objectives'));
+                children.push(...createSectionHeader('Business Impact Analysis & Continuity', 'Critical Process Assessment & Recovery Objectives'));
 
                 const summary = await getAIContent('Business Impact Analysis', { count: biaData.length });
                 children.push(...formatAIContent(summary));
@@ -1501,17 +2489,17 @@ Keep total response under 100 words. Be direct, no filler words.`,
                                 new DocxTableRow({
                                     tableHeader: true,
                                     children: [
-                                        new DocxTableCell({ children: [new Paragraph({ children: [new TextRun({ text: "Process/Plan", bold: true, color: "FFFFFF", size: 20 })] })], shading: { fill: accentColor } }),
-                                        new DocxTableCell({ children: [new Paragraph({ children: [new TextRun({ text: "RTO", bold: true, color: "FFFFFF", size: 20 })] })], shading: { fill: accentColor } }),
-                                        new DocxTableCell({ children: [new Paragraph({ children: [new TextRun({ text: "RPO", bold: true, color: "FFFFFF", size: 20 })] })], shading: { fill: accentColor } }),
+                                        new DocxTableCell({ children: [new Paragraph({ children: [new TextRun({ text: "Process / Plan", bold: true, color: "FFFFFF", size: 20 })] })], shading: { fill: accentColor } }),
+                                        new DocxTableCell({ children: [new Paragraph({ children: [new TextRun({ text: "RTO Target", bold: true, color: "FFFFFF", size: 20 })] })], shading: { fill: accentColor } }),
+                                        new DocxTableCell({ children: [new Paragraph({ children: [new TextRun({ text: "RPO Target", bold: true, color: "FFFFFF", size: 20 })] })], shading: { fill: accentColor } }),
                                         new DocxTableCell({ children: [new Paragraph({ children: [new TextRun({ text: "Status", bold: true, color: "FFFFFF", size: 20 })] })], shading: { fill: accentColor } })
                                     ]
                                 }),
                                 ...biaData.map((item: any, i: number) => new DocxTableRow({
                                     children: [
                                         new DocxTableCell({ children: [new Paragraph({ children: [new TextRun({ text: safeText(item.name), size: 18 })] })], shading: { fill: i % 2 === 0 ? 'FFFFFF' : 'F0F9FF' } }),
-                                        new DocxTableCell({ children: [new Paragraph({ children: [new TextRun({ text: safeText(item.rto || '4h'), size: 18 })] })], shading: { fill: i % 2 === 0 ? 'FFFFFF' : 'F0F9FF' } }),
-                                        new DocxTableCell({ children: [new Paragraph({ children: [new TextRun({ text: safeText(item.rpo || '1h'), size: 18 })] })], shading: { fill: i % 2 === 0 ? 'FFFFFF' : 'F0F9FF' } }),
+                                        new DocxTableCell({ children: [new Paragraph({ children: [new TextRun({ text: safeText(item.rto || '4 Hours'), size: 18 })] })], shading: { fill: i % 2 === 0 ? 'FFFFFF' : 'F0F9FF' } }),
+                                        new DocxTableCell({ children: [new Paragraph({ children: [new TextRun({ text: safeText(item.rpo || '1 Hour'), size: 18 })] })], shading: { fill: i % 2 === 0 ? 'FFFFFF' : 'F0F9FF' } }),
                                         new DocxTableCell({ children: [new Paragraph({ children: [new TextRun({ text: safeText(item.status || 'Active'), color: getStatusColor(item.status), bold: true, size: 18 })] })], shading: { fill: i % 2 === 0 ? 'FFFFFF' : 'F0F9FF' } })
                                     ]
                                 }))
@@ -1519,13 +2507,142 @@ Keep total response under 100 words. Be direct, no filler words.`,
                         })
                     );
                 }
-            } else {
-                // bcpPlans table doesn't exist - skip BIA section
-                console.log('[DOCX] BIA section skipped - bcpPlans table not found in schema');
             }
         } catch (biaErr: any) {
-            // BIA section failed - continue without it
             console.error('[DOCX] BIA section failed:', biaErr.message);
+        }
+    }
+
+    // ============================================
+    // INCIDENTS SECTION
+    // ============================================
+    if (options.sections.includes('incidents')) {
+        try {
+            const schemaModule = await import('../schema');
+            const incidentsTable = (schemaModule as any).incidents;
+            if (incidentsTable) {
+                const incidentData = await dbConn.select().from(incidentsTable).where(eq(incidentsTable.clientId, clientId)).limit(15);
+
+                children.push(...createSectionHeader('Incident Response & CSIRT Triage', '24h Early Warnings, Severity Triage & Root Cause Analysis'));
+
+                const summary = await getAIContent('Incident Response and Triage', { count: incidentData.length, incidents: incidentData.map((i: any) => ({ title: i.title, severity: i.severity, isSignificant: i.isSignificant })) });
+                children.push(...formatAIContent(summary));
+
+                if (incidentData.length > 0) {
+                    children.push(
+                        new DocxTable({
+                            width: { size: 100, type: WidthType.PERCENTAGE },
+                            rows: [
+                                new DocxTableRow({
+                                    tableHeader: true,
+                                    children: [
+                                        new DocxTableCell({ children: [new Paragraph({ children: [new TextRun({ text: "Incident Title", bold: true, color: "FFFFFF", size: 20 })] })], shading: { fill: primaryColor } }),
+                                        new DocxTableCell({ children: [new Paragraph({ children: [new TextRun({ text: "Severity", bold: true, color: "FFFFFF", size: 20 })] })], shading: { fill: primaryColor } }),
+                                        new DocxTableCell({ children: [new Paragraph({ children: [new TextRun({ text: "Detected", bold: true, color: "FFFFFF", size: 20 })] })], shading: { fill: primaryColor } }),
+                                        new DocxTableCell({ children: [new Paragraph({ children: [new TextRun({ text: "CSIRT Status", bold: true, color: "FFFFFF", size: 20 })] })], shading: { fill: primaryColor } })
+                                    ]
+                                }),
+                                ...incidentData.map((inc: any, i: number) => new DocxTableRow({
+                                    children: [
+                                        new DocxTableCell({ children: [new Paragraph({ children: [new TextRun({ text: safeText(inc.title), size: 18 })] })], shading: { fill: i % 2 === 0 ? 'FFFFFF' : 'F8FAFC' } }),
+                                        new DocxTableCell({ children: [new Paragraph({ children: [new TextRun({ text: safeText(inc.severity || 'low').toUpperCase(), bold: true, color: inc.severity === 'critical' || inc.severity === 'high' ? dangerColor : warningColor, size: 18 })] })], shading: { fill: i % 2 === 0 ? 'FFFFFF' : 'F8FAFC' } }),
+                                        new DocxTableCell({ children: [new Paragraph({ children: [new TextRun({ text: inc.detectedAt ? formatChromeDate(inc.detectedAt) : 'N/A', size: 18 })] })], shading: { fill: i % 2 === 0 ? 'FFFFFF' : 'F8FAFC' } }),
+                                        new DocxTableCell({ children: [new Paragraph({ children: [new TextRun({ text: inc.earlyWarningSentAt ? '24h Early Warning Sent' : (inc.isSignificant ? 'Statutory Action Required' : 'Contained Internally'), bold: true, color: inc.earlyWarningSentAt ? successColor : warningColor, size: 18 })] })], shading: { fill: i % 2 === 0 ? 'FFFFFF' : 'F8FAFC' } })
+                                    ]
+                                }))
+                            ]
+                        })
+                    );
+                }
+            }
+        } catch (incErr: any) {
+            console.error('[DOCX] Incidents section failed:', incErr.message);
+        }
+    }
+
+    // ============================================
+    // VENDORS & SUPPLY CHAIN SECTION
+    // ============================================
+    if (options.sections.includes('vendors')) {
+        try {
+            const schemaModule = await import('../schema');
+            const vendorsTable = (schemaModule as any).vendors;
+            if (vendorsTable) {
+                const vendorData = await dbConn.select().from(vendorsTable).where(eq(vendorsTable.clientId, clientId)).limit(15);
+
+                children.push(...createSectionHeader('Third-Party Risk & Supply Chain', 'Critical IT Vendors, MSPs and Cloud Service Providers'));
+
+                const summary = await getAIContent('Vendor and Supply Chain Risk', { count: vendorData.length });
+                children.push(...formatAIContent(summary));
+
+                if (vendorData.length > 0) {
+                    children.push(
+                        new DocxTable({
+                            width: { size: 100, type: WidthType.PERCENTAGE },
+                            rows: [
+                                new DocxTableRow({
+                                    tableHeader: true,
+                                    children: [
+                                        new DocxTableCell({ children: [new Paragraph({ children: [new TextRun({ text: "Vendor Name", bold: true, color: "FFFFFF", size: 20 })] })], shading: { fill: primaryColor } }),
+                                        new DocxTableCell({ children: [new Paragraph({ children: [new TextRun({ text: "Criticality Tier", bold: true, color: "FFFFFF", size: 20 })] })], shading: { fill: primaryColor } }),
+                                        new DocxTableCell({ children: [new Paragraph({ children: [new TextRun({ text: "Category", bold: true, color: "FFFFFF", size: 20 })] })], shading: { fill: primaryColor } }),
+                                        new DocxTableCell({ children: [new Paragraph({ children: [new TextRun({ text: "Status", bold: true, color: "FFFFFF", size: 20 })] })], shading: { fill: primaryColor } })
+                                    ]
+                                }),
+                                ...vendorData.map((v: any, i: number) => new DocxTableRow({
+                                    children: [
+                                        new DocxTableCell({ children: [new Paragraph({ children: [new TextRun({ text: safeText(v.name), size: 18 })] })], shading: { fill: i % 2 === 0 ? 'FFFFFF' : 'F8FAFC' } }),
+                                        new DocxTableCell({ children: [new Paragraph({ children: [new TextRun({ text: safeText(v.criticality || 'Tier 2'), bold: true, size: 18 })] })], shading: { fill: i % 2 === 0 ? 'FFFFFF' : 'F8FAFC' } }),
+                                        new DocxTableCell({ children: [new Paragraph({ children: [new TextRun({ text: safeText(v.category || uiText(chromeLocale(), "cloudSaas")), size: 18 })] })], shading: { fill: i % 2 === 0 ? 'FFFFFF' : 'F8FAFC' } }),
+                                        new DocxTableCell({ children: [new Paragraph({ children: [new TextRun({ text: safeText(v.status || 'Active'), color: getStatusColor(v.status), bold: true, size: 18 })] })], shading: { fill: i % 2 === 0 ? 'FFFFFF' : 'F8FAFC' } })
+                                    ]
+                                }))
+                            ]
+                        })
+                    );
+                }
+            }
+        } catch (vErr: any) {
+            console.error('[DOCX] Vendors section failed:', vErr.message);
+        }
+    }
+
+    // ============================================
+    // CONTROLS SECTION
+    // ============================================
+    if (options.sections.includes('controls')) {
+        try {
+            const controlsData = await dbConn.select().from(clientControls).where(eq(clientControls.clientId, clientId)).limit(20);
+            children.push(...createSectionHeader('Security Controls Posture', 'Technical & Organizational Safeguards (ISO 27001 / NIS2 / SOC 2)'));
+            const implementedCount = controlsData.filter((c: any) => c.status === 'implemented' || c.status === 'active').length;
+            const summary = await getAIContent('Security Controls Implementation', { total: controlsData.length, implemented: implementedCount });
+            children.push(...formatAIContent(summary));
+            if (controlsData.length > 0) {
+                children.push(
+                    new DocxTable({
+                        width: { size: 100, type: WidthType.PERCENTAGE },
+                        rows: [
+                            new DocxTableRow({
+                                tableHeader: true,
+                                children: [
+                                    new DocxTableCell({ children: [new Paragraph({ children: [new TextRun({ text: "Control ID", bold: true, color: "FFFFFF", size: 20 })] })], shading: { fill: primaryColor } }),
+                                    new DocxTableCell({ children: [new Paragraph({ children: [new TextRun({ text: "Implementation Status", bold: true, color: "FFFFFF", size: 20 })] })], shading: { fill: primaryColor } }),
+                                    new DocxTableCell({ children: [new Paragraph({ children: [new TextRun({ text: "Verification Proof", bold: true, color: "FFFFFF", size: 20 })] })], shading: { fill: primaryColor } })
+                                ]
+                            }),
+                            ...controlsData.map((c: any, i: number) => new DocxTableRow({
+                                children: [
+                                    new DocxTableCell({ children: [new Paragraph({ children: [new TextRun({ text: safeText(c.controlId || `Control #${c.id}`), size: 18 })] })], shading: { fill: i % 2 === 0 ? 'FFFFFF' : 'F8FAFC' } }),
+                                    new DocxTableCell({ children: [new Paragraph({ children: [new TextRun({ text: safeText(c.status || 'In Progress'), color: getStatusColor(c.status), bold: true, size: 18 })] })], shading: { fill: i % 2 === 0 ? 'FFFFFF' : 'F8FAFC' } }),
+                                    new DocxTableCell({ children: [new Paragraph({ children: [new TextRun({ text: c.status === 'implemented' ? 'Verified with Evidence' : 'Audit Pending', size: 18 })] })], shading: { fill: i % 2 === 0 ? 'FFFFFF' : 'F8FAFC' } })
+                                ]
+                            }))
+                        ]
+                    })
+                );
+            }
+        } catch (ctrlErr: any) {
+            console.error('[DOCX] Controls section failed:', ctrlErr.message);
         }
     }
 
@@ -1533,32 +2650,61 @@ Keep total response under 100 words. Be direct, no filler words.`,
     // ============================================
     // STRATEGIC CONCLUSION
     // ============================================
-    let conclusionText = "Compliance is an ongoing journey. We recommend immediate action on the identified high-risk areas.";
+    let conclusionText = `As ${client.name} advances its information security and regulatory governance posture, transitioning from reactive compliance to proactive risk governance is essential. This intelligence report synthesizes key posture indicators across all assessed operational domains.
+
+Moving forward, executive leadership should prioritize closing outstanding deficiency matrix items, accelerating control implementation across targeted standards, and ensuring regular evidence verification across technical controls. Sustained operational discipline will preserve stakeholder confidence and maintain continuous audit alignment.
+
+With comprehensive asset tracking, defined business continuity objectives, and ongoing risk treatment execution, ${client.name} is well positioned to achieve and exceed its compliance benchmarks.`;
     try {
         const conclusion = await llmService.generate({
-            systemPrompt: "You are the Chief Information Security Officer (CISO). Provide a powerful, forward-looking strategic conclusion (3 paragraphs). Use high-end professional language.",
-            userPrompt: `Title: ${options.title}\nClient: ${client.name}\nIndustry: ${client.industry}\n\nGenerate final summary.`,
-            temperature: 0.4,
+            systemPrompt: "You are the Chief Information Security Officer (CISO). Write directly in 3 polished, professional, forward-looking strategic conclusion paragraphs. DO NOT include any thinking process, meta-commentary, or draft headers. Output pure prose paragraphs separated by empty lines.",
+            userPrompt: `Title: ${options.title}\nClient: ${client.name}\nIndustry: ${client.industry}\n\nGenerate final strategic conclusion.`,
+            temperature: 0.3,
             maxTokens: 800
         });
-        conclusionText = conclusion.text;
-    } catch (err) {
-        console.error("Failed to generate conclusion:", err);
+        if (conclusion?.text && conclusion.text.trim()) {
+            conclusionText = cleanLlmOutput(conclusion.text);
+        }
+    } catch (err: any) {
+        console.warn("[Reporting DOCX] Failed to generate conclusion via LLM, using executive synthesis fallback:", err?.message ?? err);
+    }
+
+    const conclusionParagraphs = conclusionText
+        .split(/\n\s*\n|\n/)
+        .map(p => p.trim())
+        .filter(p => p.length > 20 && !p.toLowerCase().startsWith('here') && !p.toLowerCase().includes('thinking process'));
+
+    children.push(
+        ...createSectionHeader('Strategic Conclusion', 'Forward-Looking Assessment & Recommendations')
+    );
+
+    if (conclusionParagraphs.length > 0) {
+        conclusionParagraphs.forEach(para => {
+            children.push(
+                new Paragraph({
+                    children: [new TextRun({ text: safeText(para), size: 22, color: '334155' })],
+                    spacing: { before: 140, after: 180 },
+                    alignment: AlignmentType.JUSTIFIED
+                })
+            );
+        });
+    } else {
+        children.push(
+            new Paragraph({
+                children: [new TextRun({ text: safeText(conclusionText), size: 22 })],
+                spacing: { after: 400 }
+            })
+        );
     }
 
     children.push(
-        ...createSectionHeader('Strategic Conclusion', 'Forward-Looking Assessment & Recommendations'),
-        new Paragraph({
-            children: [new TextRun({ text: safeText(conclusionText), size: 22 })],
-            spacing: { after: 600 }
-        }),
         // Signature block
         new Paragraph({
             children: [new TextRun({ text: '━━━━━━━━━━━━━━━━━━━━━━━━━━', color: 'E2E8F0' })],
-            spacing: { before: 800, after: 400 }
+            spacing: { before: 600, after: 300 }
         }),
         new Paragraph({
-            children: [new TextRun({ text: "Director of Enterprise Compliance", bold: true, size: 24, color: primaryColor })],
+            children: [new TextRun({ text: "Director of Enterprise Compliance & Cyber Assurance", bold: true, size: 24, color: primaryColor })],
         }),
         new Paragraph({
             children: [new TextRun({ text: `Verification Timestamp: ${new Date().toISOString()}`, size: 16, color: '94A3B8' })],
@@ -1566,6 +2712,86 @@ Keep total response under 100 words. Be direct, no filler words.`,
         }),
         new Paragraph({
             children: [new TextRun({ text: "This document was generated by GRCompliance Intelligence Suite™", size: 16, color: 'CBD5E1', italics: true })],
+        })
+    );
+
+    // ============================================
+    // 30 / 60 / 90-DAY REMEDIATION ROADMAP & BOARD SIGN-OFF
+    // ============================================
+    const [docxScore, docxControls, docxRisks] = await Promise.all([
+        getClientComplianceScore(clientId),
+        getClientControls(clientId),
+        dbConn.select().from(schema.riskAssessments).where(eq(schema.riskAssessments.clientId, clientId)).limit(200),
+    ]);
+    const docxMissingControls = docxControls.filter((c: any) => c.clientControl?.status !== 'implemented').length;
+    const docxHighRisks = docxRisks.filter((r: any) => /critical|high/i.test(String(r.inherentRisk || r.residualRisk || "")) || Number(r.inherentScore || 0) >= 12).length;
+    const roadmapRows = build306090RoadmapRows(client.name, docxScore?.complianceScore || 0, docxHighRisks, docxMissingControls);
+
+    children.push(
+        ...createSectionHeader('Strategic Remediation Roadmap & Governance Sign-Off', 'Prioritized 30 / 60 / 90-Day Action Plan and Executive Attestation'),
+        new Paragraph({
+            children: [new TextRun({ text: 'PRIORITIZED 30 / 60 / 90-DAY EXECUTION PLAN', bold: true, size: 22, color: primaryColor })],
+            spacing: { before: 100, after: 160 }
+        }),
+        new DocxTable({
+            width: { size: 100, type: WidthType.PERCENTAGE },
+            rows: [
+                new DocxTableRow({
+                    tableHeader: true,
+                    children: ['Horizon', 'Strategic Objective', 'Target Deliverables', 'Accountable Owner'].map((h) =>
+                        new DocxTableCell({
+                            children: [new Paragraph({ children: [new TextRun({ text: h, bold: true, color: 'FFFFFF', size: 19 })] })],
+                            shading: { fill: primaryColor },
+                            margins: { top: 120, bottom: 120, left: 120, right: 120 },
+                        })
+                    ),
+                }),
+                ...roadmapRows.map((row, idx) =>
+                    new DocxTableRow({
+                        children: row.map((cell, ci) =>
+                            new DocxTableCell({
+                                children: [new Paragraph({ children: [new TextRun({ text: safeText(cell), bold: ci === 0, size: 19, color: '1E293B' })] })],
+                                shading: { fill: idx % 2 === 0 ? 'F8FAFC' : 'FFFFFF' },
+                                margins: { top: 100, bottom: 100, left: 120, right: 120 },
+                            })
+                        ),
+                    })
+                ),
+            ],
+        }),
+        new Paragraph({
+            children: [new TextRun({ text: 'GOVERNANCE ATTESTATION & BOARD SIGN-OFF', bold: true, size: 22, color: primaryColor })],
+            spacing: { before: 400, after: 160 }
+        }),
+        new DocxTable({
+            width: { size: 100, type: WidthType.PERCENTAGE },
+            rows: [
+                new DocxTableRow({
+                    tableHeader: true,
+                    children: ['Governance Role', 'Name / Title', 'Approval / Signature', 'Date'].map((h) =>
+                        new DocxTableCell({
+                            children: [new Paragraph({ children: [new TextRun({ text: h, bold: true, color: 'FFFFFF', size: 19 })] })],
+                            shading: { fill: primaryColor },
+                            margins: { top: 100, bottom: 100, left: 120, right: 120 },
+                        })
+                    ),
+                }),
+                ...[
+                    ['Prepared By', 'Enterprise Compliance & Security Lead', 'Verified via GRCompliance', new Date().toISOString().slice(0, 10)],
+                    ['Reviewed By', 'Chief Information Security Officer (CISO)', '___________________________', '____-__-__'],
+                    ['Approved By', 'Board Audit & Risk Committee', '___________________________', '____-__-__'],
+                ].map((row, idx) =>
+                    new DocxTableRow({
+                        children: row.map((cell, ci) =>
+                            new DocxTableCell({
+                                children: [new Paragraph({ children: [new TextRun({ text: cell, bold: ci === 0, size: 19, color: '1E293B' })] })],
+                                shading: { fill: idx % 2 === 0 ? 'F8FAFC' : 'FFFFFF' },
+                                margins: { top: 100, bottom: 100, left: 120, right: 120 },
+                            })
+                        ),
+                    })
+                ),
+            ],
         })
     );
 
@@ -1613,7 +2839,7 @@ Keep total response under 100 words. Be direct, no filler words.`,
                     children: [
                         new Paragraph({
                             children: [
-                                new TextRun({ text: "GRCompliance™ Professional Series", size: 16, color: 'CBD5E1' }),
+                                new TextRun({ text: "GRCompliance Premium", size: 16, color: 'CBD5E1' }),
                                 new TextRun({ text: "  •  Page ", size: 16, color: '94A3B8' }),
                                 new TextRun({ children: [PageNumber.CURRENT], size: 16, color: '94A3B8' }),
                                 new TextRun({ text: " of ", size: 16, color: '94A3B8' }),
@@ -1630,4 +2856,6 @@ Keep total response under 100 words. Be direct, no filler words.`,
 
     return Packer.toBuffer(doc);
 }
+
+
 

@@ -1,3 +1,6 @@
+import i18n from "@/i18n/config";
+import { shownProse } from "@/lib/i18n/shownProse";
+import { ui } from "@/i18n/ui";
 
 import { useState, useEffect } from "react";
 import { useClientContext } from "@/contexts/ClientContext";
@@ -6,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@complianceos/ui/ui/button";
 import { Checkbox } from "@complianceos/ui/ui/checkbox";
 import { Textarea } from "@complianceos/ui/ui/textarea";
+import { DatePicker } from "@complianceos/ui/ui/date-picker";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@complianceos/ui/ui/card";
 import { Progress } from "@complianceos/ui/ui/progress";
 import { Badge } from "@complianceos/ui/ui/badge";
@@ -63,7 +67,7 @@ export default function PrivacyAssessment({ title, type, checklist, mode = "asse
     // Mutation
     const saveMutation = trpc.privacy.saveAssessment.useMutation({
         onSuccess: () => {
-            toast.success("Assessment saved successfully");
+            toast.success(ui("assessmentSavedSuccessfully"));
         },
         onError: (e: any) => toast.error(e.message)
     });
@@ -113,7 +117,7 @@ export default function PrivacyAssessment({ title, type, checklist, mode = "asse
         });
     };
 
-    if (!selectedClientId) return <div className="p-8">Please select a client.</div>;
+    if (!selectedClientId) return <div className="p-8">{ui("pleaseSelectAClient2")}</div>;
     if (isLoading) return <div className="flex h-screen items-center justify-center"><Loader2 className="animate-spin" /></div>;
 
     return (
@@ -123,19 +127,19 @@ export default function PrivacyAssessment({ title, type, checklist, mode = "asse
             <div className="flex items-center justify-between">
                 <div>
                     <Button variant="ghost" className="mb-2 pl-0 hover:pl-2 transition-all" onClick={() => setLocation(`/clients/${selectedClientId}/privacy`)}>
-                        <ArrowLeft className="mr-2 h-4 w-4" /> Back to Dashboard
+                        <ArrowLeft className="mr-2 h-4 w-4" /> {ui("compliance:screenChrome.backDashboard")}
                     </Button>
                     <h1 className="text-3xl font-bold tracking-tight">{title}</h1>
-                    <p className="text-muted-foreground mt-1">Assess your compliance posture.</p>
+                    <p className="text-muted-foreground mt-1">{ui("assessYourCompliancePosture")}</p>
                 </div>
                 <div className="flex items-center gap-4">
                     <div className="text-right">
                         <div className="text-2xl font-bold">{score}%</div>
-                        <div className="text-xs text-muted-foreground">Readiness Score</div>
+                        <div className="text-xs text-muted-foreground">{ui("readinessScore")}</div>
                     </div>
                     <Button onClick={handleSave} disabled={saveMutation.isLoading}>
                         {saveMutation.isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                        <Save className="mr-2 h-4 w-4" /> Save Progress
+                        <Save className="mr-2 h-4 w-4" /> {ui("saveProgress")}
                     </Button>
                 </div>
             </div>
@@ -145,9 +149,9 @@ export default function PrivacyAssessment({ title, type, checklist, mode = "asse
                 <CardContent className="pt-6">
                     <div className="space-y-2">
                         <div className="flex justify-between text-sm">
-                            <span>Completion Progress</span>
+                            <span>{ui("completionProgress")}</span>
                             <span className={score >= 100 ? "text-green-600 font-medium" : "text-muted-foreground"}>
-                                {score >= 100 ? "Completed!" : `${score}%`}
+                                {score >= 100 ? ui("completed5") : `${score}%`}
                             </span>
                         </div>
                         <Progress value={score} className="h-3" />
@@ -172,10 +176,10 @@ export default function PrivacyAssessment({ title, type, checklist, mode = "asse
                             {mode === "checklist" ? (
                                 <div className="rounded-md border">
                                     <div className="grid grid-cols-12 gap-4 p-4 font-medium text-sm bg-muted/50 border-b">
-                                        <div className="col-span-12 md:col-span-5 pl-2">Requirement</div>
-                                        <div className="col-span-12 md:col-span-2 text-center">Status</div>
-                                        <div className="col-span-12 md:col-span-2 hidden md:block">Owner / Due</div>
-                                        <div className="col-span-12 md:col-span-3 hidden md:block">Evidence / Notes</div>
+                                        <div className="col-span-12 md:col-span-5 pl-2">{ui("compliance:nis2Nl.columns.id")}</div>
+                                        <div className="col-span-12 md:col-span-2 text-center">{ui("common:common.status")}</div>
+                                        <div className="col-span-12 md:col-span-2 hidden md:block">{ui("ownerDue")}</div>
+                                        <div className="col-span-12 md:col-span-3 hidden md:block">{ui("evidenceNotes3")}</div>
                                     </div>
                                     {category.questions.map((q, idx) => (
                                         <div key={q.id} className={cn("grid grid-cols-12 gap-4 p-4 items-start transition-all hover:bg-slate-50", idx !== category.questions.length - 1 && "border-b")}>
@@ -183,7 +187,7 @@ export default function PrivacyAssessment({ title, type, checklist, mode = "asse
                                             {/* Question Text */}
                                             <div className="col-span-12 md:col-span-5 flex gap-3">
                                                 <span className="text-muted-foreground text-xs font-mono mt-1 w-6 shrink-0">{idx + 1}.</span>
-                                                <p className="text-sm leading-relaxed">{q.text}</p>
+                                                <p className="text-sm leading-relaxed">{shownProse(i18n.language, q.text)}</p>
                                             </div>
 
                                             {/* Status Dropdown (Tracking Tool Style) */}
@@ -201,9 +205,9 @@ export default function PrivacyAssessment({ title, type, checklist, mode = "asse
                                                         <SelectValue />
                                                     </SelectTrigger>
                                                     <SelectContent>
-                                                        <SelectItem value="not_started">Not Started (Gap)</SelectItem>
-                                                        <SelectItem value="partial">In Progress</SelectItem>
-                                                        <SelectItem value="yes">Done / Complete</SelectItem>
+                                                        <SelectItem value="not_started">{ui("notStartedGap")}</SelectItem>
+                                                        <SelectItem value="partial">{ui("common:common.inProgress")}</SelectItem>
+                                                        <SelectItem value="yes">{ui("doneComplete")}</SelectItem>
                                                         <SelectItem value="na">N/A</SelectItem>
                                                     </SelectContent>
                                                 </Select>
@@ -212,14 +216,13 @@ export default function PrivacyAssessment({ title, type, checklist, mode = "asse
                                             {/* Owner & Due Date */}
                                             <div className="col-span-12 md:col-span-2 space-y-2">
                                                 <input
-                                                    placeholder="Owner"
+                                                    placeholder={ui("compliance:chrome.owner")}
                                                     className="flex h-7 w-full rounded-md border border-input bg-background px-2 py-1 text-xs ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
                                                     value={responses[q.id]?.owner || ""}
                                                     onChange={(e) => setResponses(prev => ({ ...prev, [q.id]: { ...prev[q.id], owner: e.target.value } }))}
                                                 />
-                                                <input
-                                                    type="date"
-                                                    className="flex h-7 w-full rounded-md border border-input bg-background px-2 py-1 text-xs ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                                                <DatePicker
+                                                    className="flex h-7 w-full rounded-md border border-input bg-background px-2 py-1 text-xs shadow-none ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
                                                     value={responses[q.id]?.dueDate || ""}
                                                     onChange={(e) => setResponses(prev => ({ ...prev, [q.id]: { ...prev[q.id], dueDate: e.target.value } }))}
                                                 />
@@ -228,7 +231,7 @@ export default function PrivacyAssessment({ title, type, checklist, mode = "asse
                                             {/* Evidence / Notes */}
                                             <div className="col-span-12 md:col-span-3">
                                                 <Textarea
-                                                    placeholder="Link to ROPA, DPA, Policy..."
+                                                    placeholder={ui("linkToRopaDpaPolicy")}
                                                     className="min-h-[3.5rem] text-xs resize-y mb-1"
                                                     value={responses[q.id]?.notes || ""}
                                                     onChange={(e) => handleNotesChange(q.id, e.target.value)}
@@ -258,19 +261,19 @@ export default function PrivacyAssessment({ title, type, checklist, mode = "asse
                                                     responses[q.id]?.answer === 'yes' ? "border-green-200 bg-green-50 text-green-700" :
                                                         responses[q.id]?.answer === 'partial' ? "border-yellow-200 bg-yellow-50 text-yellow-700" : ""
                                                 }>
-                                                    <SelectValue placeholder="Select..." />
+                                                    <SelectValue placeholder={ui("compliance:chrome.selectPlaceholder")} />
                                                 </SelectTrigger>
                                                 <SelectContent>
-                                                    <SelectItem value="no">No / Not Started</SelectItem>
-                                                    <SelectItem value="partial">Partial</SelectItem>
-                                                    <SelectItem value="yes">Yes / Compliant</SelectItem>
+                                                    <SelectItem value="no">{ui("noNotStarted")}</SelectItem>
+                                                    <SelectItem value="partial">{ui("vendors:supplierQuestionnaire.partial")}</SelectItem>
+                                                    <SelectItem value="yes">{ui("yesCompliant")}</SelectItem>
                                                     <SelectItem value="na">N/A</SelectItem>
                                                 </SelectContent>
                                             </Select>
                                         </div>
                                         <div className="md:col-span-4">
                                             <Textarea
-                                                placeholder="Add notes, evidence links, or gaps..."
+                                                placeholder={ui("addNotesEvidenceLinksOrGaps")}
                                                 className="min-h-[2.5rem] text-xs resize-y"
                                                 value={responses[q.id]?.notes || ""}
                                                 onChange={(e) => handleNotesChange(q.id, e.target.value)}

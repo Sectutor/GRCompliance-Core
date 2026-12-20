@@ -1,15 +1,27 @@
+import { uiText, chromeLocale } from "@/i18n/chromeLocale";
+import { presentAuthoredAnnex } from "../catalogRead";
+import { overlayShownCopy } from "../../lib/i18n/shownProse";
 
 import { z } from "zod";
+import { ensureAssuranceFrameworkSeeded } from "../../data/frameworks/assuranceCatalog";
 import { TRPCError } from "@trpc/server";
 import { controls } from "../../schema";
 import * as schema from "../../schema";
-import { eq, and, isNull, sql, asc, desc, or, ilike, like } from "drizzle-orm";
+import { eq, and, isNull, sql, asc, desc, or, ilike, inArray, like } from "drizzle-orm";
 import * as db from "../../db";
+import { authorizeWorkspace, requireWorkspaceEditor } from "../workspaceAccess";
+import { presentFrameworkRows } from "../catalogRead";
+import { enforcedCatalogLocale } from "../catalogLocale";
+import { safeReadWorkbook } from "../../lib/safeXlsx";
 import * as XLSX from 'xlsx';
 import { nistAiRmfControls } from '../../data/frameworks/nist_ai_rmf';
-import { requireWorkspaceRole } from "../recordAccess";
+import { AUTOMATED_MONITORS_CATALOG } from "../../data/automatedMonitorsCatalog";
+import {
+    ASSURANCE_FRAMEWORK_NAMES,
+    matchesAssuranceThreatScope,
+    normalizeAssuranceSlug,
+} from "../../lib/assuranceThreatBridge";
 import { ensureThreatModelMethodologyColumn } from "./threatModels";
-import { ASSURANCE_FRAMEWORK_NAMES, matchesAssuranceThreatScope, normalizeAssuranceSlug } from "../../lib/assuranceThreatBridge";
 
 export const createFrameworksRouter = (t: any, protectedProcedure: any) => {
     console.log('[FrameworksRouter] Initializing createFrameworksRouter...');
@@ -17,17 +29,17 @@ export const createFrameworksRouter = (t: any, protectedProcedure: any) => {
         importCustom: protectedProcedure
             .input(z.object({
                 clientId: z.number(),
-                type: z.enum(["pci_dss_v4", "cis_v8", "ccm_v4", "iso22301", "hitrust", "fedramp", "fedramp_low", "fedramp_high", "cyber_essentials", "nist_ai_rmf", "iso27001", "soc2", "cis_v8_system", "owasp_aisvs", "owasp_asvs", "owasp_masvs", "owasp_samm", "owasp_api_top10", "owasp_top10", "owasp_top10_2021", "owasp_ml_top10", "owasp_scvs", "nist_csf_2", "essential_eight", "nist_800_161", "soc1", "tisax", "scf"]),
+                type: z.enum(["pci_dss_v4", "cis_v8", "ccm_v4", "iso22301", "hitrust", "fedramp", "fedramp_low", "fedramp_high", "cyber_essentials", "nist_ai_rmf", "iso27001", "soc2", "cis_v8_system", "owasp_aisvs", "owasp_asvs", "owasp_masvs", "owasp_samm", "owasp_api_top10", "owasp_top10", "owasp_top10_2021", "owasp_ml_top10", "owasp_scvs"]),
                 fileContent: z.string().optional(), // Base64, optional for system frameworks
             }))
             .mutation(async ({ ctx, input }: any) => {
-                await requireWorkspaceRole({ user: ctx.user, clientId: input.clientId, minRole: "editor" });
+                await requireWorkspaceEditor(ctx, input.clientId);
                 let newControls: any[] = [];
                 let frameworkName = "";
 
                 if (input.type === "pci_dss_v4") {
                     const buffer = Buffer.from(input.fileContent || "", 'base64');
-                    const workbook = XLSX.read(buffer, { type: 'buffer' });
+                    const workbook = safeReadWorkbook(buffer);
                     frameworkName = "PCI DSS v4.0 (Custom)";
                     const sheetNames = workbook.SheetNames.filter(n => n.startsWith('Requirement'));
 
@@ -61,7 +73,7 @@ export const createFrameworksRouter = (t: any, protectedProcedure: any) => {
                     }
                 } else if (input.type === "cis_v8") {
                     const buffer = Buffer.from(input.fileContent || "", 'base64');
-                    const workbook = XLSX.read(buffer, { type: 'buffer' });
+                    const workbook = safeReadWorkbook(buffer);
                     frameworkName = "CIS Controls v8";
                     const sheet = workbook.Sheets[workbook.SheetNames[0]]; // Assume first sheet
                     const rows: any[][] = XLSX.utils.sheet_to_json(sheet, { header: 1 });
@@ -108,7 +120,7 @@ export const createFrameworksRouter = (t: any, protectedProcedure: any) => {
                     }
                 } else if (input.type === "ccm_v4") {
                     const buffer = Buffer.from(input.fileContent || "", 'base64');
-                    const workbook = XLSX.read(buffer, { type: 'buffer' });
+                    const workbook = safeReadWorkbook(buffer);
                     frameworkName = "CSA CCM v4";
                     const sheet = workbook.Sheets[workbook.SheetNames[0]];
                     const rows: any[][] = XLSX.utils.sheet_to_json(sheet, { header: 1 });
@@ -180,46 +192,16 @@ export const createFrameworksRouter = (t: any, protectedProcedure: any) => {
                         version: 1,
                         grouping: "HITRUST"
                     }));
-                } else if (input.type === "fedramp") {
+                } else if (input.type === "fedramp" || input.type === "fedramp_low" || input.type === "fedramp_high") {
                     frameworkName = "FedRAMP Moderate";
-                    const { fedrampModerateControls } = await import('../../data/frameworks/fedramp');
-                    newControls = fedrampModerateControls.map(c => ({
-                        controlId: c.id,
+                    const { FEDRAMP_CONTROLS } = await import('../../data/frameworks/fedramp');
+                    newControls = FEDRAMP_CONTROLS.map(c => ({
+                        controlId: c.controlId,
                         name: c.name,
                         description: c.description,
                         framework: frameworkName,
-                        category: c.category,
-                        implementationGuidance: "See NIST 800-53 Rev 5 guidance.",
-                        clientId: input.clientId,
-                        status: "active",
-                        version: 1,
-                        grouping: "FedRAMP"
-                    }));
-                } else if (input.type === "fedramp_low") {
-                    frameworkName = "FedRAMP Low";
-                    const { fedrampLowControls } = await import('../../data/frameworks/fedramp');
-                    newControls = fedrampLowControls.map(c => ({
-                        controlId: c.id,
-                        name: c.name,
-                        description: c.description,
-                        framework: frameworkName,
-                        category: c.category,
-                        implementationGuidance: "See NIST 800-53 Rev 5 guidance.",
-                        clientId: input.clientId,
-                        status: "active",
-                        version: 1,
-                        grouping: "FedRAMP"
-                    }));
-                } else if (input.type === "fedramp_high") {
-                    frameworkName = "FedRAMP High";
-                    const { fedrampHighControls } = await import('../../data/frameworks/fedramp');
-                    newControls = fedrampHighControls.map(c => ({
-                        controlId: c.id,
-                        name: c.name,
-                        description: c.description,
-                        framework: frameworkName,
-                        category: c.category,
-                        implementationGuidance: "See NIST 800-53 Rev 5 guidance.",
+                        category: c.family,
+                        implementationGuidance: c.guidance,
                         clientId: input.clientId,
                         status: "active",
                         version: 1,
@@ -299,61 +281,34 @@ export const createFrameworksRouter = (t: any, protectedProcedure: any) => {
                         version: 1,
                         grouping: "CIS v8"
                     }));
+                } else if (input.type === "owasp_aisvs") {
+                    frameworkName = "OWASP AISVS (AI Security)";
+                    // Use bulkAssign later
+                } else if (input.type === "owasp_asvs") {
+                    frameworkName = "OWASP ASVS (App Security)";
+                    // Use bulkAssign later
+                } else if (input.type === "owasp_masvs") {
+                    frameworkName = "OWASP MASVS (Mobile Security)";
+                    // Use bulkAssign later
+                } else if (input.type === "owasp_samm") {
+                    frameworkName = "OWASP SAMM (Maturity Model)";
+                    // Use bulkAssign later
+                } else if (input.type === "owasp_api_top10") {
+                    frameworkName = "OWASP API Security Top 10";
+                    // Use bulkAssign later
+                } else if (input.type === "owasp_top10") {
+                    frameworkName = "OWASP Web Top 10";
+                } else if (input.type === "owasp_top10_2021") {
+                    frameworkName = "OWASP Web Top 10 (2021)";
+                } else if (input.type === "owasp_ml_top10") {
+                    frameworkName = "OWASP ML Security Top 10";
                 } else if (input.type === "owasp_scvs") {
                     frameworkName = "OWASP SCVS (Supply Chain Security)";
-                } else {
-                    const { bundledFramework, bringYourOwnFrameworks } = await import('../../data/frameworks/bundledCatalogs');
-                    const bundled = bundledFramework(input.type);
-                    if (bundled) {
-                        frameworkName = bundled.frameworkName;
-                        newControls = bundled.controls.map(c => ({
-                            controlId: c.id,
-                            name: c.name.slice(0, 255),
-                            description: c.description,
-                            framework: frameworkName,
-                            category: c.category,
-                            implementationGuidance: c.implementationGuidance || bundled.guidance,
-                            clientId: input.clientId,
-                            status: "active",
-                            version: bundled.version,
-                            grouping: c.grouping || bundled.grouping
-                        }));
-                    } else if (bringYourOwnFrameworks[input.type]) {
-                        const byo = bringYourOwnFrameworks[input.type];
-                        frameworkName = byo.frameworkName;
-                        if (!input.fileContent) {
-                            throw new TRPCError({
-                                code: "BAD_REQUEST",
-                                message: "Upload the workbook you obtained from the publisher. This framework's requirement text is not bundled."
-                            });
-                        }
-                        const { parseBringYourOwnCatalog } = await import('./bringYourOwnCatalog');
-                        try {
-                            const parsed = parseBringYourOwnCatalog(Buffer.from(input.fileContent, "base64"));
-                            newControls = parsed.map(c => ({
-                                controlId: c.controlId,
-                                name: c.name,
-                                description: c.description,
-                                framework: frameworkName,
-                                category: byo.grouping,
-                                implementationGuidance: "Imported from the publisher workbook supplied for this workspace.",
-                                clientId: input.clientId,
-                                status: "active",
-                                version: 1,
-                                grouping: byo.grouping
-                            }));
-                        } catch (parseError: unknown) {
-                            throw new TRPCError({
-                                code: "BAD_REQUEST",
-                                message: parseError instanceof Error ? parseError.message : "Could not read the workbook."
-                            });
-                        }
-                    }
                 }
 
                 try {
                     const d = await db.getDb();
-                    if (input.type === "owasp_scvs") {
+                    if (input.type === "owasp_aisvs" || input.type === "owasp_asvs" || input.type === "owasp_masvs" || input.type === "owasp_samm" || input.type === "owasp_api_top10" || input.type === "owasp_top10" || input.type === "owasp_top10_2021" || input.type === "owasp_ml_top10" || input.type === "owasp_scvs") {
                         await db.bulkAssignControls(input.clientId, frameworkName);
                         // Count how many were assigned
                         const count = await d.select({ count: sql<number>`count(*)` })
@@ -383,7 +338,7 @@ export const createFrameworksRouter = (t: any, protectedProcedure: any) => {
                     console.error("[FrameworkImport] Mutation failed:", err);
                     throw new TRPCError({
                         code: "INTERNAL_SERVER_ERROR",
-                        message: err.message || "Failed to import framework controls"
+                        message: err.message || uiText(chromeLocale(), "failedToImportFrameworkControls")
                     });
                 }
             }),
@@ -391,41 +346,135 @@ export const createFrameworksRouter = (t: any, protectedProcedure: any) => {
         list: protectedProcedure
             .input(z.object({ clientId: z.number().optional() }))
             .query(async ({ ctx, input }: any) => {
-                const targetId = input?.clientId || ctx.user?.clientId;
-                if (targetId) {
-                    await requireWorkspaceRole({ user: ctx.user, clientId: targetId, minRole: "viewer" });
+                // Login is required by protectedProcedure. With no workspace, return
+                // only the shared catalogue. A supplied workspace must be one the
+                // caller belongs to, and private rows from any other tenant stay out.
+                let targetId: number | null = null;
+                if (input?.clientId != null) {
+                    await authorizeWorkspace(ctx, input.clientId);
+                    targetId = input.clientId;
                 }
                 const d = await db.getDb();
-                const result = await d.execute(sql`
-          SELECT 
-            framework, 
-            MAX(client_id) as client_id,
-            MAX(created_at) as imported_at,
-            COUNT(*) as control_count
-          FROM ${controls} 
-          WHERE client_id IS NULL OR client_id = ${targetId}
-          GROUP BY framework
-         `);
+                const rows = await d
+                    .select({
+                        framework: controls.framework,
+                        clientId: sql<number | null>`MAX(${controls.clientId})`.as("client_id"),
+                        importedAt: sql<Date | null>`MAX(${controls.createdAt})`.as("imported_at"),
+                        controlCount: sql<number>`COUNT(*)`.as("control_count"),
+                    })
+                    .from(controls)
+                    .where(targetId == null
+                        ? isNull(controls.clientId)
+                        : or(isNull(controls.clientId), eq(controls.clientId, targetId)))
+                    .groupBy(controls.framework);
 
-                return (result.rows || result).map((r: any) => ({
-                    id: r.framework, // Use name as ID
+                return rows.map((r: any) => ({
+                    id: r.framework,
                     name: r.framework,
-                    scope: r.client_id ? 'custom' : 'system',
-                    importedAt: r.imported_at,
-                    controlCount: r.control_count,
+                    scope: r.clientId ? "custom" : "system",
+                    importedAt: r.importedAt,
+                    controlCount: Number(r.controlCount || 0),
                     version: "1.0"
                 }));
+            }),
+
+        getClientActive: protectedProcedure
+            .input(z.object({ clientId: z.number().int().positive() }))
+            .query(async ({ ctx, input }: any) => {
+                await authorizeWorkspace(ctx, input.clientId);
+                const d = await db.getDb();
+                const rawNames = new Set<string>();
+
+                // 1. Frameworks with active controls in client_controls
+                try {
+                    const ctrlRows = await d
+                        .selectDistinct({ framework: controls.framework })
+                        .from(schema.clientControls)
+                        .innerJoin(controls, eq(schema.clientControls.controlId, controls.id))
+                        .where(eq(schema.clientControls.clientId, input.clientId));
+                    for (const row of ctrlRows) {
+                        if (row.framework) rawNames.add(String(row.framework));
+                    }
+                } catch {
+                    // ignore if join fails
+                }
+
+                // 2. Frameworks registered in client_frameworks
+                try {
+                    const cfRows = await d
+                        .select({ name: schema.clientFrameworks.name })
+                        .from(schema.clientFrameworks)
+                        .where(eq(schema.clientFrameworks.clientId, input.clientId));
+                    for (const row of cfRows) {
+                        if (row.name) rawNames.add(String(row.name));
+                    }
+                } catch {
+                    // ignore
+                }
+
+                // 3. Frameworks selected in First Hour Setup (stored on clients.activeModules or firstHourSetup)
+                try {
+                    const [clientRow] = await d
+                        .select({
+                            activeModules: schema.clients.activeModules,
+                            settings: schema.clients.settings,
+                        })
+                        .from(schema.clients)
+                        .where(eq(schema.clients.id, input.clientId))
+                        .limit(1);
+                    if (Array.isArray(clientRow?.activeModules)) {
+                        for (const mod of clientRow.activeModules) {
+                            if (typeof mod === "string" && mod.trim()) rawNames.add(mod.trim());
+                        }
+                    }
+                    const fh = (clientRow?.settings as any)?.firstHour?.selectedFrameworks;
+                    if (Array.isArray(fh)) {
+                        for (const fw of fh) {
+                            if (typeof fw === "string" && fw.trim()) rawNames.add(fw.trim());
+                        }
+                    }
+                } catch {
+                    // ignore
+                }
+
+                // Normalize into canonical sidebar module keys
+                const keys = new Set<string>();
+                for (const name of rawNames) {
+                    const n = name.toLowerCase();
+                    if (n.includes("27001") || n.includes("iso27001") || n.includes("iso-27001")) keys.add("iso27001");
+                    if (n.includes("nis2") || n.includes("nis 2") || n.includes("nis-2")) keys.add("nis2");
+                    if (n.includes("dora")) keys.add("dora");
+                    if (n.includes("soc 2") || n.includes("soc2") || n.includes("soc-2")) keys.add("soc2");
+                    if (n.includes("pci")) keys.add("pci_dss");
+                    if (n.includes("gdpr") || n.includes("privacy") || n.includes("ccpa") || n.includes("hipaa")) keys.add("gdpr");
+                    if (n.includes("ai") || n.includes("42001") || n.includes("llm")) keys.add("ai_governance");
+                    if (
+                        n.includes("cmmc") ||
+                        n.includes("fedramp") ||
+                        n.includes("800-53") ||
+                        n.includes("800-171") ||
+                        n.includes("fisma") ||
+                        n.includes("dfars") ||
+                        n.includes("federal")
+                    ) {
+                        keys.add("federal");
+                    }
+                }
+
+                return {
+                    frameworks: Array.from(rawNames),
+                    keys: Array.from(keys),
+                };
             }),
 
         delete: protectedProcedure
             .input(z.object({
                 frameworkName: z.string(),
-                clientId: z.number().optional()
+                clientId: z.number().int().positive(),
             }))
             .mutation(async ({ ctx, input }: any) => {
                 const targetId = input.clientId;
-                if (!targetId) throw new TRPCError({ code: "BAD_REQUEST", message: "Client ID is required for this operation" });
-                await requireWorkspaceRole({ user: ctx.user, clientId: targetId, minRole: "editor" });
+                await requireWorkspaceEditor(ctx, targetId);
 
                 const d = await db.getDb();
                 await d.delete(controls).where(and(
@@ -440,8 +489,8 @@ export const createFrameworksRouter = (t: any, protectedProcedure: any) => {
                 clientId: z.number(),
                 frameworkId: z.string() // shortCode like 'scvs' or full name
             }))
-            .query(async ({ input, ctx }: { input: { clientId: number, frameworkId: string }, ctx: any }) => {
-                await requireWorkspaceRole({ user: ctx?.user, clientId: input.clientId, minRole: "viewer" });
+            .query(async ({ input, ctx }: { input: { clientId: number, frameworkId: string }; ctx: any }) => {
+                await authorizeWorkspace(ctx, input.clientId);
                 const dbConn = await db.getDb();
                 console.log(`[FrameworksRouter] Fetching work process data for client ${input.clientId}, framework ${input.frameworkId}`);
 
@@ -462,6 +511,13 @@ export const createFrameworksRouter = (t: any, protectedProcedure: any) => {
                 console.log(`[FrameworksRouter] Querying for frameworkName: "${frameworkName}", inputId: "${input.frameworkId}"`);
 
                 // 2. Fetch controls with client status and evidence counts
+                // Ensure built-in AppSec / Assurance catalogs stay up-to-date (idempotent)
+                const seededBuiltinName = await ensureAssuranceFrameworkSeeded(dbConn, input.frameworkId);
+                if (seededBuiltinName) {
+                    frameworkName = seededBuiltinName;
+                    await db.bulkAssignControls(input.clientId, frameworkName);
+                }
+
                 const results = await dbConn.select({
                     id: schema.clientControls.id,
                     controlId: schema.controls.controlId,
@@ -496,6 +552,10 @@ export const createFrameworksRouter = (t: any, protectedProcedure: any) => {
 
                 if (results.length === 0) {
                     console.log(`[FrameworksRouter] No assigned controls found for ${frameworkName}. Attempting auto-assignment...`);
+                    const seededName = await ensureAssuranceFrameworkSeeded(dbConn, input.frameworkId);
+                    if (seededName) {
+                        frameworkName = seededName;
+                    }
                     // Try to auto-assign controls (Lazy Initialization)
                     await db.bulkAssignControls(input.clientId, frameworkName);
 
@@ -531,15 +591,16 @@ export const createFrameworksRouter = (t: any, protectedProcedure: any) => {
                         .orderBy(asc(schema.controls.controlId));
 
                     console.log(`[FrameworksRouter] Auto-assignment complete. Found ${retryResults.length} controls.`);
-                    return retryResults;
+                    return overlayShownCopy(await presentAuthoredAnnex(dbConn, retryResults, chromeLocale()), chromeLocale());
                 }
 
                 console.log(`[FrameworksRouter] Found ${results.length} controls for ${frameworkName}`);
-                return results;
+                return overlayShownCopy(await presentAuthoredAnnex(dbConn, results, chromeLocale()), chromeLocale());
             }),
 
         getOnboardingFrameworks: protectedProcedure
-            .query(async ({ ctx }: any) => {
+            .input(z.object({ locale: z.string().optional() }).optional())
+            .query(async ({ ctx, input }: any) => {
                 const dbConn = await db.getDb();
 
                 const allowedCodes = new Set([
@@ -686,7 +747,8 @@ export const createFrameworksRouter = (t: any, protectedProcedure: any) => {
                 }
 
                 curated.sort((a: any, b: any) => String(a.name).localeCompare(String(b.name)));
-                return curated;
+                const locale = await enforcedCatalogLocale(ctx?.clientId, input?.locale);
+                return presentFrameworkRows(dbConn, curated, { locale, entitled: locale !== "en" });
             }),
 
         getAssuranceThreatBridge: protectedProcedure
@@ -695,7 +757,7 @@ export const createFrameworksRouter = (t: any, protectedProcedure: any) => {
                 frameworkId: z.string(),
             }))
             .query(async ({ ctx, input }: any) => {
-                await requireWorkspaceRole({ user: ctx.user, clientId: input.clientId, minRole: "viewer" });
+                await authorizeWorkspace(ctx, input.clientId);
                 const slug = normalizeAssuranceSlug(input.frameworkId);
                 if (!slug) {
                     return {
@@ -748,12 +810,25 @@ export const createFrameworksRouter = (t: any, protectedProcedure: any) => {
                     .filter((r) => matchesAssuranceThreatScope(slug, r))
                     .slice(0, 12);
 
-                const prefixUpper = slug === "openssf" ? "OSPS-" : `${slug.toUpperCase()}-`;
+                const prefixUpper =
+                    slug === "openssf"
+                        ? "OSPS-"
+                        : slug === "asvs5"
+                          ? "ASVS5-"
+                          : `${slug.toUpperCase()}-`;
                 const tmEvidence = (evidenceRows as any[]).filter(
                     (ev) =>
                         String(ev.controlCode || "").toUpperCase().startsWith(prefixUpper) ||
                         matchesAssuranceThreatScope(slug, { title: ev.description, category: ev.framework })
                 );
+
+                const relevantMonitors = AUTOMATED_MONITORS_CATALOG.filter((m) =>
+                    slug === "scvs"
+                        ? m.frameworks.includes("SCVS") || (m.controlCodes || []).some((c) => c.startsWith("SCVS"))
+                        : slug === "openssf"
+                          ? m.category === "Security" && (m.provider === "github" || (m.controlCodes || []).some((c) => c.startsWith("SCVS")))
+                          : /mobile|device|endpoint|tls|auth/i.test(m.name + " " + m.description)
+                ).slice(0, 8);
 
                 return {
                     slug,
@@ -762,7 +837,13 @@ export const createFrameworksRouter = (t: any, protectedProcedure: any) => {
                     linkedThreatModels: modelRows,
                     mappedProjectCount: (mappingRows as any[]).length,
                     tmEvidence,
-                    relevantMonitors: [],
+                    relevantMonitors: relevantMonitors.map((m) => ({
+                        id: m.id,
+                        name: m.name,
+                        provider: m.provider,
+                        severity: m.severity,
+                        controlCodes: m.controlCodes || [],
+                    })),
                 };
             }),
 
@@ -772,17 +853,25 @@ export const createFrameworksRouter = (t: any, protectedProcedure: any) => {
                 frameworkId: z.string(),
             }))
             .mutation(async ({ ctx, input }: any) => {
-                await requireWorkspaceRole({ user: ctx.user, clientId: input.clientId, minRole: "editor" });
+                await requireWorkspaceEditor(ctx, input.clientId);
                 const slug = normalizeAssuranceSlug(input.frameworkId) || "scvs";
                 const dbConn = await db.getDb();
                 await ensureThreatModelMethodologyColumn(dbConn);
 
                 const isMobile = slug === "masvs";
-                const targetAppName = isMobile ? "Mobile AppSec Scope (MASVS)" : "Software Supply Chain & CI/CD Scope (SCVS / OpenSSF)";
+                const isAsvs5 = slug === "asvs5";
+                const targetAppName = isMobile
+                    ? "Mobile AppSec Scope (MASVS)"
+                    : isAsvs5
+                      ? "Application Security Scope (OWASP ASVS 5.0.0)"
+                      : "Software Supply Chain & CI/CD Scope (SCVS / OpenSSF)";
                 const existingApps = await dbConn.select().from(schema.devProjects).where(eq(schema.devProjects.clientId, input.clientId));
-                let devApp = (existingApps as any[]).find(
-                    (a) => String(a.name || "").toLowerCase().includes(isMobile ? "mobile" : "supply chain")
-                );
+                let devApp = (existingApps as any[]).find((a) => {
+                    const lower = String(a.name || "").toLowerCase();
+                    if (isMobile) return lower.includes("mobile");
+                    if (isAsvs5) return lower.includes("asvs");
+                    return lower.includes("supply chain");
+                });
 
                 if (!devApp) {
                     const [createdApp] = await dbConn.insert(schema.devProjects).values({
@@ -790,19 +879,25 @@ export const createFrameworksRouter = (t: any, protectedProcedure: any) => {
                         name: targetAppName,
                         description: isMobile
                             ? "Mobile application threat modeling scope mapped to OWASP MASVS."
-                            : "Build pipeline, SBOM, container & package supply-chain scope mapped to OWASP SCVS & OpenSSF.",
+                            : isAsvs5
+                              ? "Web & API application threat modeling scope mapped to OWASP ASVS 5.0.0 (V1–V17)."
+                              : "Build pipeline, SBOM, container & package supply-chain scope mapped to OWASP SCVS & OpenSSF.",
                         owner: ctx.user?.name || "AppSec Architecture",
-                        techStack: [isMobile ? "ASSURANCE:MASVS" : "ASSURANCE:SCVS", "ASSURANCE:OPENSSF"],
+                        techStack: isMobile
+                            ? ["ASSURANCE:MASVS"]
+                            : isAsvs5
+                              ? ["ASSURANCE:ASVS5"]
+                              : ["ASSURANCE:SCVS", "ASSURANCE:OPENSSF"],
                     }).returning();
                     devApp = createdApp;
                 }
 
-                const methodology = isMobile ? "STRIDE" : "MITRE_ATTACK";
-                const blueprintId = isMobile ? "mobile-app-masvs" : "supply-chain-scvs-openssf";
+                const methodology = isMobile || isAsvs5 ? "STRIDE" : "MITRE_ATTACK";
+                const blueprintId = isMobile ? "mobile-app-masvs" : isAsvs5 ? "saas-web-api" : "supply-chain-scvs-openssf";
                 const [model] = await dbConn.insert(schema.threatModels).values({
                     clientId: input.clientId,
                     devProjectId: devApp.id,
-                    name: `${slug.toUpperCase()} Architecture Threat Model`,
+                    name: `${isAsvs5 ? "OWASP ASVS 5.0.0" : slug.toUpperCase()} Architecture Threat Model`,
                     methodology,
                     status: "active",
                 } as any).returning();

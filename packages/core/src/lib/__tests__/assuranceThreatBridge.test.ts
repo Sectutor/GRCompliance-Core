@@ -53,20 +53,45 @@ describe("assuranceThreatBridge (SCVS, OpenSSF, MASVS)", () => {
         expect(normalizeAssuranceSlug("scvs")).toBe("scvs");
         expect(normalizeAssuranceSlug("OpenSSF")).toBe("openssf");
         expect(normalizeAssuranceSlug("MASVS")).toBe("masvs");
+        expect(normalizeAssuranceSlug("asvs5")).toBe("asvs5");
+        expect(normalizeAssuranceSlug("OWASP-ASVS-5.0.0")).toBe("asvs5");
         expect(normalizeAssuranceSlug("iso27001")).toBeNull();
 
         expect(matchesAssuranceThreatScope("masvs", { title: "Mobile Client Biometric Auth Bypass" })).toBe(true);
         expect(matchesAssuranceThreatScope("scvs", { title: "Unsigned Artifact in Model Registry (SBOM)" })).toBe(true);
         expect(matchesAssuranceThreatScope("openssf", { title: "Leaked API Secret Key in Container CI" })).toBe(true);
+        expect(matchesAssuranceThreatScope("asvs5", { title: "JWT Algorithm Confusion & Missing RBAC on API" })).toBe(true);
+
+        const asvsRecs = deriveAssuranceMappingsForThreatModel({
+            methodology: "STRIDE",
+            components: [
+                { name: "Public API Gateway", type: "API Gateway" },
+                { name: "Primary DB", type: "Database" },
+                { name: "Okta SSO", type: "Identity Provider" },
+            ],
+            risks: [
+                { title: "SQL Injection & IDOR Privilege Escalation on API", description: "Unencrypted HTTP boundary crossing with JWT replay", category: "Elevation of Privilege" },
+            ],
+        });
+        const asvsIds = asvsRecs.map((r) => r.requirementId);
+        expect(asvsIds).toContain("ASVS5-V1.2");
+        expect(asvsIds).toContain("ASVS5-V8.1");
+        expect(asvsIds).toContain("ASVS5-V9.1");
+        expect(asvsIds).toContain("ASVS5-V10.1");
+        expect(asvsIds).toContain("ASVS5-V12.2");
+        expect(asvsIds).toContain("ASVS5-V15.1");
 
         const posture = computeAssurancePostureFromControls([
             { id: 1, code: "SCVS-1.4", framework: "OWASP Software Component Verification Standard (SCVS)", status: "implemented" },
             { id: 2, code: "SCVS-2.1", framework: "OWASP Software Component Verification Standard (SCVS)", status: "pending" },
             { id: 3, code: "OSPS-SEC-03", framework: "OpenSSF Security Hygiene", status: "implemented" },
             { id: 4, code: "MASVS-STORAGE-1", framework: "OWASP MASVS (Mobile Security)", status: "in_progress" },
+            { id: 5, code: "ASVS5-V15.1", framework: "OWASP ASVS 5.0.0 (Application Security Verification Standard)", status: "implemented" },
+            { id: 6, code: "ASVS5-V8.1", framework: "OWASP ASVS 5.0.0 (Application Security Verification Standard)", status: "pending" },
         ]);
         expect(posture.scvs).toEqual({ total: 2, implemented: 1, inProgress: 0, pct: 50 });
         expect(posture.openssf).toEqual({ total: 1, implemented: 1, inProgress: 0, pct: 100 });
         expect(posture.masvs).toEqual({ total: 1, implemented: 0, inProgress: 1, pct: 0 });
+        expect(posture.asvs5).toEqual({ total: 2, implemented: 1, inProgress: 0, pct: 50 });
     });
 });

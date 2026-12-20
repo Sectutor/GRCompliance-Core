@@ -121,7 +121,7 @@ const WorkflowDiagram = ({ currentStep }: { currentStep: number }) => {
 };
 
 export function ThreatModelWizard() {
-    const { selectedClientId } = useClientContext();
+    const { selectedClientId, isPremiumStatus } = useClientContext();
     const params = useParams();
     const [location, setLocation] = useLocation();
 
@@ -1358,11 +1358,14 @@ export function ThreatModelWizard() {
                                                             <div className="px-2 py-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 bg-slate-50">
                                                                 {groupName}
                                                             </div>
-                                                            {THREAT_METHODOLOGY_CATALOG.filter((m) => m.group === groupName).map((m) => (
-                                                                <SelectItem key={m.id} value={m.id}>
-                                                                    {m.name}
-                                                                </SelectItem>
-                                                            ))}
+                                                            {THREAT_METHODOLOGY_CATALOG.filter((m) => m.group === groupName).map((m) => {
+                                                                const lockedAi = isAiMethodology(m.id) && !isPremiumStatus;
+                                                                return (
+                                                                    <SelectItem key={m.id} value={m.id} disabled={lockedAi}>
+                                                                        {m.name}{lockedAi ? " (PRO)" : ""}
+                                                                    </SelectItem>
+                                                                );
+                                                            })}
                                                         </React.Fragment>
                                                     ))}
                                                 </SelectContent>

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useTranslation } from "@/hooks/useTranslation";
 import { useLocation, Link } from 'wouter';
 import { trpc } from '@/lib/trpc';
 import { Button } from '@complianceos/ui/ui/button';
@@ -8,37 +9,41 @@ import { toast } from 'sonner';
 import { useAuth } from '@/contexts/AuthContext';
 import { Label } from '@complianceos/ui/ui/label';
 import { Input } from '@complianceos/ui/ui/input';
+import { useBranding } from '@/config/branding';
 
+import { ui } from "@/i18n/ui";
 export default function AcceptInvite() {
+    const { t } = useTranslation('settings');
     const searchParams = new URLSearchParams(window.location.search);
     const token = searchParams.get('token');
     const [, navigate] = useLocation();
 
     const { signIn } = useAuth();
+    const { appName, logoUrl, primaryColor } = useBranding();
     const [formData, setFormData] = useState({ name: '', password: '' });
     const [isSubmitting, setIsSubmitting] = useState(false);
 
     const acceptMutation = trpc.users.acceptInvitation.useMutation({
         onSuccess: async () => {
-            toast.success("Account created successfully! Signing in...");
+            toast.success(ui("accountCreatedSuccessfullySigningIn"));
             try {
                 // We don't have the email in the form, so we can't auto-login unless we ask for it or get it back.
                 // The mutation returns { success: true }.
                 // We should probably ask the user to login or redirect to login.
                 // Or we can return the email from the mutation.
                 // For now, redirect to login.
-                toast.success("Please sign in with your email and new password.");
-                navigate('/login');
+                toast.success(ui("pleaseSignInWithYourEmailAndNew"));
+                navigate('/auth/login');
             } catch (e) {
-                navigate('/login');
+                navigate('/auth/login');
             }
         },
         onError: (err) => {
             if (err.data?.code === 'CONFLICT') {
                 toast.error(err.message, {
                     action: {
-                        label: 'Sign In',
-                        onClick: () => navigate('/login')
+                        label: ui("settings:chrome.signInButton"),
+                        onClick: () => navigate('/auth/login')
                     },
                     duration: 10000
                 });
@@ -66,14 +71,14 @@ export default function AcceptInvite() {
                 <Card className="max-w-md w-full border-none shadow-xl">
                     <CardHeader className="text-center">
                         <AlertCircle className="h-12 w-12 text-red-500 mx-auto mb-4" />
-                        <CardTitle className="text-2xl font-bold">Invalid Invitation</CardTitle>
+                        <CardTitle className="text-2xl font-bold">{t("chrome.invalidInvitation")}</CardTitle>
                         <CardDescription>
-                            This invitation link is missing a valid security token.
+                            {ui("thisInvitationLinkIsMissingAValidSecurity")}
                         </CardDescription>
                     </CardHeader>
                     <CardFooter>
                         <Button asChild className="w-full">
-                            <Link href="/login">Go to Login</Link>
+                            <Link to="/auth/login">{ui("goToLogin")}</Link>
                         </Button>
                     </CardFooter>
                 </Card>
@@ -84,33 +89,41 @@ export default function AcceptInvite() {
     return (
         <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4">
             <Card className="max-w-md w-full border-none shadow-xl overflow-hidden">
-                <div className="h-2 bg-gradient-to-r from-blue-600 to-indigo-600" />
+                <div className="h-2" style={{ backgroundColor: primaryColor || '#2563eb' }} />
                 <CardHeader className="text-center">
-                    <div className="mx-auto bg-blue-50 h-16 w-16 rounded-full flex items-center justify-center mb-4">
-                        <CheckCircle2 className="h-10 text-blue-600" />
-                    </div>
+                    {logoUrl ? (
+                        <div className="mx-auto mb-4 flex items-center justify-center">
+                            <img src={logoUrl} alt={appName} className="h-12 w-auto object-contain" />
+                        </div>
+                    ) : (
+                        <div className="mx-auto bg-blue-50 h-16 w-16 rounded-full flex items-center justify-center mb-4">
+                            <CheckCircle2 className="h-10 text-blue-600" />
+                        </div>
+                    )}
                     <CardTitle className="text-2xl font-bold text-slate-900">
-                        Accept Invitation
+                        {ui("acceptInvitation")}
                     </CardTitle>
                     <CardDescription>
-                        Set up your account to join GRCompliance.
+                        {appName && appName !== 'GRCompliance'
+                            ? `Set up your account to join ${appName}`
+                            : ui("setUpYourAccountToJoinGrcompliance")}
                     </CardDescription>
                 </CardHeader>
 
                 <CardContent>
                     <form onSubmit={handleSubmit} className="space-y-4">
                         <div className="space-y-2">
-                            <Label htmlFor="name">Full Name</Label>
+                            <Label htmlFor="name">{ui("employees:fullName")}</Label>
                             <Input
                                 id="name"
-                                placeholder="John Doe"
+                                placeholder={ui("johnDoe")}
                                 value={formData.name}
                                 onChange={e => setFormData(d => ({ ...d, name: e.target.value }))}
                                 required
                             />
                         </div>
                         <div className="space-y-2">
-                            <Label htmlFor="password">Create Password</Label>
+                            <Label htmlFor="password">{ui("createPassword")}</Label>
                             <Input
                                 id="password"
                                 type="password"
@@ -121,7 +134,7 @@ export default function AcceptInvite() {
                                 required
                             />
                             <p className="text-xs text-slate-500">
-                                Must be at least 6 characters long.
+                                {ui("mustBeAtLeast6CharactersLong")}
                             </p>
                         </div>
 
@@ -129,18 +142,18 @@ export default function AcceptInvite() {
                             <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 mb-4 flex gap-3">
                                 <AlertCircle className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
                                 <div className="space-y-2">
-                                    <p className="text-sm font-bold text-amber-900">Account Found</p>
+                                    <p className="text-sm font-bold text-amber-900">{ui("accountFound")}</p>
                                     <p className="text-xs text-amber-700 leading-relaxed">
-                                        An account with this email already exists. Please sign in to join GRCompliance.
+                                        {ui("anAccountWithThisEmailAlreadyExistsPlease")}
                                     </p>
                                     <Button
                                         type="button"
                                         variant="outline"
                                         size="sm"
                                         className="w-full border-amber-200 hover:bg-amber-100 text-amber-900 font-bold"
-                                        onClick={() => navigate('/login')}
+                                        onClick={() => navigate('/auth/login')}
                                     >
-                                        Sign In
+                                        {ui("settings:chrome.signInButton")}
                                     </Button>
                                 </div>
                             </div>
@@ -154,15 +167,15 @@ export default function AcceptInvite() {
                             {isSubmitting ? (
                                 <>
                                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                                    Creating Account...
+                                    {ui("creatingAccount")}
                                 </>
-                            ) : "Create Account"}
+                            ) : ui("settings:chrome.createAccount")}
                         </Button>
                     </form>
                 </CardContent>
                 <CardFooter className="bg-slate-50 border-t border-slate-100 p-4 justify-center">
                     <Button asChild variant="link" className="text-slate-500 text-xs">
-                        <Link href="/login">Already have an account?</Link>
+                        <Link to="/auth/login">{ui("settings:chrome.alreadyAccount")}</Link>
                     </Button>
                 </CardFooter>
             </Card>

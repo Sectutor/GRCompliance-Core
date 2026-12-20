@@ -1,4 +1,4 @@
-import { uiText, chromeLocale } from "../../i18n/chromeLocale";
+import { uiText, chromeLocale } from "@/i18n/chromeLocale";
 
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
@@ -21,6 +21,7 @@ import {
     clientControls,
     controls,
     integrations,
+    auditLogs,
 } from "../../schema";
 import { eq, desc, and, sql, inArray, or, like } from "drizzle-orm";
 import { logActivity } from "../../lib/audit";
@@ -29,8 +30,22 @@ import { assertSameWorkspace, authorizeWorkspace, canEditWorkspace } from "../wo
 import { checkClientEditor } from "../trpc";
 import { ensureThreatModelMethodologyColumn } from "./threatModels";
 import { computeAssurancePostureFromControls } from "../../lib/assuranceThreatBridge";
+import { evaluateGitEvidence, fetchGitHubRepoSnapshot, type GitScanDrift, type GitScanSnapshot } from "../../lib/gitMitigationVerifier";
+import { parseSbomDocument } from "../../lib/interchange/sbomParser";
+import { enrichSbomWithOsvCves, isSbomSatisfyingSupplyChainControls } from "../../lib/interchange/sbomFromRepo";
+import { dispatchDeveloperRemediationTask } from "../../lib/integrations/remediationNotifier";
+import { AUTOMATED_MONITORS_CATALOG } from "../../data/automatedMonitorsCatalog";
 
-
+const mapScenarioStatusToAssessmentEnum = (
+    status?: string | null
+): "draft" | "reviewed" | "approved" | "treated" | "accepted" => {
+    const normalized = String(status || "").toLowerCase();
+    if (normalized === "mitigated" || normalized === "closed" || normalized === "treated") return "treated";
+    if (normalized === "accepted") return "accepted";
+    if (normalized === "approved") return "approved";
+    if (normalized === "identified" || normalized === "open" || normalized === "draft" || !normalized) return "draft";
+    return "reviewed";
+};
 
 export const createDevProjectsRouter = (t: any, clientProcedure: any) => {
     return t.router({
@@ -292,7 +307,13 @@ export const createDevProjectsRouter = (t: any, clientProcedure: any) => {
                     workspaceControls: controlRows,
                     assurancePosture: computeAssurancePostureFromControls(controlRows as any),
                     assuranceMappings: devMappingRows,
-                    scvsMonitors: [],
+                    scvsMonitors: AUTOMATED_MONITORS_CATALOG.filter((m) => m.frameworks.includes("SCVS")).map((m) => ({
+                        id: m.id,
+                        name: m.name,
+                        provider: m.provider,
+                        severity: m.severity,
+                        controlCodes: m.controlCodes || [],
+                    })),
                     projectEvidence: filteredEvidence,
                     integrations: integrationRows.map((i: any) => ({
                         id: i.id,
@@ -701,14 +722,58 @@ export const createDevProjectsRouter = (t: any, clientProcedure: any) => {
                 description: z.string().optional(),
                 priority: z.string().optional(),
                 dueDate: z.string().optional(),
+                controlId: z.string().optional(),
+                repoUrl: z.string().optional(),
+                githubToken: z.string().optional(),
+                createGithubIssue: z.boolean().optional(),
             }))
             .mutation(async ({ input, ctx }: any) => {
                 const db = await getDb();
+                const [[proj], workspaceIntegrations] = await Promise.all([
+                    db.select()
+                        .from(devProjects)
+                        .where(and(eq(devProjects.id, input.devProjectId), eq(devProjects.clientId, input.clientId)))
+                        .limit(1),
+                    db.select({
+                        provider: integrations.provider,
+                        accessToken: integrations.accessToken,
+                        metadata: integrations.metadata,
+                    })
+                        .from(integrations)
+                        .where(eq(integrations.clientId, input.clientId)),
+                ]);
+
+                const dispatch = await dispatchDeveloperRemediationTask({
+                    clientId: input.clientId,
+                    title: input.title,
+                    description: input.description || input.title,
+                    priority: input.priority || "medium",
+                    controlId: input.controlId,
+                    repoUrl: input.repoUrl || proj?.repositoryUrl || undefined,
+                    githubToken: input.githubToken,
+                    createGithubIssue: input.createGithubIssue ?? true,
+                    assignedOwner: proj?.owner || undefined,
+                    workspaceIntegrations: workspaceIntegrations as any[],
+                });
+
+                const trackerNotes: string[] = [];
+                if (dispatch.githubIssueUrl) trackerNotes.push(`GitHub Issue: ${dispatch.githubIssueUrl}`);
+                if (dispatch.jiraIssueKey) trackerNotes.push(`Jira Ticket: ${dispatch.jiraIssueKey}`);
+                if (dispatch.linearIssueUrl || dispatch.linearIssueId) {
+                    trackerNotes.push(`Linear Issue: ${dispatch.linearIssueUrl || dispatch.linearIssueId}`);
+                }
+                if (dispatch.slackSent) trackerNotes.push("Slack alert dispatched");
+
+                const fullDescription = [
+                    input.description || "",
+                    ...(trackerNotes.length > 0 ? ["", ...trackerNotes] : []),
+                ].filter(Boolean).join("\n");
+
                 const [newTask] = await db.insert(projectTasks)
                     .values({
                         clientId: input.clientId,
                         title: input.title,
-                        description: input.description,
+                        description: fullDescription || input.description,
                         status: "todo",
                         priority: input.priority || "medium",
                         dueDate: input.dueDate ? new Date(input.dueDate) : null,
@@ -723,10 +788,20 @@ export const createDevProjectsRouter = (t: any, clientProcedure: any) => {
                     action: "create",
                     entityType: "task",
                     entityId: newTask.id,
-                    details: { title: input.title, devProjectId: input.devProjectId }
+                    details: {
+                        title: input.title,
+                        devProjectId: input.devProjectId,
+                        dispatchedChannels: dispatch.dispatchedChannels,
+                        githubIssueUrl: dispatch.githubIssueUrl,
+                        jiraIssueKey: dispatch.jiraIssueKey,
+                        linearIssueId: dispatch.linearIssueId,
+                    },
                 });
 
-                return newTask;
+                return {
+                    ...newTask,
+                    dispatch,
+                };
             }),
 
         mapRequirement: clientProcedure
@@ -824,7 +899,7 @@ export const createDevProjectsRouter = (t: any, clientProcedure: any) => {
 
                     await db.update(riskAssessments)
                         .set({
-                            status: input.status,
+                            status: mapScenarioStatusToAssessmentEnum(input.status),
                             residualScore: computedResidualScore,
                             residualRisk: computedResidualRisk,
                             updatedAt: now,
@@ -926,7 +1001,7 @@ export const createDevProjectsRouter = (t: any, clientProcedure: any) => {
 
                         await db.update(riskAssessments)
                             .set({
-                                status: targetStatus,
+                                status: mapScenarioStatusToAssessmentEnum(targetStatus),
                                 residualScore: nextResidualScore,
                                 residualRisk: nextResidualRisk,
                                 updatedAt: now,
@@ -956,6 +1031,10 @@ export const createDevProjectsRouter = (t: any, clientProcedure: any) => {
                 const doneTasksCount = tasks.filter((t: any) => t.status === "done").length;
 
                 const evidenceCode = `LAUNCH-APP-${input.devProjectId}`;
+                const [existingSbomEv] = await db.select({ status: evidence.status, title: evidence.title })
+                    .from(evidence)
+                    .where(and(eq(evidence.clientId, input.clientId), eq(evidence.evidenceId, `SBOM-APP-${input.devProjectId}`)))
+                    .limit(1);
                 const summaryLines = [
                     `Application: ${proj.name}${input.releaseVersion ? ` (${input.releaseVersion.trim()})` : ""}`,
                     `Approved By: ${input.approverName.trim()}`,
@@ -964,6 +1043,7 @@ export const createDevProjectsRouter = (t: any, clientProcedure: any) => {
                     `Risks: ${scenarios.length} total · ${mitigatedOrAcceptedCount} mitigated/accepted · ${remainingOpenCount} open`,
                     `Remediation Tasks: ${doneTasksCount}/${tasks.length} completed`,
                     `Mapped Controls: ${mappings.length}`,
+                    `SBOM Status: ${existingSbomEv ? `${existingSbomEv.status} (${existingSbomEv.title})` : "Not uploaded"}`,
                     ...(input.acceptanceRationale?.trim() ? [`Risk Acceptance Rationale: ${input.acceptanceRationale.trim()}`] : []),
                     ...(input.signOffNotes?.trim() ? [`Notes: ${input.signOffNotes.trim()}`] : []),
                 ].join("\n");
@@ -1029,6 +1109,641 @@ export const createDevProjectsRouter = (t: any, clientProcedure: any) => {
                     transitionedRisks,
                     completedModels,
                     signedOffAt: now.toISOString(),
+                };
+            }),
+
+        getGitVerificationHistory: clientProcedure
+            .input(z.object({
+                clientId: z.number(),
+                devProjectId: z.number(),
+            }))
+            .query(async ({ input }: any) => {
+                const db = await getDb();
+                const rows = await db.select({
+                    id: auditLogs.id,
+                    details: auditLogs.details,
+                    createdAt: auditLogs.createdAt,
+                })
+                    .from(auditLogs)
+                    .where(and(
+                        eq(auditLogs.clientId, input.clientId),
+                        eq(auditLogs.entityType, "git_verification_scan"),
+                        eq(auditLogs.entityId, input.devProjectId)
+                    ))
+                    .orderBy(desc(auditLogs.id))
+                    .limit(15);
+
+                const history: GitScanSnapshot[] = [];
+                for (const row of rows) {
+                    if (!row.details) continue;
+                    try {
+                        const parsed = typeof row.details === "string" ? JSON.parse(row.details) : row.details;
+                        if (parsed && typeof parsed.commitSha === "string") {
+                            history.push(parsed as GitScanSnapshot);
+                        }
+                    } catch {
+                        // Skip malformed log entries
+                    }
+                }
+                return history;
+            }),
+
+        verifyGitMitigations: clientProcedure
+            .use(checkClientEditor)
+            .input(z.object({
+                clientId: z.number(),
+                devProjectId: z.number(),
+                repoUrl: z.string().optional(),
+                branch: z.string().optional(),
+                githubToken: z.string().optional(),
+                asvsLevel: z.enum(["L1", "L2", "L3"]).optional(),
+                verificationMode: z.enum(["asvs", "ai"]).optional(),
+            }))
+            .mutation(async ({ input, ctx }: any) => {
+                const db = await getDb();
+                const [proj] = await db.select()
+                    .from(devProjects)
+                    .where(and(eq(devProjects.id, input.devProjectId), eq(devProjects.clientId, input.clientId)))
+                    .limit(1);
+
+                if (!proj) {
+                    throw new TRPCError({ code: "NOT_FOUND", message: "Application project not found" });
+                }
+
+                const effectiveUrl = (input.repoUrl || proj.repositoryUrl || "").trim();
+                if (!effectiveUrl) {
+                    throw new TRPCError({
+                        code: "BAD_REQUEST",
+                        message: "Please enter a GitHub Repository URL (e.g. https://github.com/org/repo).",
+                    });
+                }
+
+                // Persist repo URL back on the project if it was empty
+                if (!proj.repositoryUrl && effectiveUrl) {
+                    await db.update(devProjects)
+                        .set({ repositoryUrl: effectiveUrl, updatedAt: new Date() } as any)
+                        .where(eq(devProjects.id, proj.id));
+                }
+
+                const [projectRisks, projectMappings, prevLogRows] = await Promise.all([
+                    db.select()
+                        .from(riskScenarios)
+                        .where(and(
+                            eq(riskScenarios.clientId, input.clientId),
+                            eq(riskScenarios.devProjectId, input.devProjectId)
+                        )),
+                    db.select({ requirementId: projectComplianceMappings.requirementId })
+                        .from(projectComplianceMappings)
+                        .where(eq(projectComplianceMappings.devProjectId, input.devProjectId)),
+                    db.select({ details: auditLogs.details })
+                        .from(auditLogs)
+                        .where(and(
+                            eq(auditLogs.clientId, input.clientId),
+                            eq(auditLogs.entityType, "git_verification_scan"),
+                            eq(auditLogs.entityId, input.devProjectId)
+                        ))
+                        .orderBy(desc(auditLogs.id))
+                        .limit(14),
+                ]);
+
+                const declaredTags = Array.isArray(proj.techStack) ? (proj.techStack as string[]) : [];
+                const declaredAsvsTag = declaredTags.find((t) => String(t).startsWith("ASVS:") || String(t).startsWith("AISVS:"));
+                const declaredLevel = declaredAsvsTag
+                    ? (String(declaredAsvsTag).replace(/^(AISVS|ASVS):/, "").trim().toUpperCase() as "L1" | "L2" | "L3")
+                    : undefined;
+                const effectiveAsvsLevel: "L1" | "L2" | "L3" =
+                    input.asvsLevel ||
+                    (declaredLevel === "L1" || declaredLevel === "L2" || declaredLevel === "L3" ? declaredLevel : "L2");
+
+                const isAiProject = declaredTags.some((t) => /^(AI_SCOPE:TRUE|AISVS:)/i.test(String(t)));
+                const effectiveVerificationMode = input.verificationMode || (isAiProject ? "ai" : "asvs");
+
+                const appContextText = [
+                    proj.name,
+                    proj.description,
+                    ...declaredTags,
+                ].filter(Boolean).join(" ");
+
+                try {
+                    const snapshot = await fetchGitHubRepoSnapshot({
+                        repoUrl: effectiveUrl,
+                        branch: input.branch,
+                        githubToken: input.githubToken,
+                    });
+
+                    const report = evaluateGitEvidence({
+                        repoUrl: effectiveUrl,
+                        owner: snapshot.owner,
+                        repo: snapshot.repo,
+                        branch: snapshot.branch,
+                        commitSha: snapshot.commitSha,
+                        asvsLevel: effectiveAsvsLevel,
+                        verificationMode: effectiveVerificationMode,
+                        mappedControlIds: projectMappings.map((m: any) => String(m.requirementId || "")),
+                        appContextText,
+                        allPaths: snapshot.allPaths,
+                        fileContents: snapshot.fileContents,
+                        projectRisks: projectRisks as any[],
+                    });
+
+                    // Live CVE enrichment via Google OSV.dev batch API (non-blocking)
+                    if (report.sbom) {
+                        report.sbom = await enrichSbomWithOsvCves(report.sbom, 5000);
+                    }
+
+                    const previousSnapshots: GitScanSnapshot[] = [];
+                    for (const r of prevLogRows) {
+                        if (!r.details) continue;
+                        try {
+                            const parsed = typeof r.details === "string" ? JSON.parse(r.details) : r.details;
+                            if (parsed && typeof parsed.commitSha === "string") {
+                                previousSnapshots.push(parsed as GitScanSnapshot);
+                            }
+                        } catch {
+                            // Ignore malformed historical entries
+                        }
+                    }
+
+                    const currentSnapshot: GitScanSnapshot = {
+                        commitSha: report.commitSha,
+                        branch: report.branch,
+                        repoUrl: report.repoUrl,
+                        asvsLevel: report.asvsLevel,
+                        verificationMode: report.verificationMode,
+                        controlsInScope: report.summary.controlsInScope,
+                        controlsVerified: report.summary.controlsVerified,
+                        controlsGaps: report.summary.controlsNotFound + report.summary.controlsPartial,
+                        risksVerified: report.summary.risksVerified,
+                        totalRisks: report.risks.length,
+                        sbomComponents: report.sbom?.summary.totalComponents ?? 0,
+                        criticalHighCves: report.sbom?.summary.criticalOrHighVulnCount ?? 0,
+                        scannedAt: report.scannedAt,
+                    };
+
+                    const prev = previousSnapshots[0] || null;
+                    const drift: GitScanDrift | null = prev
+                        ? {
+                              previousCommitSha: prev.commitSha,
+                              previousScannedAt: prev.scannedAt,
+                              deltaControlsVerified: currentSnapshot.controlsVerified - prev.controlsVerified,
+                              deltaControlsGaps: currentSnapshot.controlsGaps - prev.controlsGaps,
+                              deltaRisksVerified: currentSnapshot.risksVerified - prev.risksVerified,
+                              deltaCriticalHighCves: currentSnapshot.criticalHighCves - prev.criticalHighCves,
+                          }
+                        : null;
+
+                    // Persist scan snapshot for drift & audit history
+                    if (ctx?.user?.id != null) {
+                        await db.insert(auditLogs).values({
+                            userId: ctx.user.id,
+                            clientId: input.clientId,
+                            action: "update",
+                            entityType: "git_verification_scan",
+                            entityId: input.devProjectId,
+                            details: JSON.stringify(currentSnapshot),
+                            severity: "info",
+                        } as any);
+                    }
+
+                    return {
+                        ...report,
+                        drift,
+                        scanHistory: [currentSnapshot, ...previousSnapshots].slice(0, 15),
+                    };
+                } catch (err: any) {
+                    throw new TRPCError({
+                        code: "BAD_REQUEST",
+                        message: err?.message || "Failed to inspect GitHub repository",
+                    });
+                }
+            }),
+
+        applyGitVerification: clientProcedure
+            .use(checkClientEditor)
+            .input(z.object({
+                clientId: z.number(),
+                devProjectId: z.number(),
+                repoUrl: z.string(),
+                commitSha: z.string(),
+                branch: z.string(),
+                approvedRiskIds: z.array(z.number()).default([]),
+                approvedControlCodes: z.array(z.string()).default([]),
+                evidenceSummary: z.string().optional(),
+            }))
+            .mutation(async ({ input, ctx }: any) => {
+                const db = await getDb();
+                const [proj] = await db.select()
+                    .from(devProjects)
+                    .where(and(eq(devProjects.id, input.devProjectId), eq(devProjects.clientId, input.clientId)))
+                    .limit(1);
+
+                if (!proj) {
+                    throw new TRPCError({ code: "NOT_FOUND", message: "Application project not found" });
+                }
+
+                const now = new Date();
+                const shortSha = String(input.commitSha || "HEAD").slice(0, 8);
+                let mitigatedRisksCount = 0;
+
+                if (input.approvedRiskIds.length > 0) {
+                    const scenarios = await db.select()
+                        .from(riskScenarios)
+                        .where(and(
+                            eq(riskScenarios.clientId, input.clientId),
+                            eq(riskScenarios.devProjectId, input.devProjectId),
+                            inArray(riskScenarios.id, input.approvedRiskIds)
+                        ));
+
+                    for (const sc of scenarios) {
+                        const inherentScore = Number(sc.inherentScore || (Number(sc.likelihood || 3) * Number(sc.impact || 3)));
+                        const nextResidualScore = Math.max(1, Math.min(inherentScore, Math.round(inherentScore / 3)));
+                        const nextResidualRisk = getMatrixScoreLevel(nextResidualScore);
+                        const proofLine = `[Git Verified @ ${shortSha} (${input.branch})]: Implementation evidence confirmed in ${input.repoUrl}`;
+
+                        await db.update(riskScenarios)
+                            .set({
+                                status: "mitigated",
+                                residualScore: nextResidualScore,
+                                residualRisk: nextResidualRisk,
+                                customMitigationPlan: sc.customMitigationPlan
+                                    ? `${sc.customMitigationPlan}\n${proofLine}`
+                                    : proofLine,
+                                updatedAt: now,
+                            } as any)
+                            .where(and(eq(riskScenarios.id, sc.id), eq(riskScenarios.clientId, input.clientId)));
+
+                        await db.update(riskAssessments)
+                            .set({
+                                status: mapScenarioStatusToAssessmentEnum("mitigated"),
+                                residualScore: nextResidualScore,
+                                residualRisk: nextResidualRisk,
+                                updatedAt: now,
+                            } as any)
+                            .where(and(eq(riskAssessments.riskId, sc.id), eq(riskAssessments.clientId, input.clientId)));
+
+                        mitigatedRisksCount++;
+                    }
+                }
+
+                let implementedControlsCount = 0;
+                if (input.approvedControlCodes.length > 0) {
+                    const matchedControls = await db.select({
+                        clientControlId: clientControls.id,
+                        code: controls.controlId,
+                    })
+                        .from(clientControls)
+                        .innerJoin(controls, eq(clientControls.controlId, controls.id))
+                        .where(and(
+                            eq(clientControls.clientId, input.clientId),
+                            inArray(controls.controlId, input.approvedControlCodes)
+                        ));
+
+                    if (matchedControls.length > 0) {
+                        const ccIds = matchedControls.map((m: any) => m.clientControlId);
+                        await db.update(clientControls)
+                            .set({ status: "implemented", updatedAt: now } as any)
+                            .where(and(eq(clientControls.clientId, input.clientId), inArray(clientControls.id, ccIds)));
+                        implementedControlsCount = ccIds.length;
+                    }
+
+                    // Also mark any matching projectComplianceMappings as implemented
+                    await db.update(projectComplianceMappings)
+                        .set({
+                            status: "implemented",
+                            notes: `Verified in Git commit ${shortSha} (${input.repoUrl})`,
+                        } as any)
+                        .where(and(
+                            eq(projectComplianceMappings.devProjectId, input.devProjectId),
+                            inArray(projectComplianceMappings.requirementId, input.approvedControlCodes)
+                        ));
+                }
+
+                // Publish auditable GIT-VERIFY-<devProjectId> evidence artifact
+                const evidenceCode = `GIT-VERIFY-${input.devProjectId}`;
+                const evDesc = [
+                    `Git Code Verification Evidence for ${proj.name}`,
+                    `Repository: ${input.repoUrl}`,
+                    `Branch: ${input.branch} · Commit: ${input.commitSha}`,
+                    `Verified At: ${now.toISOString()}`,
+                    `Risks Marked Mitigated: ${mitigatedRisksCount}`,
+                    `Controls Marked Implemented: ${implementedControlsCount} (${input.approvedControlCodes.join(", ") || "none"})`,
+                    ...(input.evidenceSummary ? [`Summary: ${input.evidenceSummary}`] : []),
+                ].join("\n");
+
+                const [existingEv] = await db.select()
+                    .from(evidence)
+                    .where(and(eq(evidence.clientId, input.clientId), eq(evidence.evidenceId, evidenceCode)))
+                    .limit(1);
+
+                const [preferredControl] = await db.select({ id: clientControls.id })
+                    .from(clientControls)
+                    .where(eq(clientControls.clientId, input.clientId))
+                    .limit(1);
+
+                if (existingEv) {
+                    await db.update(evidence)
+                        .set({
+                            title: `Git Code Verification: ${proj.name} (${shortSha})`,
+                            description: evDesc,
+                            status: "verified",
+                            location: input.repoUrl,
+                            systemId: `dev-project-${input.devProjectId}`,
+                            lastVerified: now,
+                            updatedAt: now,
+                        } as any)
+                        .where(eq(evidence.id, existingEv.id));
+                } else if (preferredControl?.id) {
+                    await db.insert(evidence).values({
+                        clientId: input.clientId,
+                        clientControlId: preferredControl.id,
+                        evidenceId: evidenceCode,
+                        title: `Git Code Verification: ${proj.name} (${shortSha})`,
+                        description: evDesc,
+                        type: "Git Code Verification",
+                        framework: "OWASP ASVS 5.0.0",
+                        status: "verified",
+                        location: input.repoUrl,
+                        systemId: `dev-project-${input.devProjectId}`,
+                        owner: ctx.user?.name || "Audit & Assurance",
+                        lastVerified: now,
+                        createdAt: now,
+                        updatedAt: now,
+                    } as any);
+                }
+
+                await logActivity({
+                    userId: ctx.user.id,
+                    clientId: input.clientId,
+                    action: "verify",
+                    entityType: "git_mitigation_verification",
+                    entityId: input.devProjectId,
+                    details: {
+                        evidenceCode,
+                        repoUrl: input.repoUrl,
+                        commitSha: input.commitSha,
+                        mitigatedRisksCount,
+                        implementedControlsCount,
+                    },
+                });
+
+                return {
+                    success: true,
+                    evidenceCode,
+                    mitigatedRisksCount,
+                    implementedControlsCount,
+                    commitSha: input.commitSha,
+                };
+            }),
+
+        ingestProjectSbom: clientProcedure
+            .use(checkClientEditor)
+            .input(z.object({
+                clientId: z.number(),
+                devProjectId: z.number(),
+                sbomJson: z.string().min(2),
+                commitSha: z.string().optional(),
+                releaseVersion: z.string().optional(),
+                autoMitigateSupplyChainRisks: z.boolean().default(true),
+                createCveRisks: z.boolean().default(false),
+            }))
+            .mutation(async ({ input, ctx }: any) => {
+                const db = await getDb();
+                const [proj] = await db.select()
+                    .from(devProjects)
+                    .where(and(eq(devProjects.id, input.devProjectId), eq(devProjects.clientId, input.clientId)))
+                    .limit(1);
+
+                if (!proj) {
+                    throw new TRPCError({ code: "NOT_FOUND", message: "Application project not found" });
+                }
+
+                let summary;
+                try {
+                    summary = parseSbomDocument(input.sbomJson);
+                } catch (err: any) {
+                    throw new TRPCError({
+                        code: "BAD_REQUEST",
+                        message: err?.message || "Invalid CycloneDX or SPDX JSON document",
+                    });
+                }
+
+                const check = isSbomSatisfyingSupplyChainControls(summary);
+                const now = new Date();
+                const evidenceCode = `SBOM-APP-${input.devProjectId}`;
+                const shortSha = input.commitSha ? input.commitSha.slice(0, 8) : null;
+
+                const descLines = [
+                    `Application: ${proj.name}${input.releaseVersion ? ` (${input.releaseVersion})` : ""}${shortSha ? ` @ ${shortSha}` : ""}`,
+                    `Format: ${summary.format.toUpperCase()} ${summary.specVersion} (${summary.subjectName})`,
+                    `Components: ${summary.totalComponents} · Unique Suppliers: ${summary.uniqueSuppliers.length}`,
+                    `Licenses: ${summary.copyleftComponentCount} copyleft · ${summary.unknownLicenseCount} unknown`,
+                    `Vulnerabilities: ${summary.vulnerabilities.length} total (${summary.criticalOrHighVulnCount} Critical/High)`,
+                    `Assessment: ${check.reason}`,
+                ].join("\n");
+
+                const [existingEv] = await db.select()
+                    .from(evidence)
+                    .where(and(eq(evidence.clientId, input.clientId), eq(evidence.evidenceId, evidenceCode)))
+                    .limit(1);
+
+                const [preferredControl] = await db.select({ id: clientControls.id })
+                    .from(clientControls)
+                    .where(eq(clientControls.clientId, input.clientId))
+                    .limit(1);
+
+                const evStatus = summary.criticalOrHighVulnCount === 0 ? "verified" : "pending";
+                if (existingEv) {
+                    await db.update(evidence)
+                        .set({
+                            title: `SBOM (${summary.format.toUpperCase()} ${summary.specVersion}): ${proj.name}`,
+                            description: descLines,
+                            status: evStatus,
+                            systemId: `dev-project-${input.devProjectId}`,
+                            lastVerified: now,
+                            updatedAt: now,
+                        } as any)
+                        .where(eq(evidence.id, existingEv.id));
+                } else if (preferredControl?.id) {
+                    await db.insert(evidence).values({
+                        clientId: input.clientId,
+                        clientControlId: preferredControl.id,
+                        evidenceId: evidenceCode,
+                        title: `SBOM (${summary.format.toUpperCase()} ${summary.specVersion}): ${proj.name}`,
+                        description: descLines,
+                        type: "SBOM Artifact",
+                        framework: "OWASP SCVS",
+                        status: evStatus,
+                        systemId: `dev-project-${input.devProjectId}`,
+                        owner: ctx.user?.name || "AppSec",
+                        lastVerified: now,
+                        createdAt: now,
+                        updatedAt: now,
+                    } as any);
+                }
+
+                // 1. Auto-mitigate supply-chain Threat Model risks if 0 Critical/High CVEs
+                let mitigatedSupplyChainRisks = 0;
+                let updatedControlsCount = 0;
+                if (input.autoMitigateSupplyChainRisks && check.asvs15Satisfied) {
+                    const scenarios = await db.select()
+                        .from(riskScenarios)
+                        .where(and(
+                            eq(riskScenarios.clientId, input.clientId),
+                            eq(riskScenarios.devProjectId, input.devProjectId)
+                        ));
+
+                    const closedSet = new Set(["mitigated", "closed", "accepted", "transferred"]);
+                    const supplyChainRe = /\b(supply chain|sbom|dependency|dependencies|package|scvs|llm03|third-party|artifact|software component)\b/i;
+
+                    for (const sc of scenarios) {
+                        if (closedSet.has(String(sc.status || "").toLowerCase())) continue;
+                        const blob = `${sc.title || ""} ${sc.description || ""} ${sc.category || ""} ${sc.owaspCategory || ""}`;
+                        if (!supplyChainRe.test(blob)) continue;
+
+                        const inherentScore = Number(sc.inherentScore || 9);
+                        const nextResidualScore = Math.max(1, Math.min(inherentScore, Math.round(inherentScore / 3)));
+                        const nextResidualRisk = getMatrixScoreLevel(nextResidualScore);
+                        const proof = `[SBOM Verified: ${summary.format.toUpperCase()} ${summary.specVersion} · ${summary.totalComponents} components · 0 Critical/High CVEs]`;
+
+                        await db.update(riskScenarios)
+                            .set({
+                                status: "mitigated",
+                                residualScore: nextResidualScore,
+                                residualRisk: nextResidualRisk,
+                                customMitigationPlan: sc.customMitigationPlan ? `${sc.customMitigationPlan}\n${proof}` : proof,
+                                updatedAt: now,
+                            } as any)
+                            .where(and(eq(riskScenarios.id, sc.id), eq(riskScenarios.clientId, input.clientId)));
+
+                        await db.update(riskAssessments)
+                            .set({
+                                status: mapScenarioStatusToAssessmentEnum("mitigated"),
+                                residualScore: nextResidualScore,
+                                residualRisk: nextResidualRisk,
+                                updatedAt: now,
+                            } as any)
+                            .where(and(eq(riskAssessments.riskId, sc.id), eq(riskAssessments.clientId, input.clientId)));
+
+                        mitigatedSupplyChainRisks++;
+                    }
+
+                    // Mark SCVS-1.4, SCVS-2.1, and ASVS5-V15.2.1 / ASVS5-V15.2 controls implemented if present
+                    const sbomControlCodes = ["SCVS-1.4", "SCVS-2.1", "ASVS5-V15.2.1", "ASVS5-V15.2.2"];
+                    const matchedCC = await db.select({ id: clientControls.id })
+                        .from(clientControls)
+                        .innerJoin(controls, eq(clientControls.controlId, controls.id))
+                        .where(and(
+                            eq(clientControls.clientId, input.clientId),
+                            inArray(controls.controlId, sbomControlCodes)
+                        ));
+                    if (matchedCC.length > 0) {
+                        await db.update(clientControls)
+                            .set({ status: "implemented", updatedAt: now } as any)
+                            .where(and(eq(clientControls.clientId, input.clientId), inArray(clientControls.id, matchedCC.map((m: any) => m.id))));
+                        updatedControlsCount = matchedCC.length;
+                    }
+                    await db.update(projectComplianceMappings)
+                        .set({ status: "implemented", notes: `Verified via ${evidenceCode} (${summary.format.toUpperCase()})` } as any)
+                        .where(and(
+                            eq(projectComplianceMappings.devProjectId, input.devProjectId),
+                            inArray(projectComplianceMappings.requirementId, sbomControlCodes)
+                        ));
+                }
+
+                // 2. Opt-in: auto-create open Risk Register entries for Critical/High CVEs
+                let createdCveRisksCount = 0;
+                if (input.createCveRisks && summary.vulnerabilities.length > 0) {
+                    const highCves = summary.vulnerabilities
+                        .filter((v) => v.severity === "critical" || v.severity === "high")
+                        .slice(0, 15);
+
+                    const existingTitles = new Set(
+                        (await db.select({ title: riskScenarios.title })
+                            .from(riskScenarios)
+                            .where(and(eq(riskScenarios.clientId, input.clientId), eq(riskScenarios.devProjectId, input.devProjectId)))
+                        ).map((r: any) => String(r.title || "").toLowerCase())
+                    );
+
+                    for (const vuln of highCves) {
+                        const title = `SBOM Vulnerability ${vuln.id} (${vuln.severity.toUpperCase()})`;
+                        if (existingTitles.has(title.toLowerCase())) continue;
+
+                        const likelihood = vuln.severity === "critical" ? 5 : 4;
+                        const impact = vuln.severity === "critical" ? 5 : 4;
+                        const inherentScore = likelihood * impact;
+                        const inherentRisk = getMatrixScoreLevel(inherentScore);
+                        const desc = `${vuln.description || `Critical/High vulnerability ${vuln.id} detected in SBOM for ${proj.name}.`}${vuln.affectedRefs.length > 0 ? ` Affected: ${vuln.affectedRefs.join(", ")}` : ""}`;
+
+                        const [savedScenario] = await db.insert(riskScenarios).values({
+                            clientId: input.clientId,
+                            devProjectId: input.devProjectId,
+                            assessmentType: "project",
+                            title,
+                            description: desc,
+                            likelihood: String(likelihood),
+                            impact: String(impact),
+                            inherentScore,
+                            inherentRisk,
+                            category: "Supply Chain",
+                            owaspCategory: "SCVS / ASVS5-V15",
+                            status: "open",
+                            updatedAt: now,
+                        } as any).returning();
+
+                        await db.insert(riskAssessments).values({
+                            clientId: input.clientId,
+                            assessmentId: `SBOM-CVE-${input.devProjectId}-${Date.now()}-${createdCveRisksCount + 1}`,
+                            title,
+                            threatDescription: desc,
+                            likelihood: String(likelihood),
+                            impact: String(impact),
+                            inherentScore,
+                            inherentRisk,
+                            riskId: savedScenario.id,
+                            projectId: input.devProjectId,
+                            category: "Supply Chain",
+                            owaspCategory: "SCVS / ASVS5-V15",
+                            status: mapScenarioStatusToAssessmentEnum("open"),
+                            contextSnapshot: {
+                                source: "SBOM Ingestion",
+                                evidenceCode,
+                                cveId: vuln.id,
+                                severity: vuln.severity,
+                                affectedRefs: vuln.affectedRefs,
+                            },
+                            createdAt: now,
+                            updatedAt: now,
+                        } as any);
+
+                        createdCveRisksCount++;
+                    }
+                }
+
+                await logActivity({
+                    userId: ctx.user.id,
+                    clientId: input.clientId,
+                    action: "create",
+                    entityType: "project_sbom",
+                    entityId: input.devProjectId,
+                    details: {
+                        evidenceCode,
+                        format: summary.format,
+                        totalComponents: summary.totalComponents,
+                        criticalOrHighVulnCount: summary.criticalOrHighVulnCount,
+                        mitigatedSupplyChainRisks,
+                        updatedControlsCount,
+                        createdCveRisksCount,
+                    },
+                });
+
+                return {
+                    success: true,
+                    evidenceCode,
+                    summary,
+                    controlCheck: check,
+                    mitigatedSupplyChainRisks,
+                    updatedControlsCount,
+                    createdCveRisksCount,
                 };
             }),
     });

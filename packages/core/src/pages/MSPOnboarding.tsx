@@ -1,66 +1,68 @@
 import { useState } from "react";
+import { ANNEX_A_COUNT } from "@/lib/iso27001Annex";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { motion, AnimatePresence } from "framer-motion";
-import { Button } from "@complianceos/ui/ui/button";
+import DashboardLayout from "@/components/DashboardLayout";
 import { Input } from "@complianceos/ui/ui/input";
 import { Label } from "@complianceos/ui/ui/label";
 import { Textarea } from "@complianceos/ui/ui/textarea";
-import { Badge } from "@complianceos/ui/ui/badge";
 import {
-    Building2, Shield, FileText, CheckCircle2,
-    Loader2, Rocket, Globe, ArrowLeft, ArrowRight,
-    Users, Mail, Sparkles, Lock, BarChart3, Zap,
-    ChevronRight, Star, AlertCircle
+    Building2, Shield, FileText, CheckCircle2, Check,
+    Loader2, Rocket, ArrowLeft, ArrowRight,
+    Users, Sparkles, Lock, BarChart3, Info
 } from "lucide-react";
+import { invitationReviewStatus, riskProfileReview } from "@/lib/onboardingReview";
 
+import { ui } from "@/i18n/ui";
 const FRAMEWORKS = [
     {
         id: "iso27001", name: "ISO 27001", icon: "🛡️", color: "blue",
-        desc: "International information security management standard",
-        badge: "Most Popular", controls: 114
+        get desc() { return ui("internationalInformationSecurityManagementStandard"); },
+        get badge() { return ui("mostPopular2"); }, controls: ANNEX_A_COUNT
     },
     {
-        id: "soc2", name: "SOC 2 Type II", icon: "🔐", color: "indigo",
-        desc: "Trust Services Criteria for SaaS & cloud services",
-        badge: "US Standard", controls: 60
+        id: "soc2", get name() { return ui("soc2TypeIi"); }, icon: "🔐", color: "indigo",
+        get desc() { return ui("trustServicesCriteriaForSaasCloudServices"); },
+        get badge() { return ui("usStandard"); }, controls: 60
     },
     {
         id: "gdpr", name: "GDPR", icon: "🇪🇺", color: "emerald",
-        desc: "EU data protection and privacy regulation",
-        badge: "EU Required", controls: 45
+        get desc() { return ui("euDataProtectionAndPrivacyRegulation"); },
+        get badge() { return ui("euRequired"); }, controls: 45
     },
     {
-        id: "nist", name: "NIST CSF 2.0", icon: "🏛️", color: "purple",
-        desc: "US cybersecurity framework for critical infrastructure",
+        id: "nist", get name() { return ui("nistCsf20"); }, icon: "🏛️", color: "purple",
+        get desc() { return ui("usCybersecurityFrameworkForCriticalInfrastructure"); },
         badge: "Gov/Fed", controls: 108
     },
     {
         id: "iso27701", name: "ISO 27701", icon: "🔒", color: "rose",
-        desc: "Privacy information management extension to ISO 27001",
+        get desc() { return ui("privacyInformationManagementExtensionToIso27001"); },
         badge: "Privacy", controls: 49
     },
     {
-        id: "cmmc", name: "CMMC 2.0", icon: "⭐", color: "amber",
-        desc: "Cybersecurity Maturity Model Certification for DoD",
+        id: "cmmc", get name() { return ui("cmmc20"); }, icon: "⭐", color: "amber",
+        get desc() { return ui("cybersecurityMaturityModelCertificationForDod"); },
         badge: "Defense", controls: 110
     },
 ];
 
 const INDUSTRIES = [
-    "FinTech", "HealthTech", "SaaS", "E-commerce", "Legal",
-    "Consulting", "Manufacturing", "Education", "Government", "Other"
+    ui("fintech"), ui("healthtech"), ui("saas"), "E-commerce", ui("legal"),
+    ui("vendors:categories.consulting"), ui("compliance:nis2Ui.sector.manufacturing"), ui("education"), ui("government"), ui("evidence:type.other")
 ];
 
 const STEPS = [
-    { id: 1, title: "Company Info", icon: Building2, desc: "Client basics" },
-    { id: 2, title: "Frameworks", icon: Shield, desc: "Standards" },
-    { id: 3, title: "Risk Profile", icon: BarChart3, desc: "Scope & context" },
-    { id: 4, title: "Branding", icon: Sparkles, desc: "White-label" },
-    { id: 5, title: "Invite Client", icon: Users, desc: "Onboard contact" },
-    { id: 6, title: "Launch", icon: Rocket, desc: "Go live" },
+    { id: 1, get title() { return ui("companyInfo"); }, icon: Building2, get desc() { return ui("clientBasics"); }, get help() { return ui("enterYourClientSBasicInformationToSet"); } },
+    { id: 2, get title() { return ui("compliance:frameworks"); }, icon: Shield, desc: "Standards", get help() { return ui("selectWhichComplianceFrameworksYourClientNeedsTo"); } },
+    { id: 3, get title() { return ui("dashboard:riskProfile"); }, icon: BarChart3, get desc() { return ui("scopeContext"); }, get help() { return ui("helpUsPrioritiseControlsBasedOnYourClient"); } },
+    { id: 4, get title() { return ui("navigation:branding"); }, icon: Sparkles, desc: "White-label", get help() { return ui("customiseHowTheWorkspaceAppearsToYourClient"); } },
+    { id: 5, get title() { return ui("inviteClient"); }, icon: Users, get desc() { return ui("onboardContact"); }, get help() { return ui("inviteYourClientContactToAccessTheirWorkspace"); } },
+    { id: 6, get title() { return ui("review"); }, icon: FileText, get desc() { return ui("confirmDetails"); }, get help() { return ui("reviewAllDetailsBeforeLaunchingTheWorkspace"); } },
+    { id: 7, get title() { return ui("launch"); }, icon: Rocket, get desc() { return ui("goLive"); }, get help() { return ui("yourClientSWorkspaceIsReady"); } },
 ];
 
 export default function MSPOnboarding() {
@@ -81,10 +83,11 @@ export default function MSPOnboarding() {
         accentColor: "#6366f1", customName: "", motto: "",
     });
     const [invite, setInvite] = useState({
-        contactName: "", contactEmail: "", sendInvite: true,
+        contactName: "", contactEmail: "", sendInvite: false,
     });
 
     const onboard = trpc.clients.onboard.useMutation();
+    const updateClient = trpc.clients.update.useMutation();
     const utils = trpc.useUtils();
 
     const toggleFramework = (id: string) => {
@@ -116,534 +119,623 @@ export default function MSPOnboarding() {
                 generatePolicies: true,
             });
 
+            // Persist Step 4 white-label branding choices to the newly created workspace
+            if (result?.id && (branding.accentColor || branding.customName?.trim())) {
+                try {
+                    await updateClient.mutateAsync({
+                        id: result.id,
+                        brandPrimaryColor: branding.accentColor || undefined,
+                        portalTitle: branding.customName?.trim() || `${company.name} Portal`,
+                    });
+                } catch (brandErr) {
+                    console.warn("[MSPOnboarding] Branding persistence skipped:", brandErr);
+                }
+            }
+
             setCreatedClientId(result.id);
             utils.clients.list.invalidate();
-            toast.success(`${company.name}'s workspace is ready! 🎉`);
-            setStep(6);
+            toast.success(ui("sWorkspaceIsReady", { name: company.name }));
+            setStep(7);
         } catch (err) {
-            toast.error("Failed to create workspace. Please try again.");
+            toast.error(ui("failedToCreateWorkspacePleaseTryAgain"));
             setIsProcessing(false);
         }
-    };
-
-    const colorMap: Record<string, string> = {
-        blue: "border-blue-300 bg-blue-50 text-blue-700",
-        indigo: "border-indigo-300 bg-indigo-50 text-indigo-700",
-        emerald: "border-emerald-300 bg-emerald-50 text-emerald-700",
-        purple: "border-purple-300 bg-purple-50 text-purple-700",
-        rose: "border-rose-300 bg-rose-50 text-rose-700",
-        amber: "border-amber-300 bg-amber-50 text-amber-700",
     };
 
     const totalControls = selectedFrameworks
         .map(id => FRAMEWORKS.find(f => f.id === id)?.controls || 0)
         .reduce((a, b) => a + b, 0);
 
+    const inputCls = "mt-2 h-11 w-full rounded-xl border border-slate-200 bg-white px-4 text-[15px] text-slate-900 placeholder:text-slate-400 transition-shadow focus:border-slate-900 focus:outline-none focus:ring-4 focus:ring-slate-900/5";
+    const textareaCls = "mt-2 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-[15px] text-slate-900 placeholder:text-slate-400 transition-shadow focus:border-slate-900 focus:outline-none focus:ring-4 focus:ring-slate-900/5";
+    const labelCls = "text-sm font-medium text-slate-900";
+    const cardCls = "rounded-3xl border border-slate-200 bg-white p-8 shadow-[0_1px_2px_rgba(0,0,0,0.04)] space-y-6";
+
+    const chipCls = (selected: boolean) =>
+        cn(
+            "text-left px-4 py-2.5 rounded-xl text-[15px] border transition-all duration-200",
+            selected
+                ? "border-slate-900 bg-slate-900 text-white"
+                : "border-slate-200 bg-white text-slate-700 hover:border-slate-400"
+        );
+
     return (
-        <div className="min-h-screen bg-gradient-to-br from-slate-950 via-indigo-950 to-slate-950 flex flex-col">
-            {/* Header */}
-            <header className="flex items-center justify-between px-8 py-5 border-b border-white/5">
-                <div className="flex items-center gap-4">
+        <DashboardLayout>
+            <div className="mx-auto max-w-2xl px-6 py-10">
+                {/* Masthead */}
+                <div className="flex items-center justify-between">
                     <button
                         onClick={() => navigate("/clients")}
-                        className="text-slate-400 hover:text-white transition-colors flex items-center gap-2 text-sm"
+                        className="flex items-center gap-1.5 text-sm text-slate-400 transition-colors hover:text-slate-900"
                     >
                         <ArrowLeft className="h-4 w-4" />
-                        Back to clients
+                        {ui("navigation:clients")}
                     </button>
-                    <div className="h-4 w-px bg-white/10" />
-                    <div className="flex items-center gap-2">
-                        <div className="h-7 w-7 rounded-lg bg-indigo-500 flex items-center justify-center">
-                            <Shield className="h-4 w-4 text-white" />
-                        </div>
-                        <span className="text-sm font-semibold text-white">New Client Workspace</span>
-                    </div>
+                    <span className="text-[11px] font-medium uppercase tracking-[0.2em] text-slate-400">
+                        {ui("newClientWorkspace")}
+                    </span>
                 </div>
 
-                {/* Step progress pills */}
-                <div className="hidden md:flex items-center gap-2">
-                    {STEPS.map((s, i) => (
-                        <div key={s.id} className="flex items-center gap-2">
-                            <div className={cn(
-                                "flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium transition-all",
-                                step === s.id
-                                    ? "bg-indigo-500 text-white shadow-lg shadow-indigo-500/30"
-                                    : step > s.id
-                                        ? "bg-emerald-500/20 text-emerald-400"
-                                        : "bg-white/5 text-slate-500"
-                            )}>
-                                {step > s.id
-                                    ? <CheckCircle2 className="h-3 w-3" />
-                                    : <span>{s.id}</span>}
-                                <span className="hidden lg:inline">{s.title}</span>
-                            </div>
-                            {i < STEPS.length - 1 && (
-                                <ChevronRight className="h-3 w-3 text-slate-600" />
+                {/* Segmented progress */}
+                <div className="mt-8 flex items-center gap-2" role="progressbar" aria-valuemin={1} aria-valuemax={STEPS.length} aria-valuenow={step}>
+                    {STEPS.map(s => (
+                        <div
+                            key={s.id}
+                            className={cn(
+                                "h-1 flex-1 rounded-full transition-colors duration-500",
+                                step >= s.id ? "bg-slate-900" : "bg-slate-200"
                             )}
-                        </div>
+                        />
                     ))}
                 </div>
+                <div className="mt-2.5 flex items-center justify-between text-xs text-slate-400">
+                    <span className="font-medium text-slate-600">{STEPS[step - 1].title}</span>
+                    <span>{ui("step")} {step} of {STEPS.length}</span>
+                </div>
 
-                <div className="text-xs text-slate-500">Step {step} of {STEPS.length}</div>
-            </header>
-
-            {/* Main content */}
-            <div className="flex-1 flex items-center justify-center p-6">
-                <div className="w-full max-w-2xl">
-                    <AnimatePresence mode="wait">
-                        <motion.div
-                            key={step}
-                            initial={{ opacity: 0, y: 20 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            exit={{ opacity: 0, y: -20 }}
-                            transition={{ duration: 0.3, ease: "easeOut" }}
-                        >
-                            {/* Step 1: Company Info */}
-                            {step === 1 && (
-                                <div className="space-y-6">
-                                    <div className="text-center mb-8">
-                                        <div className="inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-500/20 border border-indigo-500/30 mb-4">
-                                            <Building2 className="h-7 w-7 text-indigo-400" />
-                                        </div>
-                                        <h1 className="text-3xl font-bold text-white mb-2">Who's your client?</h1>
-                                        <p className="text-slate-400">Basic details to set up their workspace</p>
+                {/* Step content */}
+                <AnimatePresence mode="wait">
+                    <motion.div
+                        key={step}
+                        initial={{ opacity: 0, y: 16 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -16 }}
+                        transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+                        className="mt-10"
+                    >
+                        {/* Step 1: Company Info */}
+                        {step === 1 && (
+                            <div>
+                                <h1 className="text-4xl font-semibold tracking-tight text-slate-900">{ui("whoSYourClient")}</h1>
+                                <p className="mt-2 text-lg text-slate-500">{ui("basicDetailsToSetUpTheirWorkspace")}</p>
+                                <div className={cn("mt-8", cardCls)}>
+                                    <div>
+                                        <Label className={labelCls}>{ui("companyName")}</Label>
+                                        <Input
+                                            className={inputCls}
+                                            placeholder={ui("eGAcmeCorp")}
+                                            value={company.name}
+                                            onChange={e => setCompany({ ...company, name: e.target.value })}
+                                            autoFocus
+                                        />
                                     </div>
-                                    <div className="bg-white/5 border border-white/10 rounded-2xl p-6 space-y-4 backdrop-blur-sm">
-                                        <div className="grid grid-cols-2 gap-4">
-                                            <div className="col-span-2">
-                                                <Label className="text-slate-300 text-sm">Company Name *</Label>
-                                                <Input
-                                                    className="mt-1.5 bg-white/5 border-white/10 text-white placeholder:text-slate-500 focus:border-indigo-500 focus:ring-indigo-500/20"
-                                                    placeholder="e.g. Acme Corp"
-                                                    value={company.name}
-                                                    onChange={e => setCompany({ ...company, name: e.target.value })}
-                                                    autoFocus
-                                                />
-                                            </div>
-                                            <div>
-                                                <Label className="text-slate-300 text-sm">Industry *</Label>
-                                                <div className="mt-1.5 grid grid-cols-2 gap-1.5 max-h-44 overflow-y-auto pr-1">
-                                                    {INDUSTRIES.map(ind => (
-                                                        <button
-                                                            key={ind}
-                                                            onClick={() => setCompany({ ...company, industry: ind })}
-                                                            className={cn(
-                                                                "text-left px-3 py-2 rounded-lg text-sm border transition-all",
-                                                                company.industry === ind
-                                                                    ? "bg-indigo-600 border-indigo-500 text-white font-medium"
-                                                                    : "bg-white/5 border-white/10 text-slate-400 hover:border-white/20 hover:text-slate-300"
-                                                            )}
-                                                        >
-                                                            {ind}
-                                                        </button>
-                                                    ))}
-                                                </div>
-                                            </div>
-                                            <div className="space-y-4">
-                                                <div>
-                                                    <Label className="text-slate-300 text-sm">Website</Label>
-                                                    <Input
-                                                        className="mt-1.5 bg-white/5 border-white/10 text-white placeholder:text-slate-500"
-                                                        placeholder="https://acme.com"
-                                                        value={company.website}
-                                                        onChange={e => setCompany({ ...company, website: e.target.value })}
-                                                    />
-                                                </div>
-                                                <div>
-                                                    <Label className="text-slate-300 text-sm">Employees</Label>
-                                                    <div className="mt-1.5 grid grid-cols-3 gap-1.5">
-                                                        {["1–10", "11–50", "51–200", "201–500", "500+"].map(size => (
-                                                            <button
-                                                                key={size}
-                                                                onClick={() => setCompany({ ...company, employees: size })}
-                                                                className={cn(
-                                                                    "px-2 py-1.5 rounded-lg text-xs border transition-all",
-                                                                    company.employees === size
-                                                                        ? "bg-indigo-600 border-indigo-500 text-white"
-                                                                        : "bg-white/5 border-white/10 text-slate-400 hover:border-white/20"
-                                                                )}
-                                                            >
-                                                                {size}
-                                                            </button>
-                                                        ))}
-                                                    </div>
-                                                </div>
-                                            </div>
+                                    <div>
+                                        <Label className={labelCls}>{ui("industry")}</Label>
+                                        <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                                            {INDUSTRIES.map(ind => (
+                                                <button key={ind} onClick={() => setCompany({ ...company, industry: ind })} className={chipCls(company.industry === ind)}>
+                                                    {ind}
+                                                </button>
+                                            ))}
                                         </div>
+                                    </div>
+                                    <div className="grid gap-6 sm:grid-cols-2">
                                         <div>
-                                            <Label className="text-slate-300 text-sm">Description (optional)</Label>
-                                            <Textarea
-                                                className="mt-1.5 bg-white/5 border-white/10 text-white placeholder:text-slate-500 resize-none"
-                                                placeholder="Brief description for AI context..."
-                                                rows={2}
-                                                value={company.description}
-                                                onChange={e => setCompany({ ...company, description: e.target.value })}
+                                            <Label className={labelCls}>{ui("vendors:contact.website")}</Label>
+                                            <Input
+                                                className={cn(inputCls, "mt-2")}
+                                                placeholder="https://acme.com"
+                                                value={company.website}
+                                                onChange={e => setCompany({ ...company, website: e.target.value })}
                                             />
                                         </div>
+                                        <div>
+                                            <Label className={labelCls}>{ui("navigation:employees")}</Label>
+                                            <div className="mt-3 grid grid-cols-3 gap-2">
+                                                {["1–10", "11–50", "51–200", "201–500", "500+"].map(size => (
+                                                    <button
+                                                        key={size}
+                                                        onClick={() => setCompany({ ...company, employees: size })}
+                                                        className={cn(chipCls(company.employees === size), "px-2 py-2 text-center text-sm")}
+                                                    >
+                                                        {size}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <Label className={labelCls}>{ui("common:common.description")} <span className="font-normal text-slate-400">{ui("optional2")}</span></Label>
+                                        <Textarea
+                                            className={textareaCls}
+                                            placeholder={ui("briefDescriptionForAiContext")}
+                                            rows={2}
+                                            value={company.description}
+                                            onChange={e => setCompany({ ...company, description: e.target.value })}
+                                        />
                                     </div>
                                 </div>
-                            )}
+                            </div>
+                        )}
 
-                            {/* Step 2: Frameworks */}
-                            {step === 2 && (
-                                <div className="space-y-6">
-                                    <div className="text-center mb-8">
-                                        <div className="inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-purple-500/20 border border-purple-500/30 mb-4">
-                                            <Shield className="h-7 w-7 text-purple-400" />
-                                        </div>
-                                        <h1 className="text-3xl font-bold text-white mb-2">Compliance frameworks</h1>
-                                        <p className="text-slate-400">Which standards does {company.name || "your client"} need to meet?</p>
+                        {/* Step 2: Frameworks */}
+                        {step === 2 && (
+                            <div>
+                                <h1 className="text-4xl font-semibold tracking-tight text-slate-900">{ui("complianceFrameworks2")}</h1>
+                                <p className="mt-2 text-lg text-slate-500">
+                                    {ui("whichStandardsDoes")} {company.name || "your client"} {ui("needToMeet")}
+                                </p>
+                                <div className="mt-8 grid gap-3 sm:grid-cols-2">
+                                    {FRAMEWORKS.map(fw => {
+                                        const selected = selectedFrameworks.includes(fw.id);
+                                        return (
+                                            <button
+                                                key={fw.id}
+                                                onClick={() => toggleFramework(fw.id)}
+                                                className={cn(
+                                                    "relative flex flex-col rounded-2xl border p-5 text-left transition-all duration-200",
+                                                    selected
+                                                        ? "border-slate-900 bg-slate-50 shadow-[0_1px_2px_rgba(0,0,0,0.04)]"
+                                                        : "border-slate-200 bg-white hover:border-slate-300"
+                                                )}
+                                            >
+                                                <div className="flex items-start justify-between gap-3">
+                                                    <div className="text-[15px] font-semibold text-slate-900">{fw.name}</div>
+                                                    <div className={cn(
+                                                        "flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition-all",
+                                                        selected ? "border-slate-900 bg-slate-900" : "border-slate-300 bg-white"
+                                                    )}>
+                                                        {selected && <Check className="h-3 w-3 text-white" strokeWidth={3} />}
+                                                    </div>
+                                                </div>
+                                                <div className="mt-1 text-sm leading-snug text-slate-500">{fw.desc}</div>
+                                                <div className="mt-4 text-xs text-slate-400">
+                                                    {fw.controls} {ui("controls3")} {fw.badge}
+                                                </div>
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                                {selectedFrameworks.length > 0 && (
+                                    <div className="mt-6 flex flex-wrap items-center justify-center gap-x-8 gap-y-1 rounded-2xl bg-slate-50 px-6 py-4 text-sm text-slate-500">
+                                        <span>
+                                            <strong className="font-semibold text-slate-900">{selectedFrameworks.length}</strong> framework{selectedFrameworks.length !== 1 ? "s" : ""} selected
+                                        </span>
+                                        <span className="hidden h-4 w-px bg-slate-200 sm:block" />
+                                        <span>
+                                            <strong className="font-semibold text-slate-900">~{totalControls}</strong> {ui("controlsToImplement")}
+                                        </span>
                                     </div>
-                                    <div className="grid grid-cols-2 gap-3">
-                                        {FRAMEWORKS.map(fw => {
-                                            const selected = selectedFrameworks.includes(fw.id);
+                                )}
+                            </div>
+                        )}
+
+                        {/* Step 3: Risk Profile */}
+                        {step === 3 && (
+                            <div>
+                                <h1 className="text-4xl font-semibold tracking-tight text-slate-900">{ui("riskContext")}</h1>
+                                <p className="mt-2 text-lg text-slate-500">
+                                    {ui("helpsUsPrioritiseControlsFor")} {company.name || "your client"}.
+                                </p>
+                                <div className={cn("mt-8", cardCls)}>
+                                    <div className="space-y-3">
+                                        {[
+                                            { key: "cloudOnly", label: ui("cloudFirstInfrastructure"), desc: ui("systemsRunPrimarilyInTheCloudAwsAzure") },
+                                            { key: "hasPersonalData", label: ui("processesPersonalData"), desc: ui("storesOrProcessesCustomerPiiOrEmployeeData") },
+                                            { key: "regulated", label: ui("operatesInARegulatedIndustry"), desc: ui("financeHealthGovernmentOrCriticalInfrastructure") },
+                                        ].map(item => {
+                                            const on = riskProfile[item.key as keyof typeof riskProfile];
                                             return (
                                                 <button
-                                                    key={fw.id}
-                                                    onClick={() => toggleFramework(fw.id)}
+                                                    key={item.key}
+                                                    type="button"
+                                                    onClick={() => setRiskProfile(prev => ({ ...prev, [item.key]: !prev[item.key as keyof typeof prev] }))}
                                                     className={cn(
-                                                        "relative flex flex-col text-left p-4 rounded-xl border-2 transition-all duration-200",
-                                                        selected
-                                                            ? "border-indigo-500 bg-indigo-500/10"
-                                                            : "border-white/10 bg-white/5 hover:border-white/20"
+                                                        "flex w-full items-center gap-4 rounded-2xl border p-5 text-left transition-all duration-200",
+                                                        on ? "border-slate-900 bg-slate-50" : "border-slate-200 bg-white hover:border-slate-300"
                                                     )}
                                                 >
-                                                    {selected && (
-                                                        <div className="absolute top-3 right-3">
-                                                            <CheckCircle2 className="h-5 w-5 text-indigo-400" />
-                                                        </div>
-                                                    )}
-                                                    <span className="text-2xl mb-2">{fw.icon}</span>
-                                                    <div className="font-semibold text-sm text-white mb-0.5">{fw.name}</div>
-                                                    <div className="text-xs text-slate-400 mb-2 line-clamp-2">{fw.desc}</div>
-                                                    <div className="flex items-center gap-2">
-                                                        <span className="text-[10px] bg-white/10 text-slate-300 px-2 py-0.5 rounded-full">
-                                                            {fw.controls} controls
-                                                        </span>
-                                                        <span className="text-[10px] bg-indigo-500/20 text-indigo-300 px-2 py-0.5 rounded-full">
-                                                            {fw.badge}
-                                                        </span>
+                                                    <div className={cn(
+                                                        "flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-all",
+                                                        on ? "border-slate-900 bg-slate-900" : "border-slate-300 bg-white"
+                                                    )}>
+                                                        {on && <Check className="h-3 w-3 text-white" strokeWidth={3} />}
+                                                    </div>
+                                                    <div>
+                                                        <div className="text-[15px] font-medium text-slate-900">{item.label}</div>
+                                                        <div className="mt-0.5 text-sm text-slate-500">{item.desc}</div>
                                                     </div>
                                                 </button>
                                             );
                                         })}
                                     </div>
-                                    {selectedFrameworks.length > 0 && (
-                                        <div className="flex items-center justify-center gap-6 text-sm text-slate-400 bg-white/5 border border-white/10 rounded-xl py-3">
-                                            <span><strong className="text-white">{selectedFrameworks.length}</strong> frameworks selected</span>
-                                            <span className="text-white/20">|</span>
-                                            <span><strong className="text-white">~{totalControls}</strong> controls to implement</span>
-                                        </div>
-                                    )}
-                                </div>
-                            )}
-
-                            {/* Step 3: Risk Profile */}
-                            {step === 3 && (
-                                <div className="space-y-6">
-                                    <div className="text-center mb-8">
-                                        <div className="inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-500/20 border border-amber-500/30 mb-4">
-                                            <BarChart3 className="h-7 w-7 text-amber-400" />
-                                        </div>
-                                        <h1 className="text-3xl font-bold text-white mb-2">Risk context</h1>
-                                        <p className="text-slate-400">Helps us prioritise controls for {company.name || "your client"}</p>
+                                    <div>
+                                        <Label className={labelCls}>{ui("additionalContext")} <span className="font-normal text-slate-400">{ui("optional2")}</span></Label>
+                                        <Textarea
+                                            className={textareaCls}
+                                            placeholder={ui("anySpecificComplianceRequirementsIndustryRegulationsOrSecurity")}
+                                            rows={3}
+                                            value={riskProfile.notes}
+                                            onChange={e => setRiskProfile({ ...riskProfile, notes: e.target.value })}
+                                        />
                                     </div>
-                                    <div className="bg-white/5 border border-white/10 rounded-2xl p-6 space-y-4">
-                                        {[
-                                            { key: "cloudOnly", label: "Cloud-first infrastructure", desc: "Systems run primarily in the cloud (AWS, Azure, GCP)" },
-                                            { key: "hasPersonalData", label: "Processes personal data", desc: "Stores or processes customer PII or employee data" },
-                                            { key: "regulated", label: "Operates in a regulated industry", desc: "Finance, health, government, or critical infrastructure" },
-                                        ].map(item => (
+                                </div>
+                            </div>
+                        )}
+
+                        {/* Step 4: Branding */}
+                        {step === 4 && (
+                            <div>
+                                <h1 className="text-4xl font-semibold tracking-tight text-slate-900">{ui("whiteLabelBranding2")}</h1>
+                                <p className="mt-2 text-lg text-slate-500">
+                                    {ui("customiseHowTheWorkspaceAppearsTo")} {company.name || "your client"}.
+                                </p>
+                                <div className={cn("mt-8", cardCls)}>
+                                    <div>
+                                        <Label className={labelCls}>{ui("workspaceName")}</Label>
+                                        <Input
+                                            className={inputCls}
+                                            placeholder={ui("compliancePortal3", { value1: company.name || "Acme" })}
+                                            value={branding.customName}
+                                            onChange={e => setBranding({ ...branding, customName: e.target.value })}
+                                        />
+                                    </div>
+                                    <div>
+                                        <Label className={labelCls}>{ui("tagline")} <span className="font-normal text-slate-400">{ui("optional2")}</span></Label>
+                                        <Input
+                                            className={inputCls}
+                                            placeholder={ui("secureByDesignCompliantByDefault")}
+                                            value={branding.motto}
+                                            onChange={e => setBranding({ ...branding, motto: e.target.value })}
+                                        />
+                                    </div>
+                                    <div>
+                                        <Label htmlFor="msp-accent-color-picker" className={labelCls}>{ui("accentColour")}</Label>
+                                        <div className="mt-3 flex items-center gap-4">
+                                            <input
+                                                id="msp-accent-color-picker"
+                                                type="color"
+                                                aria-label={ui("brandAccentColorPicker")}
+                                                value={branding.accentColor}
+                                                onChange={e => setBranding({ ...branding, accentColor: e.target.value })}
+                                                className="h-9 w-9 cursor-pointer rounded-full border border-slate-200 bg-white p-0.5"
+                                            />
+                                            <div className="flex gap-2.5">
+                                                {["#6366f1", "#06b6d4", "#10b981", "#f59e0b", "#ef4444", "#0284c7"].map(color => (
+                                                    <button
+                                                        key={color}
+                                                        aria-label={ui("accentColour2", { color: color })}
+                                                        onClick={() => setBranding({ ...branding, accentColor: color })}
+                                                        className={cn(
+                                                            "h-7 w-7 rounded-full transition-all",
+                                                            branding.accentColor === color
+                                                                ? "ring-2 ring-slate-900 ring-offset-2"
+                                                                : "ring-1 ring-slate-200"
+                                                        )}
+                                                        style={{ backgroundColor: color }}
+                                                    />
+                                                ))}
+                                            </div>
+                                            <span className="font-mono text-sm text-slate-400">{branding.accentColor}</span>
+                                        </div>
+                                    </div>
+
+                                    {/* Preview */}
+                                    <div className="rounded-2xl border border-slate-200 bg-slate-50 p-5">
+                                        <div className="text-[11px] font-medium uppercase tracking-[0.2em] text-slate-400">{ui("preview")}</div>
+                                        <div className="mt-4 flex items-center gap-3">
                                             <div
-                                                key={item.key}
-                                                onClick={() => setRiskProfile(prev => ({ ...prev, [item.key]: !prev[item.key as keyof typeof prev] }))}
-                                                className={cn(
-                                                    "flex items-center gap-4 p-4 rounded-xl border-2 cursor-pointer transition-all",
-                                                    riskProfile[item.key as keyof typeof riskProfile]
-                                                        ? "border-amber-500/50 bg-amber-500/10"
-                                                        : "border-white/10 bg-white/5 hover:border-white/20"
-                                                )}
+                                                className="flex h-10 w-10 items-center justify-center rounded-xl text-sm font-semibold text-white"
+                                                style={{ backgroundColor: branding.accentColor }}
                                             >
-                                                <div className={cn(
-                                                    "h-5 w-5 rounded-md border-2 flex items-center justify-center shrink-0 transition-all",
-                                                    riskProfile[item.key as keyof typeof riskProfile]
-                                                        ? "border-amber-500 bg-amber-500"
-                                                        : "border-white/20 bg-transparent"
-                                                )}>
-                                                    {riskProfile[item.key as keyof typeof riskProfile] &&
-                                                        <CheckCircle2 className="h-3 w-3 text-white" />}
+                                                {(company.name || "A")[0].toUpperCase()}
+                                            </div>
+                                            <div>
+                                                <div className="text-[15px] font-semibold text-slate-900">
+                                                    {branding.customName || ui("compliancePortal3", { value1: company.name || "Acme" })}
                                                 </div>
-                                                <div>
-                                                    <div className="text-sm font-semibold text-white">{item.label}</div>
-                                                    <div className="text-xs text-slate-400 mt-0.5">{item.desc}</div>
+                                                <div className="text-sm text-slate-500">
+                                                    {branding.motto || ui("poweredByGrcompliance")}
                                                 </div>
                                             </div>
-                                        ))}
-                                        <div>
-                                            <Label className="text-slate-300 text-sm">Additional context (optional)</Label>
-                                            <Textarea
-                                                className="mt-2 bg-white/5 border-white/10 text-white placeholder:text-slate-500 resize-none"
-                                                placeholder="Any specific compliance requirements, industry regulations, or security concerns..."
-                                                rows={3}
-                                                value={riskProfile.notes}
-                                                onChange={e => setRiskProfile({ ...riskProfile, notes: e.target.value })}
-                                            />
                                         </div>
                                     </div>
                                 </div>
-                            )}
+                            </div>
+                        )}
 
-                            {/* Step 4: Branding */}
-                            {step === 4 && (
-                                <div className="space-y-6">
-                                    <div className="text-center mb-8">
-                                        <div className="inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-pink-500/20 border border-pink-500/30 mb-4">
-                                            <Sparkles className="h-7 w-7 text-pink-400" />
-                                        </div>
-                                        <h1 className="text-3xl font-bold text-white mb-2">White-label branding</h1>
-                                        <p className="text-slate-400">Customise how the workspace appears to {company.name || "your client"}</p>
-                                    </div>
-                                    <div className="bg-white/5 border border-white/10 rounded-2xl p-6 space-y-5">
+                        {/* Step 5: Invite client */}
+                        {step === 5 && (
+                            <div>
+                                <h1 className="text-4xl font-semibold tracking-tight text-slate-900">{ui("inviteYourClientContact")}</h1>
+                                <p className="mt-2 text-lg text-slate-500">
+                                    {ui("theyLlGetAccessToFillInQuestionnaires")}
+                                </p>
+                                <div className={cn("mt-8", cardCls)}>
+                                    <div className="grid gap-6 sm:grid-cols-2">
                                         <div>
-                                            <Label className="text-slate-300 text-sm">Workspace name</Label>
+                                            <Label className={labelCls}>{ui("contactName")}</Label>
                                             <Input
-                                                className="mt-1.5 bg-white/5 border-white/10 text-white placeholder:text-slate-500"
-                                                placeholder={`${company.name || "Acme"} Compliance Portal`}
-                                                value={branding.customName}
-                                                onChange={e => setBranding({ ...branding, customName: e.target.value })}
+                                                className={inputCls}
+                                                placeholder={ui("janeSmith")}
+                                                value={invite.contactName}
+                                                onChange={e => setInvite({ ...invite, contactName: e.target.value })}
                                             />
                                         </div>
                                         <div>
-                                            <Label className="text-slate-300 text-sm">Tagline (optional)</Label>
+                                            <Label className={labelCls}>{ui("contactEmail")}</Label>
                                             <Input
-                                                className="mt-1.5 bg-white/5 border-white/10 text-white placeholder:text-slate-500"
-                                                placeholder="Secure by design. Compliant by default."
-                                                value={branding.motto}
-                                                onChange={e => setBranding({ ...branding, motto: e.target.value })}
+                                                className={inputCls}
+                                                placeholder="jane@acme.com"
+                                                type="email"
+                                                value={invite.contactEmail}
+                                                onChange={e => setInvite({ ...invite, contactEmail: e.target.value })}
                                             />
                                         </div>
-                                        <div>
-                                            <Label className="text-slate-300 text-sm">Accent colour</Label>
-                                            <div className="flex items-center gap-3 mt-2">
-                                                <input
-                                                    type="color"
-                                                    value={branding.accentColor}
-                                                    onChange={e => setBranding({ ...branding, accentColor: e.target.value })}
-                                                    className="h-10 w-10 rounded-lg border border-white/10 bg-transparent cursor-pointer"
-                                                />
-                                                <div className="flex gap-2">
-                                                    {["#6366f1", "#06b6d4", "#10b981", "#f59e0b", "#ef4444", "#8b5cf6"].map(color => (
-                                                        <button
-                                                            key={color}
-                                                            onClick={() => setBranding({ ...branding, accentColor: color })}
-                                                            className={cn(
-                                                                "h-7 w-7 rounded-full border-2 transition-all",
-                                                                branding.accentColor === color ? "border-white scale-110" : "border-transparent"
-                                                            )}
-                                                            style={{ backgroundColor: color }}
-                                                        />
-                                                    ))}
-                                                </div>
-                                                <span className="text-slate-400 text-sm font-mono">{branding.accentColor}</span>
-                                            </div>
-                                        </div>
-
-                                        {/* Preview card */}
-                                        <div className="mt-4 rounded-xl p-4 border border-white/10 bg-white/5">
-                                            <div className="text-xs text-slate-500 uppercase tracking-wider mb-3">Preview</div>
-                                            <div className="flex items-center gap-3">
-                                                <div
-                                                    className="h-9 w-9 rounded-lg flex items-center justify-center font-bold text-white text-sm"
-                                                    style={{ backgroundColor: branding.accentColor }}
-                                                >
-                                                    {(company.name || "A")[0].toUpperCase()}
-                                                </div>
-                                                <div>
-                                                    <div className="text-sm font-bold text-white">
-                                                        {branding.customName || `${company.name || "Acme"} Compliance Portal`}
-                                                    </div>
-                                                    <div className="text-xs text-slate-400">
-                                                        {branding.motto || "Powered by GRCompliance"}
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </div>
                                     </div>
-                                </div>
-                            )}
 
-                            {/* Step 5: Invite client */}
-                            {step === 5 && (
-                                <div className="space-y-6">
-                                    <div className="text-center mb-8">
-                                        <div className="inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-500/20 border border-emerald-500/30 mb-4">
-                                            <Users className="h-7 w-7 text-emerald-400" />
-                                        </div>
-                                        <h1 className="text-3xl font-bold text-white mb-2">Invite your client contact</h1>
-                                        <p className="text-slate-400">They'll get access to fill in questionnaires and sign off on policies</p>
-                                    </div>
-                                    <div className="bg-white/5 border border-white/10 rounded-2xl p-6 space-y-4">
-                                        <div className="grid grid-cols-2 gap-4">
-                                            <div>
-                                                <Label className="text-slate-300 text-sm">Contact Name</Label>
-                                                <Input
-                                                    className="mt-1.5 bg-white/5 border-white/10 text-white placeholder:text-slate-500"
-                                                    placeholder="Jane Smith"
-                                                    value={invite.contactName}
-                                                    onChange={e => setInvite({ ...invite, contactName: e.target.value })}
-                                                />
-                                            </div>
-                                            <div>
-                                                <Label className="text-slate-300 text-sm">Contact Email</Label>
-                                                <Input
-                                                    className="mt-1.5 bg-white/5 border-white/10 text-white placeholder:text-slate-500"
-                                                    placeholder="jane@acme.com"
-                                                    type="email"
-                                                    value={invite.contactEmail}
-                                                    onChange={e => setInvite({ ...invite, contactEmail: e.target.value })}
-                                                />
-                                            </div>
-                                        </div>
-
-                                        <div
-                                            onClick={() => setInvite({ ...invite, sendInvite: !invite.sendInvite })}
-                                            className={cn(
-                                                "flex items-start gap-3 p-4 rounded-xl border-2 cursor-pointer transition-all",
-                                                invite.sendInvite
-                                                    ? "border-emerald-500/50 bg-emerald-500/10"
-                                                    : "border-white/10 bg-white/5"
-                                            )}
-                                        >
-                                            <div className={cn(
-                                                "h-5 w-5 rounded-md border-2 flex items-center justify-center shrink-0 mt-0.5 transition-all",
-                                                invite.sendInvite ? "border-emerald-500 bg-emerald-500" : "border-white/20"
-                                            )}>
-                                                {invite.sendInvite && <CheckCircle2 className="h-3 w-3 text-white" />}
-                                            </div>
-                                            <div>
-                                                <div className="text-sm font-semibold text-white">Send invitation email immediately</div>
-                                                <div className="text-xs text-slate-400 mt-0.5">
-                                                    They'll receive a secure link to access their compliance workspace
-                                                </div>
-                                            </div>
-                                        </div>
-
-                                        <div className="flex items-center gap-3 text-xs text-slate-500 pt-1">
-                                            <Lock className="h-3.5 w-3.5 text-slate-600" />
-                                            <span>Client can only see their own data — your MSP account stays private</span>
-                                        </div>
-
-                                        <button
-                                            onClick={() => setStep(prev => prev + 1)}
-                                            className="w-full text-center text-sm text-slate-400 hover:text-slate-300 py-2 transition-colors"
-                                        >
-                                            Skip for now → set up later
-                                        </button>
-                                    </div>
-                                </div>
-                            )}
-
-                            {/* Step 6: Done */}
-                            {step === 6 && createdClientId && (
-                                <div className="text-center space-y-6">
-                                    <motion.div
-                                        initial={{ scale: 0, opacity: 0 }}
-                                        animate={{ scale: 1, opacity: 1 }}
-                                        transition={{ type: "spring", stiffness: 300, damping: 20 }}
-                                        className="inline-flex h-24 w-24 items-center justify-center rounded-full bg-emerald-500/20 border border-emerald-500/30 mx-auto mb-2"
+                                    <button
+                                        type="button"
+                                        onClick={() => setInvite({ ...invite, sendInvite: !invite.sendInvite })}
+                                        className={cn(
+                                            "flex w-full items-start gap-4 rounded-2xl border p-5 text-left transition-all duration-200",
+                                            invite.sendInvite ? "border-slate-900 bg-slate-50" : "border-slate-200 bg-white hover:border-slate-300"
+                                        )}
                                     >
-                                        <CheckCircle2 className="h-12 w-12 text-emerald-400" />
-                                    </motion.div>
-                                    <h1 className="text-4xl font-bold text-white">Workspace ready! 🎉</h1>
-                                    <p className="text-slate-400 text-lg">
-                                        <strong className="text-white">{company.name}</strong>'s compliance workspace has been provisioned with {selectedFrameworks.length} framework{selectedFrameworks.length !== 1 ? "s" : ""} and ~{totalControls} controls.
-                                    </p>
-
-                                    <div className="grid grid-cols-3 gap-4 my-8">
-                                        {[
-                                            { label: "Frameworks", value: selectedFrameworks.length, icon: Shield },
-                                            { label: "Controls", value: `~${totalControls}`, icon: CheckCircle2 },
-                                            { label: "AI Policies", value: "Auto-generated", icon: Sparkles },
-                                        ].map(stat => (
-                                            <div key={stat.label} className="bg-white/5 border border-white/10 rounded-xl p-4">
-                                                <stat.icon className="h-5 w-5 text-indigo-400 mb-2 mx-auto" />
-                                                <div className="text-xl font-bold text-white">{stat.value}</div>
-                                                <div className="text-xs text-slate-400">{stat.label}</div>
+                                        <div className={cn(
+                                            "mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-all",
+                                            invite.sendInvite ? "border-slate-900 bg-slate-900" : "border-slate-300 bg-white"
+                                        )}>
+                                            {invite.sendInvite && <Check className="h-3 w-3 text-white" strokeWidth={3} />}
+                                        </div>
+                                        <div>
+                                            <div className="text-[15px] font-medium text-slate-900">{ui("sendInvitationEmailImmediately")}</div>
+                                            <div className="mt-0.5 text-sm text-slate-500">
+                                                {ui("theyLlReceiveASecureLinkToAccess")}
                                             </div>
-                                        ))}
+                                        </div>
+                                    </button>
+
+                                    <div className="flex items-center gap-2.5 text-sm text-slate-400">
+                                        <Lock className="h-4 w-4" />
+                                        <span>{ui("clientCanOnlySeeTheirOwnDataYour")}</span>
                                     </div>
 
-                                    <div className="flex gap-3 justify-center">
-                                        <Button
-                                            variant="outline"
-                                            onClick={() => navigate("/clients")}
-                                            className="border-white/10 text-slate-300 hover:bg-white/5"
-                                        >
-                                            Back to clients
-                                        </Button>
-                                        <Button
-                                            onClick={() => navigate(`/clients/${createdClientId}`)}
-                                            className="bg-indigo-600 hover:bg-indigo-700 text-white gap-2 shadow-lg shadow-indigo-500/20"
-                                        >
-                                            <Rocket className="h-4 w-4" />
-                                            Enter workspace
-                                        </Button>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setInvite(prev => ({ ...prev, sendInvite: false }));
+                                            setStep(6);
+                                        }}
+                                        className="w-full text-center text-[15px] text-slate-400 transition-colors hover:text-slate-900"
+                                    >
+                                        {ui("skipForNowSetUpLater")}
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+
+                        {/* Step 6: Review & Confirm */}
+                        {step === 6 && (
+                            <div>
+                                <h1 className="text-4xl font-semibold tracking-tight text-slate-900">{ui("reviewAmpConfirm")}</h1>
+                                <p className="mt-2 text-lg text-slate-500">{ui("doubleCheckEverythingBeforeLaunching")}</p>
+                                <div className={cn("mt-8", cardCls, "space-y-0 p-0")}>
+                                    <div className="flex items-start gap-4 border-b border-slate-100 p-6">
+                                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-100">
+                                            <Building2 className="h-5 w-5 text-slate-700" />
+                                        </div>
+                                        <div>
+                                            <div className="text-[15px] font-medium text-slate-900">{company.name}</div>
+                                            <div className="mt-0.5 text-sm text-slate-500">{company.industry} • {company.employees || 'N/A'} employees</div>
+                                            {company.website && <div className="mt-0.5 text-sm text-slate-400">{company.website}</div>}
+                                        </div>
+                                    </div>
+                                    <div className="flex items-start gap-4 border-b border-slate-100 p-6">
+                                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-100">
+                                            <Shield className="h-5 w-5 text-slate-700" />
+                                        </div>
+                                        <div>
+                                            <div className="text-[15px] font-medium text-slate-900">
+                                                {selectedFrameworks.length} {ui("compliance:chrome.framework")}{selectedFrameworks.length !== 1 ? "s" : ""}
+                                            </div>
+                                            <div className="mt-0.5 text-sm text-slate-500">
+                                                {selectedFrameworks.map(id => FRAMEWORKS.find(f => f.id === id)?.name).join(', ')}
+                                            </div>
+                                            <div className="mt-1 text-sm font-medium text-slate-700">~{totalControls} {ui("controlsWillBeGenerated")}</div>
+                                        </div>
+                                    </div>
+                                    <div className="flex items-start gap-4 border-b border-slate-100 p-6">
+                                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-100">
+                                            <BarChart3 className="h-5 w-5 text-slate-700" />
+                                        </div>
+                                        <div>
+                                            <div className="text-[15px] font-medium text-slate-900">{ui("dashboard:riskProfile")}</div>
+                                            <div className="mt-1.5 flex flex-wrap gap-2">
+                                                {riskProfileReview(riskProfile).map(item => (
+                                                    <span
+                                                        key={item.key}
+                                                        className={cn(
+                                                            "rounded-full px-3 py-1 text-xs font-medium",
+                                                            item.enabled
+                                                                ? "bg-slate-900 text-white"
+                                                                : "bg-slate-100 text-slate-500"
+                                                        )}
+                                                    >
+                                                        {item.label}: {item.enabled ? "On" : ui("off")}
+                                                    </span>
+                                                ))}
+                                            </div>
+                                            {riskProfile.notes.trim() && (
+                                                <div className="mt-2 text-sm text-slate-500">{riskProfile.notes}</div>
+                                            )}
+                                        </div>
+                                    </div>
+                                    <div className="flex items-start gap-4 border-b border-slate-100 p-6">
+                                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-100">
+                                            <Sparkles className="h-5 w-5 text-slate-700" />
+                                        </div>
+                                        <div>
+                                            <div className="text-[15px] font-medium text-slate-900">
+                                                {branding.customName || ui("compliancePortal4", { name: company.name })}
+                                            </div>
+                                            <div className="mt-0.5 text-sm text-slate-500">{branding.motto || 'Default tagline'}</div>
+                                            <div className="mt-2 flex items-center gap-2">
+                                                <div className="h-4 w-4 rounded-full ring-1 ring-slate-200" style={{ backgroundColor: branding.accentColor }} />
+                                                <span className="font-mono text-xs text-slate-400">{branding.accentColor}</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div className="flex items-start gap-4 p-6">
+                                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-100">
+                                            <Users className="h-5 w-5 text-slate-700" />
+                                        </div>
+                                        <div>
+                                            {invite.contactName ? (
+                                                <>
+                                                    <div className="text-[15px] font-medium text-slate-900">{invite.contactName}</div>
+                                                    <div className="mt-0.5 text-sm text-slate-500">{invite.contactEmail}</div>
+                                                    <div className={cn(
+                                                        "mt-1 flex items-center gap-1.5 text-sm",
+                                                        invite.sendInvite ? "text-emerald-600" : "text-slate-500"
+                                                    )}>
+                                                        {invite.sendInvite ? <Check className="h-3.5 w-3.5" /> : null}
+                                                        {invitationReviewStatus(invite.contactName, invite.sendInvite)}
+                                                    </div>
+                                                </>
+                                            ) : (
+                                                <div className="text-sm text-slate-500">{ui("noContactInvitedYet")}</div>
+                                            )}
+                                        </div>
                                     </div>
                                 </div>
-                            )}
-                        </motion.div>
-                    </AnimatePresence>
+                                <div className="mt-4 flex items-center gap-2 text-sm text-slate-400">
+                                    <Info className="h-4 w-4" />
+                                    <span>{ui("youCanAlwaysUpdateTheseSettingsAfterLaunch")}</span>
+                                </div>
+                            </div>
+                        )}
 
-                    {/* Navigation footer (hidden on step 5 skip link and step 6) */}
-                    {step < 6 && (
-                        <div className="flex items-center justify-between mt-8">
-                            <Button
-                                variant="ghost"
-                                onClick={() => setStep(prev => Math.max(1, prev - 1))}
-                                disabled={step === 1}
-                                className="text-slate-400 hover:text-white hover:bg-white/5 gap-2"
+                        {/* Step 7: Done */}
+                        {step === 7 && createdClientId && (
+                            <div className="py-8 text-center">
+                                <motion.div
+                                    initial={{ scale: 0.6, opacity: 0 }}
+                                    animate={{ scale: 1, opacity: 1 }}
+                                    transition={{ type: "spring", stiffness: 260, damping: 20 }}
+                                    className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-emerald-500"
+                                >
+                                    <CheckCircle2 className="h-10 w-10 text-white" />
+                                </motion.div>
+                                <h1 className="mt-8 text-4xl font-semibold tracking-tight text-slate-900">{ui("workspaceReady2")}</h1>
+                                <p className="mx-auto mt-3 max-w-md text-lg text-slate-500">
+                                    <strong className="font-semibold text-slate-900">{company.name}</strong>{ui("sComplianceWorkspaceHasBeenProvisionedWith")} {selectedFrameworks.length} framework{selectedFrameworks.length !== 1 ? "s" : ""} {ui("and3")}{totalControls} {ui("controls")}
+                                </p>
+
+                                <div className="mx-auto mt-10 grid max-w-md grid-cols-3 gap-3">
+                                    {[
+                                        { label: ui("compliance:frameworks"), value: selectedFrameworks.length },
+                                        { label: ui("compliance:controls"), value: `~${totalControls}` },
+                                        { label: ui("aiPolicies"), value: "Auto" },
+                                    ].map(stat => (
+                                        <div key={stat.label} className="rounded-2xl border border-slate-200 bg-white p-5">
+                                            <div className="text-2xl font-semibold tracking-tight text-slate-900">{stat.value}</div>
+                                            <div className="mt-1 text-xs font-medium uppercase tracking-wider text-slate-400">{stat.label}</div>
+                                        </div>
+                                    ))}
+                                </div>
+
+                                <div className="mt-10 flex flex-wrap items-center justify-center gap-3">
+                                    <button
+                                        onClick={() => navigate("/clients")}
+                                        className="h-11 rounded-full border border-slate-300 px-6 text-[15px] font-medium text-slate-900 transition-colors hover:bg-slate-50"
+                                    >
+                                        {ui("backToClients2")}
+                                    </button>
+                                    <button
+                                        onClick={() => navigate(`/clients/${createdClientId}/settings?tab=onboarding`)}
+                                        className="h-11 rounded-full border border-slate-300 px-6 text-[15px] font-medium text-slate-900 transition-colors hover:bg-slate-50"
+                                    >
+                                        {ui("setupEmployeeOnboarding")}
+                                    </button>
+                                    <button
+                                        onClick={() => navigate(`/clients/${createdClientId}`)}
+                                        className="h-11 rounded-full bg-slate-900 px-6 text-[15px] font-medium text-white transition-colors hover:bg-slate-700"
+                                    >
+                                        {ui("enterWorkspace2")}
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+                    </motion.div>
+                </AnimatePresence>
+
+                {/* Footer navigation (hidden on the success step) */}
+                {step < 7 && (
+                    <div className="mt-10 flex items-center justify-between border-t border-slate-100 pt-6">
+                        <button
+                            onClick={() => setStep(prev => Math.max(1, prev - 1))}
+                            disabled={step === 1}
+                            className="flex items-center gap-1.5 text-[15px] text-slate-500 transition-colors hover:text-slate-900 disabled:pointer-events-none disabled:opacity-30"
+                        >
+                            <ArrowLeft className="h-4 w-4" />
+                            {ui("common:common.back")}
+                        </button>
+
+                        {step < 5 ? (
+                            <button
+                                onClick={() => {
+                                    if (!canNext()) {
+                                        toast.error(step === 1 ? ui("pleaseEnterACompanyNameAndSelectAn") : ui("pleaseSelectAtLeastOneFramework"));
+                                        return;
+                                    }
+                                    setStep(prev => prev + 1);
+                                }}
+                                className="flex h-11 items-center gap-2 rounded-full bg-slate-900 px-7 text-[15px] font-medium text-white transition-colors hover:bg-slate-700"
                             >
-                                <ArrowLeft className="h-4 w-4" />
-                                Back
-                            </Button>
-
-                            {step < 5 ? (
-                                <Button
-                                    onClick={() => {
-                                        if (!canNext()) {
-                                            toast.error(step === 1 ? "Please enter a company name and select an industry" : "Please select at least one framework");
-                                            return;
-                                        }
-                                        setStep(prev => prev + 1);
-                                    }}
-                                    className="bg-indigo-600 hover:bg-indigo-700 text-white gap-2 shadow-lg shadow-indigo-500/20"
-                                >
-                                    Continue
-                                    <ArrowRight className="h-4 w-4" />
-                                </Button>
-                            ) : (
-                                <Button
-                                    onClick={handleLaunch}
-                                    disabled={isProcessing}
-                                    className="bg-emerald-600 hover:bg-emerald-700 text-white gap-2 shadow-lg shadow-emerald-500/20 min-w-[160px]"
-                                >
-                                    {isProcessing ? (
-                                        <>
-                                            <Loader2 className="h-4 w-4 animate-spin" />
-                                            Launching...
-                                        </>
-                                    ) : (
-                                        <>
-                                            <Rocket className="h-4 w-4" />
-                                            Launch workspace
-                                        </>
-                                    )}
-                                </Button>
-                            )}
-                        </div>
-                    )}
-                </div>
+                                {ui("continue")}
+                                <ArrowRight className="h-4 w-4" />
+                            </button>
+                        ) : step === 5 ? (
+                            <button
+                                onClick={() => setStep(6)}
+                                className="flex h-11 items-center gap-2 rounded-full bg-slate-900 px-7 text-[15px] font-medium text-white transition-colors hover:bg-slate-700"
+                            >
+                                {ui("continueToReview")}
+                                <ArrowRight className="h-4 w-4" />
+                            </button>
+                        ) : (
+                            <button
+                                onClick={handleLaunch}
+                                disabled={isProcessing}
+                                className="flex h-11 min-w-[170px] items-center justify-center gap-2 rounded-full bg-slate-900 px-7 text-[15px] font-medium text-white transition-colors hover:bg-slate-700 disabled:opacity-60"
+                            >
+                                {isProcessing ? (
+                                    <>
+                                        <Loader2 className="h-4 w-4 animate-spin" />
+                                        {ui("launching")}
+                                    </>
+                                ) : (
+                                    <>
+                                        <Rocket className="h-4 w-4" />
+                                        {ui("launchWorkspace2")}
+                                    </>
+                                )}
+                            </button>
+                        )}
+                    </div>
+                )}
             </div>
-        </div>
+        </DashboardLayout>
     );
 }

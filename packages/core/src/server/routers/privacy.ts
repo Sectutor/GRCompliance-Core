@@ -1,3 +1,4 @@
+import { uiText, chromeLocale } from "@/i18n/chromeLocale";
 
 import { z } from "zod";
 import {
@@ -8,11 +9,20 @@ import {
     employees,
     privacyAssessments,
     remediationTasks,
+    dataProtImpactAssessments,
+    internationalTransfers,
+    dataBreaches,
+    vendors,
+    vendorContracts,
+    aiSystems,
+    incidents,
     InsertProcessDataFlow
 } from "../../schema";
 import { getDb } from "../../db";
 import { eq, and, desc, count, sql, like } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
+import { logActivity } from "../../lib/audit";
+import { checkClientEditor } from "../trpc";
 
 export const createPrivacyRouter = (t: any, clientProcedure: any) => {
     return t.router({
@@ -27,7 +37,7 @@ export const createPrivacyRouter = (t: any, clientProcedure: any) => {
                 if (!clientId) {
                     throw new TRPCError({
                         code: "UNAUTHORIZED",
-                        message: "Client ID required. Please ensure you are authenticated with a valid client."
+                        message: uiText(chromeLocale(), "clientIdRequiredPleaseEnsureYouAreAuthenticated")
                     });
                 }
 
@@ -125,7 +135,7 @@ export const createPrivacyRouter = (t: any, clientProcedure: any) => {
                 const clientId = ctx.clientId || input?.clientId;
                 console.log(`[PrivacyRouter] getInventory. ctx.clientId: ${ctx.clientId}, input.clientId: ${input?.clientId}, final: ${clientId}`);
 
-                if (!clientId) throw new TRPCError({ code: "BAD_REQUEST", message: "Client ID required" });
+                if (!clientId) throw new TRPCError({ code: "BAD_REQUEST", message: uiText(chromeLocale(), "clientIdRequired") });
 
                 return await db
                     .select()
@@ -160,7 +170,7 @@ export const createPrivacyRouter = (t: any, clientProcedure: any) => {
                 const db = await getDb();
                 const clientId = ctx.clientId || input.clientId;
 
-                if (!clientId) throw new TRPCError({ code: "BAD_REQUEST", message: "Client ID required" });
+                if (!clientId) throw new TRPCError({ code: "BAD_REQUEST", message: uiText(chromeLocale(), "clientIdRequired") });
 
                 const [asset] = await db.insert(assets).values({
                     clientId,
@@ -241,7 +251,7 @@ export const createPrivacyRouter = (t: any, clientProcedure: any) => {
                 });
 
                 if (!existing) {
-                    throw new TRPCError({ code: "NOT_FOUND", message: "Asset not found" });
+                    throw new TRPCError({ code: "NOT_FOUND", message: uiText(chromeLocale(), "assetNotFound") });
                 }
 
                 await db
@@ -311,7 +321,7 @@ export const createPrivacyRouter = (t: any, clientProcedure: any) => {
                 const process = await db.query.businessProcesses.findFirst({
                     where: and(eq(businessProcesses.id, input.processId), eq(businessProcesses.clientId, ctx.clientId))
                 });
-                if (!process) throw new TRPCError({ code: "FORBIDDEN", message: "Invalid Process ID" });
+                if (!process) throw new TRPCError({ code: "FORBIDDEN", message: uiText(chromeLocale(), "invalidProcessId") });
 
                 await db.insert(processDataFlows).values({
                     processId: input.processId,
@@ -362,7 +372,7 @@ export const createPrivacyRouter = (t: any, clientProcedure: any) => {
                 const db = await getDb();
                 const clientId = ctx.clientId || input?.clientId;
 
-                if (!clientId) throw new TRPCError({ code: "BAD_REQUEST", message: "Client ID required" });
+                if (!clientId) throw new TRPCError({ code: "BAD_REQUEST", message: uiText(chromeLocale(), "clientIdRequired") });
 
                 const flows = await db
                     .select({
@@ -388,7 +398,7 @@ export const createPrivacyRouter = (t: any, clientProcedure: any) => {
                 const clientId = ctx.clientId || input?.clientId;
                 console.log(`[PrivacyRouter] getDsarRequests. ctx.clientId: ${ctx.clientId}, input.clientId: ${input?.clientId}, final: ${clientId}`);
 
-                if (!clientId) throw new TRPCError({ code: "BAD_REQUEST", message: "Client ID required" });
+                if (!clientId) throw new TRPCError({ code: "BAD_REQUEST", message: uiText(chromeLocale(), "clientIdRequired") });
 
                 return await db
                     .select()
@@ -404,7 +414,7 @@ export const createPrivacyRouter = (t: any, clientProcedure: any) => {
                 const clientId = ctx.clientId || input?.clientId;
                 console.log(`[PrivacyRouter] getDsarRequest. ctx.clientId: ${ctx.clientId}, input.id: ${input.id}, clientId: ${clientId}`);
 
-                if (!clientId) throw new TRPCError({ code: "BAD_REQUEST", message: "Client ID required" });
+                if (!clientId) throw new TRPCError({ code: "BAD_REQUEST", message: uiText(chromeLocale(), "clientIdRequired") });
 
                 const req = await db.query.dsarRequests.findFirst({
                     where: and(eq(dsarRequests.id, input.id), eq(dsarRequests.clientId, clientId))
@@ -430,12 +440,17 @@ export const createPrivacyRouter = (t: any, clientProcedure: any) => {
                     const clientId = ctx.clientId || input?.clientId;
                     console.log(`[PrivacyRouter] createDsarRequest. ctx.clientId: ${ctx.clientId}, input.clientId: ${input?.clientId}, final: ${clientId}`);
 
-                    if (!clientId) throw new TRPCError({ code: "BAD_REQUEST", message: "Client ID required" });
+                    if (!clientId) throw new TRPCError({ code: "BAD_REQUEST", message: uiText(chromeLocale(), "clientIdRequired") });
 
                     // Generate ID
                     const year = new Date().getFullYear();
                     const randomPart = Math.floor(Math.random() * 10000).toString().padStart(4, '0');
                     const requestId = `DSAR-${year}-${randomPart}`;
+
+                    const parsedAssigneeId = input.assignedTo ? parseInt(input.assignedTo, 10) : NaN;
+                    const assigneeId = Number.isFinite(parsedAssigneeId) && parsedAssigneeId > 0
+                        ? parsedAssigneeId
+                        : (ctx.user?.id ?? null);
 
                     await db.insert(dsarRequests).values({
                         clientId: clientId,
@@ -447,6 +462,7 @@ export const createPrivacyRouter = (t: any, clientProcedure: any) => {
                         dueDate: input.dueDate ? new Date(input.dueDate) : null,
                         submissionMethod: input.submissionMethod ?? 'manual',
                         priority: input.priority ?? 'medium',
+                        assigneeId,
                         status: 'New',
                         auditLog: [{
                             action: 'created',
@@ -461,7 +477,7 @@ export const createPrivacyRouter = (t: any, clientProcedure: any) => {
                     console.error("[PrivacyRouter] createDsarRequest error:", error);
                     throw new TRPCError({
                         code: "INTERNAL_SERVER_ERROR",
-                        message: `Failed to create DSAR request: ${error.message}`
+                        message: `Failed to create DSAR request: ${error.message || uiText(chromeLocale(), "pleaseTryAgain")}`
                     });
                 }
             }),
@@ -473,6 +489,7 @@ export const createPrivacyRouter = (t: any, clientProcedure: any) => {
                 verificationStatus: z.string().optional(),
                 resolutionNotes: z.string().optional(),
                 assignedTo: z.any().optional(), // Can be string or number depending on UI
+                purgeChecklist: z.array(z.number()).optional(), // Asset ids confirmed extracted/erased
             }))
             .mutation(async ({ ctx, input }: any) => {
                 const db = await getDb();
@@ -508,6 +525,12 @@ export const createPrivacyRouter = (t: any, clientProcedure: any) => {
 
                 if (input.resolutionNotes !== undefined) {
                     updateData.resolutionNotes = input.resolutionNotes;
+                    auditEntry.details += 'Resolution notes updated. ';
+                }
+
+                if (input.purgeChecklist !== undefined) {
+                    updateData.purgeChecklist = input.purgeChecklist;
+                    auditEntry.details += `Purge checklist updated (${input.purgeChecklist.length} assets confirmed). `;
                 }
 
                 if (input.assignedTo !== undefined) {
@@ -559,6 +582,27 @@ export const createPrivacyRouter = (t: any, clientProcedure: any) => {
                 return { success: true };
             }),
 
+        deleteDsarRequest: clientProcedure.use(checkClientEditor)
+            .input(z.object({ id: z.number() }))
+            .mutation(async ({ ctx, input }: any) => {
+                const db = await getDb();
+                const existing = await db.query.dsarRequests.findFirst({
+                    where: and(eq(dsarRequests.id, input.id), eq(dsarRequests.clientId, ctx.clientId))
+                });
+                if (!existing) throw new TRPCError({ code: "NOT_FOUND" });
+
+                await db.delete(dsarRequests).where(eq(dsarRequests.id, input.id));
+                await logActivity({
+                    userId: ctx.user?.id,
+                    clientId: ctx.clientId,
+                    action: "delete",
+                    entityType: "dsar",
+                    entityId: input.id,
+                    details: { requestId: existing.requestId }
+                });
+                return { success: true };
+            }),
+
         // Stats for Dashboard
         getPrivacyStats: clientProcedure
             .input(z.object({ clientId: z.number().optional() }))
@@ -567,7 +611,7 @@ export const createPrivacyRouter = (t: any, clientProcedure: any) => {
                 const clientId = ctx.clientId || input?.clientId;
                 console.log(`[PrivacyRouter] getPrivacyStats. ctx.clientId: ${ctx.clientId}, input.clientId: ${input?.clientId}, final: ${clientId}`);
 
-                if (!clientId) throw new TRPCError({ code: "BAD_REQUEST", message: "Client ID required" });
+                if (!clientId) throw new TRPCError({ code: "BAD_REQUEST", message: uiText(chromeLocale(), "clientIdRequired") });
 
                 // Count personal data assets
                 const [piiAssets] = await db
@@ -581,9 +625,38 @@ export const createPrivacyRouter = (t: any, clientProcedure: any) => {
                     .from(dsarRequests)
                     .where(and(eq(dsarRequests.clientId, clientId), sql`status NOT IN ('Completed', 'Rejected')`));
 
+                // Counts from the relational privacy tables (single source of truth
+                // for DPIA / transfers / breaches — mirrors the REST v1 API)
+                const [dpiaTotal] = await db
+                    .select({ count: count() })
+                    .from(dataProtImpactAssessments)
+                    .where(eq(dataProtImpactAssessments.clientId, clientId));
+
+                const [openDpia] = await db
+                    .select({ count: count() })
+                    .from(dataProtImpactAssessments)
+                    .where(and(
+                        eq(dataProtImpactAssessments.clientId, clientId),
+                        sql`status IN ('draft', 'in_progress', 'under_review')`
+                    ));
+
+                const [transferCount] = await db
+                    .select({ count: count() })
+                    .from(internationalTransfers)
+                    .where(eq(internationalTransfers.clientId, clientId));
+
+                const [breachCount] = await db
+                    .select({ count: count() })
+                    .from(dataBreaches)
+                    .where(and(eq(dataBreaches.clientId, clientId), sql`status != 'closed'`));
+
                 return {
                     piiAssetCount: piiAssets?.count ?? 0,
-                    activeDsarCount: activeDsar?.count ?? 0
+                    activeDsarCount: activeDsar?.count ?? 0,
+                    dpiaCount: dpiaTotal?.count ?? 0,
+                    openDpiaCount: openDpia?.count ?? 0,
+                    transferCount: transferCount?.count ?? 0,
+                    breachCount: breachCount?.count ?? 0
                 };
             }),
         // ==================== ASSESSMENTS ====================
@@ -596,7 +669,7 @@ export const createPrivacyRouter = (t: any, clientProcedure: any) => {
             .query(async ({ ctx, input }: any) => {
                 const db = await getDb();
                 const clientId = ctx.clientId || input?.clientId;
-                if (!clientId) throw new TRPCError({ code: "BAD_REQUEST", message: "Client ID required" });
+                if (!clientId) throw new TRPCError({ code: "BAD_REQUEST", message: uiText(chromeLocale(), "clientIdRequired") });
 
                 if (input.typePrefix) {
                     return await db.select()
@@ -624,7 +697,7 @@ export const createPrivacyRouter = (t: any, clientProcedure: any) => {
                 const clientId = ctx.clientId || input?.clientId;
                 console.log(`[PrivacyRouter] getAssessment. ctx.clientId: ${ctx.clientId}, input.clientId: ${input?.clientId}, final: ${clientId}, type: ${input.type}`);
 
-                if (!clientId) throw new TRPCError({ code: "BAD_REQUEST", message: "Client ID required" });
+                if (!clientId) throw new TRPCError({ code: "BAD_REQUEST", message: uiText(chromeLocale(), "clientIdRequired") });
 
                 const assessment = await db.query.privacyAssessments.findFirst({
                     where: and(
@@ -656,7 +729,7 @@ export const createPrivacyRouter = (t: any, clientProcedure: any) => {
                     const assessmentClientId = ctx.clientId || input?.clientId;
                     console.log(`[PrivacyRouter] saveAssessment. ctx.clientId: ${ctx.clientId}, input.clientId: ${input?.clientId}, final: ${assessmentClientId}`);
 
-                    if (!assessmentClientId) throw new TRPCError({ code: "BAD_REQUEST", message: "Client ID required" });
+                    if (!assessmentClientId) throw new TRPCError({ code: "BAD_REQUEST", message: uiText(chromeLocale(), "clientIdRequired") });
 
                     const existing = await db.query.privacyAssessments.findFirst({
                         where: and(
@@ -686,36 +759,36 @@ export const createPrivacyRouter = (t: any, clientProcedure: any) => {
 
                     // --- TASK INTEGRATION ---
                     // Automatically create remediation tasks for "No" or "Partial" answers
+                    // (case-insensitive: UI checklists save lowercase values)
                     console.log("[PrivacyRouter] Checking for gaps to create tasks...");
-                    const gapEntries = Object.entries(input.responses).filter(
-                        ([_, res]: [string, any]) => res.answer === "No" || res.answer === "Partial"
-                    );
+                    if (input.responses && typeof input.responses === 'object') {
+                        const gapEntries = Object.entries(input.responses).filter(
+                            ([_, res]: [string, any]) => res && typeof res === 'object' && ['no', 'partial'].includes(String(res.answer || '').toLowerCase())
+                        );
 
-                    if (gapEntries.length > 0) {
-                        // Check for existing tasks to avoid duplicates? 
-                        // For simplicity, we'll search by title pattern for now.
-                        for (const [qId, res] of gapEntries as [string, any][]) {
-                            const taskTitle = `[Privacy Gap - ${input.type.toUpperCase()}] Resolve ${qId}`;
+                        if (gapEntries.length > 0) {
+                            for (const [qId, res] of gapEntries as [string, any][]) {
+                                const taskTitle = `[Privacy Gap - ${input.type.toUpperCase()}] Resolve ${qId}`;
 
-                            // Check if task already exists
-                            const existingTask = await db.query.remediationTasks.findFirst({
-                                where: and(
-                                    eq(remediationTasks.clientId, assessmentClientId),
-                                    eq(remediationTasks.title, taskTitle),
-                                    sql`status NOT IN ('resolved', 'closed')`
-                                )
-                            });
-
-                            if (!existingTask) {
-                                console.log(`[PrivacyRouter] Creating task for gap: ${qId}`);
-                                await db.insert(remediationTasks).values({
-                                    clientId: assessmentClientId,
-                                    title: taskTitle,
-                                    description: `Privacy gap identified in ${input.type} assessment for question ${qId}.\n\nNotes: ${res.notes || 'No notes provided'}.`,
-                                    priority: res.answer === "No" ? "high" : "medium",
-                                    status: "open",
-                                    dueDate: res.dueDate ? new Date(res.dueDate) : new Date(Date.now() + 14 * 24 * 60 * 60 * 1000) // 14 days default
+                                const existingTask = await db.query.remediationTasks.findFirst({
+                                    where: and(
+                                        eq(remediationTasks.clientId, assessmentClientId),
+                                        eq(remediationTasks.title, taskTitle),
+                                        sql`status NOT IN ('resolved', 'closed')`
+                                    )
                                 });
+
+                                if (!existingTask) {
+                                    console.log(`[PrivacyRouter] Creating task for gap: ${qId}`);
+                                    await db.insert(remediationTasks).values({
+                                        clientId: assessmentClientId,
+                                        title: taskTitle,
+                                        description: `Privacy gap identified in ${input.type} assessment for question ${qId}.\n\nNotes: ${res.notes || 'No notes provided'}.`,
+                                        priority: String(res.answer).toLowerCase() === 'no' ? "high" : "medium",
+                                        status: "open",
+                                        dueDate: res.dueDate ? new Date(res.dueDate) : new Date(Date.now() + 14 * 24 * 60 * 60 * 1000)
+                                    });
+                                }
                             }
                         }
                     }
@@ -725,9 +798,217 @@ export const createPrivacyRouter = (t: any, clientProcedure: any) => {
                     console.error("Error saving assessment:", e);
                     throw new TRPCError({
                         code: "INTERNAL_SERVER_ERROR",
-                        message: `Failed to save: ${e.message}`
+                        message: `Failed to save privacy assessment: ${e.message || uiText(chromeLocale(), "pleaseTryAgain")}`
                     });
                 }
+            }),
+
+        deleteAssessment: clientProcedure.use(checkClientEditor)
+            .input(z.object({
+                clientId: z.number(),
+                id: z.number()
+            }))
+            .mutation(async ({ input }: { input: any }) => {
+                const db = await getDb();
+                await db.delete(privacyAssessments)
+                    .where(and(
+                        eq(privacyAssessments.id, input.id),
+                        eq(privacyAssessments.clientId, input.clientId)
+                    ));
+                return { success: true };
+            }),
+
+        // ==================== PRIVACY & GDPR CROSS-MODULE ECOSYSTEM ====================
+
+        getPrivacyEcosystem: clientProcedure
+            .input(z.object({ clientId: z.number() }))
+            .query(async ({ ctx, input }: any) => {
+                const db = await getDb();
+                const clientId = ctx.clientId || input.clientId;
+                if (!clientId) throw new TRPCError({ code: "BAD_REQUEST", message: uiText(chromeLocale(), "clientIdRequired") });
+
+                const [
+                    clientVendors,
+                    clientContracts,
+                    clientAiSystems,
+                    clientDpias,
+                    clientBreaches,
+                    clientIncidents,
+                    clientFlows,
+                    clientTransfers,
+                ] = await Promise.all([
+                    db.select().from(vendors).where(eq(vendors.clientId, clientId)),
+                    db.select().from(vendorContracts).where(eq(vendorContracts.clientId, clientId)),
+                    db.select().from(aiSystems).where(eq(aiSystems.clientId, clientId)),
+                    db.select().from(dataProtImpactAssessments).where(eq(dataProtImpactAssessments.clientId, clientId)),
+                    db.select().from(dataBreaches).where(eq(dataBreaches.clientId, clientId)).orderBy(desc(dataBreaches.createdAt)),
+                    db.select().from(incidents).where(eq(incidents.clientId, clientId)),
+                    db.select().from(processDataFlows).where(eq(processDataFlows.clientId, clientId)),
+                    db.select().from(internationalTransfers).where(eq(internationalTransfers.clientId, clientId)),
+                ]);
+
+                // 1. Subprocessor / Vendor Art. 28 DPA coverage
+                const signedVendorIds = new Set(
+                    clientContracts
+                        .filter((c) => String(c.dpaStatus || "").toLowerCase() === "signed")
+                        .map((c) => c.vendorId)
+                );
+                const dataProcessingVendors = clientVendors.filter((v) => {
+                    const access = String(v.dataAccess || "").toLowerCase();
+                    const hasCats = Array.isArray(v.dataCategories) && v.dataCategories.length > 0;
+                    const active = String(v.status || "Active").toLowerCase() !== "offboarded";
+                    return active && (hasCats || access === "restricted" || access === "confidential" || v.usesAi || v.isAiService);
+                });
+                const missingDpaVendors = dataProcessingVendors
+                    .filter((v) => !signedVendorIds.has(v.id))
+                    .map((v) => ({
+                        id: v.id,
+                        name: v.name,
+                        criticality: v.criticality || "Medium",
+                        dataAccess: v.dataAccess || "Confidential",
+                        usesAi: Boolean(v.usesAi || v.isAiService),
+                    }));
+
+                // 2. AI Systems requiring GDPR Art. 35 DPIA
+                const dpiaAiIds = new Set(clientDpias.map((d) => d.aiSystemId).filter((id): id is number => id != null));
+                const aiSystemsMissingDpia = clientAiSystems
+                    .filter((ai) => !dpiaAiIds.has(ai.id))
+                    .map((ai) => ({
+                        id: ai.id,
+                        name: ai.name,
+                        riskLevel: ai.riskLevel || "medium",
+                        euAiActClass: ai.euAiActClass || "not_applicable",
+                        owner: ai.owner || "Unassigned",
+                    }));
+
+                // 3. GDPR Art. 33 72-hour Breach Notification Clocks + Incident Link
+                const incidentByBreachId = new Map<number, number>();
+                for (const inc of clientIncidents) {
+                    if (inc.dataBreachId) incidentByBreachId.set(inc.dataBreachId, inc.id);
+                }
+                const nowMs = Date.now();
+                const openBreachClocks = clientBreaches
+                    .filter((b) => !b.dateReportedToDpa)
+                    .map((b) => {
+                        const detectedMs = b.dateDetected
+                            ? new Date(b.dateDetected).getTime()
+                            : b.createdAt
+                                ? new Date(b.createdAt).getTime()
+                                : nowMs;
+                        const hoursElapsed = Math.max(0, Math.round(((nowMs - detectedMs) / 3600000) * 10) / 10);
+                        const hoursRemaining72h = Math.round((72 - hoursElapsed) * 10) / 10;
+                        return {
+                            id: b.id,
+                            description: b.description,
+                            dateDetected: b.dateDetected || b.createdAt,
+                            hoursElapsed,
+                            hoursRemaining72h,
+                            isOverdue72h: hoursRemaining72h < 0,
+                            linkedIncidentId: incidentByBreachId.get(b.id) ?? null,
+                        };
+                    });
+
+                return {
+                    subprocessors: {
+                        total: dataProcessingVendors.length,
+                        signedDpaCount: dataProcessingVendors.length - missingDpaVendors.length,
+                        missingDpaCount: missingDpaVendors.length,
+                        missingDpaVendors: missingDpaVendors.slice(0, 8),
+                    },
+                    aiDpia: {
+                        totalAiSystems: clientAiSystems.length,
+                        coveredCount: clientAiSystems.length - aiSystemsMissingDpia.length,
+                        missingCount: aiSystemsMissingDpia.length,
+                        missingSystems: aiSystemsMissingDpia.slice(0, 8),
+                    },
+                    breachClocks: {
+                        totalBreaches: clientBreaches.length,
+                        openUnreportedCount: openBreachClocks.length,
+                        overdue72hCount: openBreachClocks.filter((b) => b.isOverdue72h).length,
+                        openBreaches: openBreachClocks.slice(0, 6),
+                    },
+                    ropaSummary: {
+                        dataFlowsCount: clientFlows.length,
+                        crossBorderFlowsCount: clientFlows.filter((f) => f.isCrossBorder).length,
+                        internationalTransfersCount: clientTransfers.length,
+                        totalDpias: clientDpias.length,
+                    },
+                };
+            }),
+
+        triggerDpiaForAiSystem: clientProcedure.use(checkClientEditor)
+            .input(z.object({
+                clientId: z.number(),
+                aiSystemId: z.number(),
+            }))
+            .mutation(async ({ ctx, input }: any) => {
+                const db = await getDb();
+                const clientId = ctx.clientId || input.clientId;
+                const [ai] = await db.select().from(aiSystems).where(and(eq(aiSystems.id, input.aiSystemId), eq(aiSystems.clientId, clientId)));
+                if (!ai) {
+                    throw new TRPCError({ code: "NOT_FOUND", message: "AI System not found" });
+                }
+
+                const [existing] = await db.select().from(dataProtImpactAssessments).where(
+                    and(eq(dataProtImpactAssessments.clientId, clientId), eq(dataProtImpactAssessments.aiSystemId, ai.id))
+                );
+                if (existing) {
+                    return { dpia: existing, alreadyExisted: true };
+                }
+
+                const [created] = await db.insert(dataProtImpactAssessments).values({
+                    clientId,
+                    aiSystemId: ai.id,
+                    title: `GDPR Art. 35 DPIA — ${ai.name}`,
+                    description: `Automated Data Protection Impact Assessment triggered for AI System "${ai.name}" (${ai.type || "AI/ML"}, risk: ${ai.riskLevel || "medium"}, EU AI Act: ${ai.euAiActClass || "not_applicable"}). Purpose: ${ai.purpose || ai.description || "To be documented"}.`,
+                    scope: `Automated decision-making / profiling and personal data processing within ${ai.name}. Deployment context: ${ai.deploymentContext || "Production"}. Data sensitivity: ${ai.dataSensitivity || "Confidential"}.`,
+                    identifiedRisks: "1. Automated profiling or bias affecting data subjects (GDPR Art. 22).\n2. Unauthorized personal data leakage into model prompts/training.\n3. Lack of transparency/explainability for affected individuals.",
+                    mitigationMeasures: "1. Enforce human-in-the-loop oversight and opt-out controls.\n2. Apply PII redaction and zero-retention provider agreements (DPA).\n3. Publish privacy notice disclosures and conduct periodic bias/accuracy reviews.",
+                    status: "draft",
+                }).returning();
+
+                return { dpia: created, alreadyExisted: false };
+            }),
+
+        escalateBreachToIncident: clientProcedure.use(checkClientEditor)
+            .input(z.object({
+                clientId: z.number(),
+                breachId: z.number(),
+            }))
+            .mutation(async ({ ctx, input }: any) => {
+                const db = await getDb();
+                const clientId = ctx.clientId || input.clientId;
+                const [breach] = await db.select().from(dataBreaches).where(and(eq(dataBreaches.id, input.breachId), eq(dataBreaches.clientId, clientId)));
+                if (!breach) {
+                    throw new TRPCError({ code: "NOT_FOUND", message: "Data breach record not found" });
+                }
+
+                const [existingInc] = await db.select().from(incidents).where(
+                    and(eq(incidents.clientId, clientId), eq(incidents.dataBreachId, breach.id))
+                );
+                if (existingInc) {
+                    return { incident: existingInc, alreadyExisted: true };
+                }
+
+                const awareDate = breach.dateDetected ? new Date(breach.dateDetected) : new Date();
+                const [createdInc] = await db.insert(incidents).values({
+                    clientId,
+                    title: `[GDPR Art. 33 Breach] ${String(breach.description || "Personal Data Breach").slice(0, 180)}`,
+                    description: `Escalated from Privacy Data Breach #${breach.id}.\n\nEffects: ${breach.effects || "Under investigation"}\nRemedial Actions: ${breach.remedialActions || "Pending"}`,
+                    severity: "high",
+                    status: "open",
+                    isSignificant: true,
+                    awareAt: awareDate,
+                    detectedAt: awareDate,
+                    dataBreachId: breach.id,
+                    cause: "data_breach",
+                    playbookLog: [{
+                        at: new Date().toISOString(),
+                        note: `Escalated from GDPR Data Breach #${breach.id} to Incident Response with 72h Supervisory Authority notification clock.`,
+                    }],
+                }).returning();
+
+                return { incident: createdInc, alreadyExisted: false };
             }),
     });
 };

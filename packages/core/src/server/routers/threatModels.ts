@@ -1,4 +1,4 @@
-import { uiText, chromeLocale } from "../../i18n/chromeLocale";
+import { uiText, chromeLocale } from "@/i18n/chromeLocale";
 
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
@@ -8,15 +8,7 @@ import { eq, and, desc, or, inArray, sql } from "drizzle-orm";
 import { threatComponentClientId, threatFlowClientId, threatModelClientId } from "../recordOwners";
 import { recordProcedure } from "../trpc";
 import { bindRecordWorkspace } from "../workspaceAccess";
-function buildTenantUploadKey(clientId: number, filename: string, folder: unknown, unique: string): string {
-    const segment = String(folder || "uploads").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64) || "uploads";
-    const safeFilename = String(filename || "file")
-        .replace(/[/\\:*?"<>|]/g, "_")
-        .replace(/\.\./g, "")
-        .replace(/^\.+/, "")
-        .substring(0, 255) || "file";
-    return `clients/${clientId}/${segment}/${unique}-${safeFilename}`;
-}
+import { buildTenantUploadKey } from "../httpAccess";
 import { storagePut } from "../../storage";
 import { logActivity } from "../../lib/audit";
 import {
@@ -1345,7 +1337,7 @@ export const createThreatModelsRouter = (t: any, clientProcedure: any) => {
 Return STRICT JSON ONLY with keys:
 {
   "suggestedModelName": "concise name",
-  "suggestedMethodology": "STRIDE | PASTA | LINDDUN | MITRE_ATTACK | OWASP_LLM | OWASP_AGENTIC | MITRE_ATLAS | STRIDE_DREAD | TRIKE | PLOT4AI",
+  "suggestedMethodology": "STRIDE | PASTA | LINDDUN | MITRE_ATTACK | OWASP_LLM | OWASP_AGENTIC | MITRE_ATLAS | STRIDE_DREAD | TRIKE | PLOT4AI | MAESTRO | STRIDE_AI | GOOGLE_SAIF | NIST_AI_100_2 | OWASP_AISVS",
   "summary": "1-2 sentence architectural summary",
   "components": [
     { "tempId": "b1", "name": "Cloud VPC", "type": "Trust Boundary", "zone": "Private VPC", "description": "..." },

@@ -10,7 +10,7 @@ import { Button } from "@complianceos/ui/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@complianceos/ui/ui/tabs";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@complianceos/ui/ui/card";
 import { Badge } from "@complianceos/ui/ui/badge";
-import { AlertTriangle, ArrowLeft, ArrowRight, Bot, Building2, CheckCircle2, ExternalLink, FileCheck2, FileText, FolderKanban, Github, Layers, Link2, ListChecks, ListTodo, Pencil, Plus, Rocket, Server, Shield, ShieldAlert, Sparkles, Trash2 } from "lucide-react";
+import { AlertTriangle, ArrowLeft, ArrowRight, Bot, Building2, CheckCircle2, ExternalLink, FileCheck2, FileCode2, FileText, FolderKanban, Github, Layers, Link2, ListChecks, ListTodo, Package, Pencil, Plus, Rocket, Server, Shield, ShieldAlert, Sparkles, Trash2, Upload } from "lucide-react";
 import { Input } from "@complianceos/ui/ui/input";
 import { Label } from "@complianceos/ui/ui/label";
 import { Textarea } from "@complianceos/ui/ui/textarea";
@@ -84,6 +84,7 @@ export const ProjectDetail = () => {
     const generateDfdFromSpecMutation = trpc.threatModels.generateDfdFromSpec.useMutation();
     const bulkUpdateRiskStatusMutation = trpc.devProjects.bulkUpdateRiskStatus.useMutation();
     const completeLaunchSignOffMutation = trpc.devProjects.completeLaunchSignOff.useMutation();
+    const ingestProjectSbomMutation = trpc.devProjects.ingestProjectSbom.useMutation();
 
     const { data: ecosystem, refetch: refetchEcosystem } = trpc.devProjects.getCrossModuleContext.useQuery(
         { clientId: clientId || 0, devProjectId: projectId },
@@ -102,11 +103,54 @@ export const ProjectDetail = () => {
     const [launchAcceptanceRationale, setLaunchAcceptanceRationale] = useState("");
     const [launchNotes, setLaunchNotes] = useState("");
     const [launchCompleteModels, setLaunchCompleteModels] = useState(true);
+    const [sbomJsonInput, setSbomJsonInput] = useState("");
+    const [sbomAutoMitigate, setSbomAutoMitigate] = useState(true);
+    const [sbomCreateCveRisks, setSbomCreateCveRisks] = useState(false);
+    const [lastSbomResult, setLastSbomResult] = useState<any | null>(null);
 
     const launchSignOffEvidence = React.useMemo(
         () => (ecosystem?.projectEvidence || []).find((ev: any) => ev.evidenceId === `LAUNCH-APP-${projectId}`),
         [ecosystem?.projectEvidence, projectId]
     );
+
+    const projectSbomEvidence = React.useMemo(
+        () => (ecosystem?.projectEvidence || []).find((ev: any) => ev.evidenceId === `SBOM-APP-${projectId}`),
+        [ecosystem?.projectEvidence, projectId]
+    );
+
+    const handleSbomFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+            setSbomJsonInput(String(reader.result || ""));
+            toast.success(`Loaded ${file.name}`);
+        };
+        reader.readAsText(file);
+    };
+
+    const handleIngestProjectSbom = async () => {
+        if (!clientId || !projectId || !sbomJsonInput.trim()) {
+            toast.error("Paste or upload a CycloneDX / SPDX JSON SBOM first");
+            return;
+        }
+        try {
+            const res = await ingestProjectSbomMutation.mutateAsync({
+                clientId,
+                devProjectId: projectId,
+                sbomJson: sbomJsonInput.trim(),
+                autoMitigateSupplyChainRisks: sbomAutoMitigate,
+                createCveRisks: sbomCreateCveRisks,
+            });
+            setLastSbomResult(res);
+            await Promise.all([refetchRisks(), refetchEcosystem(), refetchMappings()]);
+            toast.success(
+                `Recorded ${res.evidenceCode} (${res.summary.totalComponents} components${res.mitigatedSupplyChainRisks > 0 ? ` · ${res.mitigatedSupplyChainRisks} risks mitigated` : ""}${res.createdCveRisksCount > 0 ? ` · ${res.createdCveRisksCount} CVE risks created` : ""})`
+            );
+        } catch (err: any) {
+            toast.error(err?.message || "Failed to parse SBOM JSON");
+        }
+    };
 
     const riskPosture = React.useMemo(() => {
         const list = risks || [];
@@ -417,11 +461,32 @@ export const ProjectDetail = () => {
                                         <ExternalLink className="h-3 w-3" />
                                     </a>
                                 )}
+                                {(() => {
+                                    const aisvsTag = (project.techStack || []).find((t: string) => String(t).startsWith("AISVS:"));
+                                    const aisvsLvl = aisvsTag ? String(aisvsTag).replace("AISVS:", "").trim().toUpperCase() : null;
+                                    const asvsTag = (project.techStack || []).find((t: string) => String(t).startsWith("ASVS:"));
+                                    const asvsLvl = asvsTag ? String(asvsTag).replace("ASVS:", "").trim().toUpperCase() : null;
+                                    if (aisvsLvl) {
+                                        return (
+                                            <Badge className="bg-purple-100 text-purple-800 border border-purple-200 text-xs font-semibold">
+                                                OWASP AISVS: {aisvsLvl}
+                                            </Badge>
+                                        );
+                                    }
+                                    if (!asvsLvl) return null;
+                                    return (
+                                        <Link href={`/clients/${clientId}/assurance/asvs5?level=${encodeURIComponent(asvsLvl)}`}>
+                                            <Badge className="bg-indigo-100 text-indigo-800 border border-indigo-200 hover:bg-indigo-200 cursor-pointer text-xs font-semibold">
+                                                ASVS 5.0.0: {asvsLvl}
+                                            </Badge>
+                                        </Link>
+                                    );
+                                })()}
                                 {(project.techStack || [])
-                                    .filter((tag: string) => !tag.startsWith("SEC_PROJ:") && !tag.startsWith("AI_SYS:"))
+                                    .filter((tag: string) => !tag.startsWith("SEC_PROJ:") && !tag.startsWith("AI_SYS:") && !tag.startsWith("ASVS:") && !tag.startsWith("AISVS:") && !tag.startsWith("AI_SCOPE:"))
                                     .map((tag: string, i: number) => (
                                         <Badge key={i} variant="outline" className="bg-slate-50 text-slate-700 border-slate-200 text-xs">
-                                            {tag.replace("ENV:", "Env: ").replace("CRIT:", "Criticality: ").replace("DATA:", "Data: ")}
+                                            {tag.replace("ENV:", "Env: ").replace("CRIT:", "Criticality: ").replace("DATA:", "Data: ").replace("AI_TYPE:", "AI Type: ")}
                                         </Badge>
                                     ))}
                                 <Badge variant="outline" className="text-xs bg-sky-50 text-[#1C4D8D] border-sky-200">
@@ -430,6 +495,20 @@ export const ProjectDetail = () => {
                             </div>
                         </div>
                         <div className="flex flex-wrap gap-2 items-center shrink-0">
+                            <Link href={`/clients/${clientId}/audit-git-verification?projectId=${projectId}`}>
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    className="gap-1.5 border-indigo-200 bg-indigo-50/70 text-indigo-800 hover:bg-indigo-100"
+                                >
+                                    <Github className="h-4 w-4" />
+                                    Verify from Git
+                                    <Badge className="ml-0.5 px-1 py-0 text-[9px] bg-amber-100 text-amber-800 border border-amber-200">
+                                        PRO
+                                    </Badge>
+                                </Button>
+                            </Link>
                             <Button
                                 id="hub-launch-signoff-btn"
                                 type="button"
@@ -613,6 +692,9 @@ export const ProjectDetail = () => {
                         </TabsTrigger>
                         <TabsTrigger value="ecosystem" className="border-b-2 border-transparent data-[state=active]:border-blue-600 data-[state=active]:shadow-none rounded-none px-3 py-2 text-sm">
                             Ecosystem &amp; Controls
+                        </TabsTrigger>
+                        <TabsTrigger value="sbom" className="border-b-2 border-transparent data-[state=active]:border-blue-600 data-[state=active]:shadow-none rounded-none px-3 py-2 text-sm">
+                            SBOM &amp; Supply Chain
                         </TabsTrigger>
                         <TabsTrigger value="compliance" className="border-b-2 border-transparent data-[state=active]:border-blue-600 data-[state=active]:shadow-none rounded-none px-3 py-2 text-sm">OWASP Architecture</TabsTrigger>
                     </TabsList>
@@ -975,6 +1057,144 @@ export const ProjectDetail = () => {
                         </Card>
                     </TabsContent>
 
+                    <TabsContent value="sbom" className="space-y-5">
+                        <Card className="border-slate-200 bg-white">
+                            <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                                <div>
+                                    <CardTitle className="flex items-center gap-2 text-lg">
+                                        <Package className="h-5 w-5 text-indigo-600" />
+                                        SBOM &amp; Software Supply Chain Verification
+                                    </CardTitle>
+                                    <CardDescription>
+                                        Upload or paste a <strong>CycloneDX (1.4–1.6)</strong> or <strong>SPDX (2.3)</strong> SBOM to verify dependencies, license risk, and CVEs — linked directly to OWASP SCVS, ASVS 5.0.0 V15.2, and your Risk Register.
+                                    </CardDescription>
+                                </div>
+                                <Link href={`/clients/${clientId}/audit-git-verification?projectId=${projectId}`}>
+                                    <Button type="button" size="sm" variant="outline" className="gap-1.5 border-indigo-200 bg-indigo-50/70 text-indigo-800 hover:bg-indigo-100 shrink-0">
+                                        <Github className="h-4 w-4" />
+                                        Auto-Generate from Git
+                                        <Badge className="ml-0.5 px-1 py-0 text-[9px] bg-amber-100 text-amber-800 border border-amber-200">PRO</Badge>
+                                    </Button>
+                                </Link>
+                            </CardHeader>
+                            <CardContent className="space-y-4">
+                                {projectSbomEvidence && (
+                                    <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 space-y-1.5">
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                            <div className="flex items-center gap-2 text-sm font-semibold text-emerald-950">
+                                                <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                                                {projectSbomEvidence.title || `SBOM-APP-${projectId}`}
+                                            </div>
+                                            <Badge className={projectSbomEvidence.status === "verified" ? "bg-emerald-100 text-emerald-800 border border-emerald-200" : "bg-amber-100 text-amber-800 border border-amber-200"}>
+                                                {projectSbomEvidence.evidenceId} · {projectSbomEvidence.status}
+                                            </Badge>
+                                        </div>
+                                        <p className="text-xs text-emerald-900/80 whitespace-pre-line">{projectSbomEvidence.description}</p>
+                                    </div>
+                                )}
+
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <label className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer">
+                                            <Upload className="h-3.5 w-3.5" />
+                                            Upload SBOM (.json)
+                                            <input type="file" accept=".json,application/json" onChange={handleSbomFileUpload} className="hidden" />
+                                        </label>
+                                        <Button
+                                            type="button"
+                                            size="sm"
+                                            variant="ghost"
+                                            className="text-xs text-indigo-700"
+                                            onClick={() =>
+                                                setSbomJsonInput(
+                                                    JSON.stringify(
+                                                        {
+                                                            bomFormat: "CycloneDX",
+                                                            specVersion: "1.5",
+                                                            metadata: { component: { name: project.name, version: "1.0.0", type: "application" } },
+                                                            components: [
+                                                                { type: "library", name: "express", version: "4.21.2", purl: "pkg:npm/express@4.21.2", licenses: [{ license: { id: "MIT" } }] },
+                                                                { type: "library", name: "drizzle-orm", version: "0.39.0", purl: "pkg:npm/drizzle-orm@0.39.0", licenses: [{ license: { id: "Apache-2.0" } }] },
+                                                                { type: "library", name: "zod", version: "3.24.1", purl: "pkg:npm/zod@3.24.1", licenses: [{ license: { id: "MIT" } }] },
+                                                            ],
+                                                            vulnerabilities: [],
+                                                        },
+                                                        null,
+                                                        2
+                                                    )
+                                                )
+                                            }
+                                        >
+                                            Load Sample CycloneDX 1.5
+                                        </Button>
+                                    </div>
+                                </div>
+
+                                <Textarea
+                                    id="project-sbom-json-input"
+                                    rows={7}
+                                    value={sbomJsonInput}
+                                    onChange={(e) => setSbomJsonInput(e.target.value)}
+                                    placeholder='Paste CycloneDX 1.4–1.6 or SPDX 2.3 JSON here (e.g. {"bomFormat":"CycloneDX","specVersion":"1.5","components":[...]})'
+                                    className="font-mono text-xs bg-slate-50"
+                                />
+
+                                <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-xs">
+                                    <label className="flex items-start gap-2 cursor-pointer">
+                                        <input
+                                            type="checkbox"
+                                            checked={sbomAutoMitigate}
+                                            onChange={(e) => setSbomAutoMitigate(e.target.checked)}
+                                            className="mt-0.5 h-4 w-4 rounded border-slate-300"
+                                        />
+                                        <span>
+                                            <strong>Auto-mitigate open supply-chain risks &amp; mark SCVS / ASVS 5.0.0 V15.2 implemented</strong> when SBOM has 0 Critical/High CVEs.
+                                        </span>
+                                    </label>
+                                    <label className="flex items-start gap-2 cursor-pointer">
+                                        <input
+                                            id="project-sbom-create-cve-risks"
+                                            type="checkbox"
+                                            checked={sbomCreateCveRisks}
+                                            onChange={(e) => setSbomCreateCveRisks(e.target.checked)}
+                                            className="mt-0.5 h-4 w-4 rounded border-slate-300"
+                                        />
+                                        <span>
+                                            <strong>Auto-create open Risk Register entries</strong> for any Critical or High CVEs found in this SBOM.
+                                        </span>
+                                    </label>
+                                </div>
+
+                                <div className="flex justify-end">
+                                    <Button
+                                        id="project-sbom-submit-btn"
+                                        type="button"
+                                        disabled={ingestProjectSbomMutation.isPending || !sbomJsonInput.trim()}
+                                        onClick={handleIngestProjectSbom}
+                                        className="gap-1.5 bg-[#1C4D8D] hover:bg-[#163d70] text-white"
+                                    >
+                                        <FileCode2 className="h-4 w-4" />
+                                        {ingestProjectSbomMutation.isPending ? "Analyzing SBOM..." : "Analyze SBOM & Record Evidence"}
+                                    </Button>
+                                </div>
+
+                                {lastSbomResult && (
+                                    <div className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-4 space-y-2 text-xs">
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                            <span className="font-bold text-indigo-950">
+                                                Latest Ingestion: {lastSbomResult.evidenceCode} ({lastSbomResult.summary.format.toUpperCase()} {lastSbomResult.summary.specVersion})
+                                            </span>
+                                            <Badge variant="outline" className="bg-white">
+                                                {lastSbomResult.summary.totalComponents} components · {lastSbomResult.summary.criticalOrHighVulnCount} Critical/High CVEs
+                                            </Badge>
+                                        </div>
+                                        <p className="text-slate-700">{lastSbomResult.controlCheck?.reason}</p>
+                                    </div>
+                                )}
+                            </CardContent>
+                        </Card>
+                    </TabsContent>
+
                     <TabsContent value="compliance">
                         <Card>
                             <CardHeader>
@@ -1129,8 +1349,9 @@ export const ProjectDetail = () => {
                     </TabsContent>
 
                     <TabsContent value="ecosystem" className="space-y-6">
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
                             {[
+                                { slug: "asvs5", title: "OWASP ASVS 5.0.0 (V1–V17)", href: `/clients/${clientId}/assurance/asvs5` },
                                 { slug: "scvs", title: "Software Supply Chain (SCVS)", href: `/clients/${clientId}/assurance/scvs` },
                                 { slug: "openssf", title: "OpenSSF Security Hygiene", href: `/clients/${clientId}/assurance/openssf` },
                                 { slug: "masvs", title: "Mobile AppSec (MASVS)", href: `/clients/${clientId}/assurance/masvs` },
@@ -1377,6 +1598,18 @@ export const ProjectDetail = () => {
                                     <div className="text-[11px] font-medium text-slate-500">Tasks Completed</div>
                                     <div className="text-lg font-bold text-sky-700">{riskPosture.doneTasks} / {riskPosture.totalTasks}</div>
                                 </div>
+                            </div>
+
+                            <div className={`flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-xs ${projectSbomEvidence?.status === "verified" ? "border-emerald-200 bg-emerald-50/70 text-emerald-900" : "border-amber-200 bg-amber-50/70 text-amber-900"}`}>
+                                <span className="flex items-center gap-2 font-medium">
+                                    <Package className="h-4 w-4 shrink-0" />
+                                    {projectSbomEvidence
+                                        ? `SBOM Attached (${projectSbomEvidence.evidenceId} · ${projectSbomEvidence.status})`
+                                        : "No SBOM uploaded yet — upload a CycloneDX/SPDX SBOM or run Git Code Verification before release."}
+                                </span>
+                                <Badge variant="outline" className="bg-white text-[10px]">
+                                    {projectSbomEvidence?.status === "verified" ? "Verified" : "Pending"}
+                                </Badge>
                             </div>
 
                             {riskPosture.criticalHighOpenCount > 0 && (

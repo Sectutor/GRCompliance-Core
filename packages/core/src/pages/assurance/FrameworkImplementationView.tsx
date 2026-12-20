@@ -131,6 +131,30 @@ const FrameworkImplementationView: React.FC = () => {
     const [selectedPractice, setSelectedPractice] = useState<string | null>(null);
 
     const normalizedFrameworkSlug = (frameworkId || "").toLowerCase();
+    const isAsvs5 = normalizedFrameworkSlug === "asvs5";
+    const [asvsTargetLevel, setAsvsTargetLevel] = useState<1 | 2 | 3>(() => {
+        if (typeof window === "undefined") return 2;
+        const qp = new URLSearchParams(window.location.search).get("level")?.toUpperCase();
+        if (qp === "L1" || qp === "1") return 1;
+        if (qp === "L2" || qp === "2") return 2;
+        if (qp === "L3" || qp === "3") return 3;
+        const saved = Number(window.localStorage.getItem(`grc_asvs5_level_${clientId}`));
+        return saved === 1 || saved === 2 || saved === 3 ? saved : 2;
+    });
+
+    const handleSelectAsvsLevel = (lvl: 1 | 2 | 3) => {
+        setAsvsTargetLevel(lvl);
+        if (typeof window !== "undefined") {
+            window.localStorage.setItem(`grc_asvs5_level_${clientId}`, String(lvl));
+        }
+    };
+
+    const getControlAsvsLevel = (ctrl: any): 1 | 2 | 3 => {
+        const desc = String(ctrl?.description || "");
+        if (/^\[L3\]/i.test(desc)) return 3;
+        if (/^\[L2\]/i.test(desc)) return 2;
+        return 1;
+    };
     const frameworkDisplayTitle =
         normalizedFrameworkSlug === "scvs"
             ? "Software Supply Chain (SCVS)"
@@ -138,7 +162,9 @@ const FrameworkImplementationView: React.FC = () => {
                 ? "OpenSSF Security Hygiene"
                 : normalizedFrameworkSlug === "masvs"
                     ? "Mobile AppSec (MASVS)"
-                    : frameworkId?.toUpperCase() || "Standard";
+                    : normalizedFrameworkSlug === "asvs5"
+                        ? "OWASP ASVS 5.0.0 (V1–V17)"
+                        : frameworkId?.toUpperCase() || "Standard";
 
     React.useEffect(() => {
         setSelectedPractice(null);
@@ -148,7 +174,7 @@ const FrameworkImplementationView: React.FC = () => {
     const [guidanceControl, setGuidanceControl] = useState<any | null>(null);
     const [guidanceContent, setGuidanceContent] = useState<string>("");
 
-    const isAssuranceBridgeFramework = ["scvs", "openssf", "masvs"].includes(normalizedFrameworkSlug);
+    const isAssuranceBridgeFramework = ["scvs", "openssf", "masvs", "asvs5"].includes(normalizedFrameworkSlug);
     const { data: threatBridge } = trpc.frameworks.getAssuranceThreatBridge.useQuery(
         {
             clientId: Number(clientId),
@@ -222,21 +248,26 @@ const FrameworkImplementationView: React.FC = () => {
         },
     });
 
-    // 2. Group controls by category
+    // 2. Scope by ASVS 5.0.0 cumulative level (L1 / L2 / L3) & group by category
+    const scopedWorkData = React.useMemo(() => {
+        if (!workData || !Array.isArray(workData)) return [];
+        if (!isAsvs5) return workData;
+        return workData.filter((c: any) => getControlAsvsLevel(c) <= asvsTargetLevel);
+    }, [workData, isAsvs5, asvsTargetLevel]);
+
     const groupedControls = React.useMemo(() => {
-        if (!workData || !Array.isArray(workData)) return {};
-        return workData.reduce((acc: any, curr: any) => {
+        return scopedWorkData.reduce((acc: any, curr: any) => {
             const cat = curr?.category || "General";
             if (!acc[cat]) acc[cat] = [];
             acc[cat].push(curr);
             return acc;
         }, {});
-    }, [workData]);
+    }, [scopedWorkData]);
 
     const categories = Object.keys(groupedControls).sort((a, b) =>
         a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" })
     );
-    const activeCategory = selectedPractice || (categories.length > 0 ? categories[0] : null);
+    const activeCategory = (selectedPractice && groupedControls[selectedPractice]) ? selectedPractice : (categories.length > 0 ? categories[0] : null);
     const activeControls = activeCategory ? (groupedControls[activeCategory] || []) : [];
 
     // 3. Find Strategic Overlay from StandardPractices.ts
@@ -312,11 +343,11 @@ const FrameworkImplementationView: React.FC = () => {
                                 </p>
                             </div>
                         </div>
-                        {Array.isArray(workData) && workData.length > 0 && (() => {
-                            const total = workData.length;
-                            const impl = workData.filter((c: any) => c.status === "implemented").length;
-                            const inProg = workData.filter((c: any) => c.status === "in_progress").length;
-                            const na = workData.filter((c: any) => c.status === "not_applicable").length;
+                        {scopedWorkData.length > 0 && (() => {
+                            const total = scopedWorkData.length;
+                            const impl = scopedWorkData.filter((c: any) => c.status === "implemented").length;
+                            const inProg = scopedWorkData.filter((c: any) => c.status === "in_progress").length;
+                            const na = scopedWorkData.filter((c: any) => c.status === "not_applicable").length;
                             const denom = Math.max(1, total - na);
                             const pct = Math.round((impl / denom) * 100);
                             return (
@@ -388,6 +419,50 @@ const FrameworkImplementationView: React.FC = () => {
                     </div>
                 </div>
 
+                {/* OWASP ASVS 5.0.0 Target Assessment Level Selector (Full-Width Bar) */}
+                {isAsvs5 && Array.isArray(workData) && workData.length > 0 && (
+                    <div
+                        id="asvs5-level-selector"
+                        className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 rounded-2xl border border-indigo-200 bg-indigo-50/70 px-5 py-3.5 shadow-xs"
+                    >
+                        <div className="space-y-0.5">
+                            <div className="text-xs font-bold uppercase tracking-wider text-indigo-900">
+                                Target OWASP ASVS 5.0.0 Assessment Level
+                            </div>
+                            <p className="text-xs text-indigo-900/80">
+                                {asvsTargetLevel === 1 && "Level 1 (Baseline): Essential opportunistic defenses for all web apps & APIs."}
+                                {asvsTargetLevel === 2 && "Level 2 (Standard · L1 + L2): Recommended for SaaS, PII, financial, healthcare & AI-enabled apps."}
+                                {asvsTargetLevel === 3 && "Level 3 (High-Assurance · L1 + L2 + L3): Critical infrastructure, regulated finance, defense & high-risk AI."}
+                            </p>
+                        </div>
+                        <div className="inline-flex flex-wrap rounded-xl border border-indigo-200 bg-white p-1 shadow-xs shrink-0 gap-1">
+                            {([
+                                { lvl: 1 as const, label: "Level 1 · Baseline" },
+                                { lvl: 2 as const, label: "Level 2 · Standard" },
+                                { lvl: 3 as const, label: "Level 3 · High-Assurance" },
+                            ]).map(({ lvl, label }) => {
+                                const countForLvl = workData.filter((c: any) => getControlAsvsLevel(c) <= lvl).length;
+                                const active = asvsTargetLevel === lvl;
+                                return (
+                                    <button
+                                        key={lvl}
+                                        type="button"
+                                        onClick={() => handleSelectAsvsLevel(lvl)}
+                                        className={cn(
+                                            "rounded-lg px-3 py-1.5 text-xs font-semibold transition-all whitespace-nowrap",
+                                            active
+                                                ? "bg-[#1C4D8D] text-white shadow-xs"
+                                                : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                                        )}
+                                    >
+                                        {label} ({countForLvl})
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    </div>
+                )}
+
                 {isAssuranceBridgeFramework && (
                     <div className="rounded-3xl border border-indigo-200/80 bg-gradient-to-br from-indigo-50/70 via-white to-sky-50/60 p-6 shadow-sm space-y-4">
                         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
@@ -423,7 +498,9 @@ const FrameworkImplementationView: React.FC = () => {
                                         ? "Launching..."
                                         : normalizedFrameworkSlug === "masvs"
                                           ? "Model Mobile App (MASVS)"
-                                          : "Model Supply Chain (SCVS / OpenSSF)"}
+                                          : normalizedFrameworkSlug === "asvs5"
+                                            ? "Model App Architecture (ASVS 5.0.0)"
+                                            : "Model Supply Chain (SCVS / OpenSSF)"}
                                 </Button>
                                 <Button
                                     type="button"

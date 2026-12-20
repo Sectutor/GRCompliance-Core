@@ -1,7 +1,8 @@
 import PDFDocument from 'pdfkit';
 import * as db from './db';
-import { postureScore } from './lib/postureScore';
+import { resolveClientBranding, type ResolvedBranding } from './lib/branding/brandingResolver';
 
+import { uiText, chromeLocale } from "@/i18n/chromeLocale";
 interface ReportData {
   client: {
     id: number;
@@ -122,17 +123,27 @@ export async function generateComplianceReadinessReport(clientId: number): Promi
     generatedAt: new Date(),
   };
 
-  return generatePDF(reportData);
+  const branding = await resolveClientBranding(clientId);
+  return generatePDF(reportData, branding);
 }
 
-function generatePDF(data: ReportData): Promise<Buffer> {
+function generatePDF(data: ReportData, branding?: ResolvedBranding): Promise<Buffer> {
+  const brandName = branding?.appName || 'GRCompliance';
+  const brandPrimary = branding?.primaryColor && /^#[0-9a-fA-F]{3,8}$/.test(branding.primaryColor)
+    ? branding.primaryColor
+    : '#0066cc';
+  const footerText = branding?.reportFooterText
+    || (branding && branding.appName !== 'GRCompliance'
+      ? `Prepared by ${brandName} for ${data.client.name}`
+      : uiText(chromeLocale(), "thisReportWasGeneratedByComplianceOsFor"));
+
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({
       margin: 50,
       size: 'A4',
       info: {
         Title: `Compliance Readiness Report - ${data.client.name}`,
-        Author: 'Compliance OS',
+        Author: brandName,
         Subject: 'Compliance Readiness Assessment',
       }
     });
@@ -143,13 +154,17 @@ function generatePDF(data: ReportData): Promise<Buffer> {
     doc.on('error', reject);
 
     // Colors
-    const primaryColor = '#0066cc';
+    const primaryColor = brandPrimary;
     const successColor = '#22c55e';
     const warningColor = '#f59e0b';
     const dangerColor = '#ef4444';
     const grayColor = '#6b7280';
 
     // Header
+    if (branding && branding.appName !== 'GRCompliance') {
+      doc.fontSize(10).fillColor(grayColor).text(brandName.toUpperCase(), { align: 'center' });
+      doc.moveDown(0.25);
+    }
     doc.fontSize(24).fillColor(primaryColor).text('Compliance Readiness Report', { align: 'center' });
     doc.moveDown(0.5);
     doc.fontSize(14).fillColor(grayColor).text(data.client.name, { align: 'center' });
@@ -188,9 +203,9 @@ function generatePDF(data: ReportData): Promise<Buffer> {
     // Key Metrics
     doc.fontSize(10).fillColor('#1f2937');
     doc.text(`Controls: ${data.complianceScore.controlsImplemented}/${data.complianceScore.totalControls} implemented`, 350, boxY + 5);
-    doc.text(`Policies: ${data.complianceScore.policiesApproved}/${data.complianceScore.totalPolicies} approved`, 350, boxY + 20);
-    doc.text(`Evidence: ${data.complianceScore.evidenceVerified}/${data.complianceScore.totalEvidence} verified`, 350, boxY + 35);
-    doc.text(`Mapping: ${data.coverage.coveragePercentage}% coverage`, 350, boxY + 50);
+    doc.text(uiText(chromeLocale(), "policiesApproved", { policiesApproved: data.complianceScore.policiesApproved, totalPolicies: data.complianceScore.totalPolicies }), 350, boxY + 20);
+    doc.text(uiText(chromeLocale(), "evidenceVerified", { evidenceVerified: data.complianceScore.evidenceVerified, totalEvidence: data.complianceScore.totalEvidence }), 350, boxY + 35);
+    doc.text(uiText(chromeLocale(), "mappingCoverage", { coveragePercentage: data.coverage.coveragePercentage }), 350, boxY + 50);
 
     doc.y = boxY + 80;
     doc.moveDown(2);
@@ -226,8 +241,8 @@ function generatePDF(data: ReportData): Promise<Buffer> {
 
       // Table header
       doc.fontSize(10).fillColor(grayColor);
-      doc.text('Policy Name', 50, doc.y, { width: 350 });
-      doc.text('Controls', 420, doc.y - 12);
+      doc.text(uiText(chromeLocale(), "policyName"), 50, doc.y, { width: 350 });
+      doc.text(uiText(chromeLocale(), "compliance:controls"), 420, doc.y - 12);
       doc.moveDown(0.3);
 
       // Draw line
@@ -259,7 +274,7 @@ function generatePDF(data: ReportData): Promise<Buffer> {
       doc.moveDown(0.5);
 
       doc.fontSize(11).fillColor('#1f2937');
-      doc.text(`${data.coverage.unmappedControls} controls are not mapped to any policy. These represent compliance gaps that should be addressed.`);
+      doc.text(uiText(chromeLocale(), "controlsAreNotMappedToAnyPolicyThese", { unmappedControls: data.coverage.unmappedControls }));
       doc.moveDown(0.5);
 
       doc.fontSize(10).fillColor(grayColor);
@@ -288,27 +303,21 @@ function generatePDF(data: ReportData): Promise<Buffer> {
 
     const totalControls = data.controlsByStatus.implemented + data.controlsByStatus.inProgress +
       data.controlsByStatus.notImplemented + data.controlsByStatus.notApplicable;
-    const posture = postureScore({
-      implemented: data.controlsByStatus.implemented,
-      inProgress: data.controlsByStatus.inProgress,
-      notStarted: data.controlsByStatus.notImplemented,
-      notApplicable: data.controlsByStatus.notApplicable,
-    });
 
     doc.fontSize(11).fillColor('#1f2937');
     doc.text(`Implemented: `, { continued: true });
     doc.fillColor(successColor).text(`${data.controlsByStatus.implemented}`, { continued: true });
-    doc.fillColor('#1f2937').text(` (${posture.rate ?? 0}%)`);
+    doc.fillColor('#1f2937').text(` (${totalControls > 0 ? Math.round((data.controlsByStatus.implemented / totalControls) * 100) : 0}%)`);
 
-    doc.text(`In Progress: `, { continued: true });
+    doc.text(uiText(chromeLocale(), "inProgress"), { continued: true });
     doc.fillColor(warningColor).text(`${data.controlsByStatus.inProgress}`, { continued: true });
     doc.fillColor('#1f2937').text(` (${totalControls > 0 ? Math.round((data.controlsByStatus.inProgress / totalControls) * 100) : 0}%)`);
 
-    doc.text(`Not Implemented: `, { continued: true });
+    doc.text(uiText(chromeLocale(), "notImplemented"), { continued: true });
     doc.fillColor(dangerColor).text(`${data.controlsByStatus.notImplemented}`, { continued: true });
     doc.fillColor('#1f2937').text(` (${totalControls > 0 ? Math.round((data.controlsByStatus.notImplemented / totalControls) * 100) : 0}%)`);
 
-    doc.text(`Not Applicable: `, { continued: true });
+    doc.text(uiText(chromeLocale(), "notApplicable"), { continued: true });
     doc.fillColor(grayColor).text(`${data.controlsByStatus.notApplicable}`, { continued: true });
     doc.fillColor('#1f2937').text(` (${totalControls > 0 ? Math.round((data.controlsByStatus.notApplicable / totalControls) * 100) : 0}%)`);
 
@@ -326,7 +335,7 @@ function generatePDF(data: ReportData): Promise<Buffer> {
     doc.fillColor(successColor).text(`${data.policiesByStatus.approved}`, { continued: true });
     doc.fillColor('#1f2937').text(` (${totalPolicies > 0 ? Math.round((data.policiesByStatus.approved / totalPolicies) * 100) : 0}%)`);
 
-    doc.text(`In Review: `, { continued: true });
+    doc.text(uiText(chromeLocale(), "inReview"), { continued: true });
     doc.fillColor(warningColor).text(`${data.policiesByStatus.review}`, { continued: true });
     doc.fillColor('#1f2937').text(` (${totalPolicies > 0 ? Math.round((data.policiesByStatus.review / totalPolicies) * 100) : 0}%)`);
 
@@ -350,7 +359,7 @@ function generatePDF(data: ReportData): Promise<Buffer> {
     doc.fillColor(successColor).text(`${data.evidenceByStatus.verified}`, { continued: true });
     doc.fillColor('#1f2937').text(` (${totalEvidence > 0 ? Math.round((data.evidenceByStatus.verified / totalEvidence) * 100) : 0}%)`);
 
-    doc.text(`Pending Review: `, { continued: true });
+    doc.text(uiText(chromeLocale(), "pendingReview"), { continued: true });
     doc.fillColor(warningColor).text(`${data.evidenceByStatus.pending}`, { continued: true });
     doc.fillColor('#1f2937').text(` (${totalEvidence > 0 ? Math.round((data.evidenceByStatus.pending / totalEvidence) * 100) : 0}%)`);
 
@@ -404,7 +413,7 @@ function generatePDF(data: ReportData): Promise<Buffer> {
     // Footer
     doc.moveDown(2);
     doc.fontSize(9).fillColor(grayColor);
-    doc.text('This report was generated by Compliance OS. For questions or support, contact your compliance administrator.', { align: 'center' });
+    doc.text(footerText, { align: 'center' });
 
     doc.end();
   });

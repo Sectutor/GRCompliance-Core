@@ -98,7 +98,18 @@ export function isAiComponentType(type?: string | null): boolean {
 
 export function isAiMethodology(methodology?: string | null): boolean {
     const m = String(methodology || "").toUpperCase();
-    return m === "OWASP_LLM" || m === "OWASP_AGENTIC" || m === "MITRE_ATLAS" || m === "AI_COMBINED";
+    return (
+        m === "OWASP_LLM" ||
+        m === "OWASP_AGENTIC" ||
+        m === "MITRE_ATLAS" ||
+        m === "AI_COMBINED" ||
+        m === "PLOT4AI" ||
+        m === "MAESTRO" ||
+        m === "STRIDE_AI" ||
+        m === "GOOGLE_SAIF" ||
+        m === "NIST_AI_100_2" ||
+        m === "OWASP_AISVS"
+    );
 }
 
 export function parseLinkedAiSystemIds(techStack?: string[] | null): number[] {

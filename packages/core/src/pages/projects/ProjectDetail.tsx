@@ -1088,6 +1088,13 @@ export const ProjectDetail = () => {
                                             barColor: "bg-teal-600",
                                         },
                                         {
+                                            slug: "asvs5",
+                                            title: "OWASP ASVS 5.0.0 (V1–V17)",
+                                            subtitle: "Web, API, auth, JWT, OAuth & crypto",
+                                            href: `/clients/${clientId}/assurance/asvs5`,
+                                            barColor: "bg-indigo-600",
+                                        },
+                                        {
                                             slug: "masvs",
                                             title: "Mobile AppSec (MASVS)",
                                             subtitle: "Storage, crypto, auth & TLS pinning",

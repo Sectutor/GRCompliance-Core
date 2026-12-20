@@ -1,326 +1,458 @@
-// Refresh - Force Rebuild for FedRAMP integration
+/**
+ * GRCompliance Main Application Entry Point
+ * 
+ * This is the root component that handles routing, authentication,
+ * and global application state management.
+ */
 import { Toaster } from "@complianceos/ui/ui/sonner";
 
 import { BrandingProvider, useBranding } from "./config/branding";
 import { TooltipProvider } from "@complianceos/ui/ui/tooltip";
 import GDPRBanner from "@/components/GDPRBanner";
-import NotFound from "@/pages/NotFound";
-import { Route, Switch, Redirect, useLocation, useParams } from "wouter";
+import { GlobalCommandPalette } from "./components/common/GlobalCommandPalette";
+import { Route, Switch, Redirect, useLocation, useParams, useSearch } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
-import { ThemeProvider } from "./contexts/ThemeContext";
+import { ThemeProvider, useTheme } from "./contexts/ThemeContext";
+import { ThemeProvider as MUIThemeProvider } from "@mui/material/styles";
+import { getTheme } from "./theme/mui-theme";
 import { ClientContextProvider, useClientContext } from "./contexts/ClientContext";
-import { AuthProvider, useAuth } from "./contexts/AuthContext";
-import { premiumRouteAllowed } from "./lib/edition";
+import { AuthProvider } from "./contexts/AuthContext";
 import { AdvisorProvider } from "./contexts/AdvisorContext";
-import { Loader2 } from "lucide-react";
+import { AdminRoleGuard, ManagementGuard, Nis2PremiumGuard, PageLoader, PremiumGuard, ProtectedRoute, UnifiedClientGuard } from "./components/RouteGuards";
 import AdminLayout from "@/components/layouts/AdminLayout";
 import DashboardLayout from "@/components/DashboardLayout";
 import { SystemFeedbackModal } from "@/components/SystemFeedbackModal";
-import { CommunityWorkspaceLimitHost } from "@/components/license/UpgradePrompt";
+import { ChatWidget } from "@/components/ChatWidget";
 
-import { lazy, Suspense, useEffect } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import i18n from "@/i18n/config";
+import { browserCanonicalOrigin, canonicalAppRedirectHref, isAppServingHost } from "@/lib/appHost";
+import { lazyLoad } from "@/lib/lazyLoad";
+import { PreAuthGate } from "@/components/PreAuthGate";
 import { trpc } from "@/lib/trpc";
 
+const NotFound = lazyLoad(() => import("@/pages/NotFound"));
+
 // Lazy Imports
-const Home = lazy(() => import("./pages/Home"));
-const WaitlistPage = lazy(() => import("./pages/WaitlistPage"));
-const ManagedServicesPage = lazy(() => import("./pages/ManagedServicesPage"));
-const Dashboard = lazy(() => import("./pages/Dashboard"));
-const Clients = lazy(() => import("./pages/Clients"));
-const Controls = lazy(() => import("./pages/Controls"));
-const MetricsPage = lazy(() => import("./pages/Metrics"));
-const PolicyTemplates = lazy(() => import("./pages/PolicyTemplates"));
-const PolicyEditor = lazy(() => import("./pages/PolicyEditor"));
-const Mappings = lazy(() => import("./pages/Mappings"));
-const Evidence = lazy(() => import("./pages/Evidence"));
-const EvidenceIntakeBox = lazy(() => import("@/pages/EvidenceIntakeBox"));
-const AdvisorWorkbench = lazy(() => import("@/pages/AdvisorWorkbench"));
-const ClientWorkspace = lazy(() => import("@/pages/ClientWorkspace"));
-const Reports = lazy(() => import("./pages/Reports"));
-const ReportEditor = lazy(() => import("./pages/reports/ReportEditor"));
-const Calendar = lazy(() => import("./pages/Calendar"));
-const Notifications = lazy(() => import("./pages/Notifications"));
-const ClientOnboarding = lazy(() => import("./pages/ClientOnboarding"));
-const MSPOnboarding = lazy(() => import("./pages/MSPOnboarding"));
-const PeoplePage = lazy(() => import("./pages/People").then(module => ({ default: module.PeoplePage })));
-const RACIMatrix = lazy(() => import("./pages/RACIMatrix"));
-const EmployeeDetails = lazy(() => import("./pages/EmployeeDetails"));
-const UnassignedItems = lazy(() => import("./pages/UnassignedItems"));
-const LLMSettings = lazy(() => import("./pages/admin/LLMSettings"));
-const Profile = lazy(() => import("./pages/Profile"));
-const UserManagement = lazy(() => import("./pages/admin/UserManagement"));
-const OrganizationManagement = lazy(() => import("./pages/admin/OrganizationManagement"));
-const UserInvitations = lazy(() => import("./pages/admin/UserInvitations"));
-const AuditLogs = lazy(() => import("./pages/admin/AuditLogs"));
+const Home = lazyLoad(() => import("./pages/Home"));
+const WaitlistPage = lazyLoad(() => import("./pages/WaitlistPage"));
+const ManagedServicesPage = lazyLoad(() => import("./pages/ManagedServicesPage"));
+const Dashboard = lazyLoad(() => import("./pages/Dashboard"));
+const Clients = lazyLoad(() => import("./pages/Clients"));
+const Controls = lazyLoad(() => import("./pages/Controls"));
+const MetricsPage = lazyLoad(() => import("./pages/Metrics"));
+const PolicyTemplates = lazyLoad(() => import("./pages/PolicyTemplates"));
+const PolicyEditor = lazyLoad(() => import("./pages/PolicyEditor"));
+const Mappings = lazyLoad(() => import("./pages/Mappings"));
+const Evidence = lazyLoad(() => import("./pages/Evidence"));
+const EntraSettingsPage = lazyLoad(() => import("./pages/entra/EntraSettingsPage"));
+const EntraResultsPage = lazyLoad(() => import("./pages/entra/EntraResultsPage"));
+const GoogleWorkspaceSettingsPage = lazyLoad(() => import("./pages/googleWorkspace/GoogleWorkspaceSettingsPage"));
+const GoogleWorkspaceResultsPage = lazyLoad(() => import("./pages/googleWorkspace/GoogleWorkspaceResultsPage"));
+const OktaSettingsPage = lazyLoad(() => import("./pages/okta/OktaSettingsPage"));
+const OktaResultsPage = lazyLoad(() => import("./pages/okta/OktaResultsPage"));
+const GithubSettingsPage = lazyLoad(() => import("./pages/github/GithubSettingsPage"));
+const GithubResultsPage = lazyLoad(() => import("./pages/github/GithubResultsPage"));
+const EvidenceIntakeBox = lazyLoad(() => import("@/pages/EvidenceIntakeBox"));
+const AccessReviews = lazyLoad(() => import("./pages/AccessReviews"));
+const StaffListPage = lazyLoad(() => import("./pages/peopleAccess/StaffListPage"));
+const ApplicationAccountsPage = lazyLoad(() => import("./pages/peopleAccess/ApplicationAccountsPage"));
+const AccessFindingsPage = lazyLoad(() => import("./pages/peopleAccess/FindingsPage"));
+const Webhooks = lazyLoad(() => import("./pages/Webhooks"));
+const AdvisorWorkbench = lazyLoad(() => import("@/pages/AdvisorWorkbench"));
+const PublicTeardownPage = lazyLoad(() => import("@/pages/PublicTeardownPage"));
+const ClientWorkspace = lazyLoad(() => import("@/pages/ClientWorkspace"));
+const Reports = lazyLoad(() => import("./pages/Reports"));
+const ReportEditor = lazyLoad(() => import("./pages/reports/ReportEditor"));
+const Calendar = lazyLoad(() => import("./pages/Calendar"));
+const Notifications = lazyLoad(() => import("./pages/Notifications"));
+const ClientOnboarding = lazyLoad(() => import("./pages/ClientOnboarding"));
+const MSPOnboarding = lazyLoad(() => import("./pages/MSPOnboarding"));
+const PeoplePage = lazyLoad(() => import("./pages/People").then(module => ({ default: module.PeoplePage })));
+const RACIMatrix = lazyLoad(() => import("./pages/RACIMatrix"));
+const EmployeeDetails = lazyLoad(() => import("./pages/EmployeeDetails"));
+const UnassignedItems = lazyLoad(() => import("./pages/UnassignedItems"));
+const LLMSettings = lazyLoad(() => import("./pages/admin/LLMSettings"));
+const Profile = lazyLoad(() => import("./pages/Profile"));
+const UserManagement = lazyLoad(() => import("./pages/admin/UserManagement"));
+const OrganizationManagement = lazyLoad(() => import("./pages/admin/OrganizationManagement"));
+const UserInvitations = lazyLoad(() => import("./pages/admin/UserInvitations"));
+const AuditLogs = lazyLoad(() => import("./pages/admin/AuditLogs"));
 // Premium components moved to @complianceos/premium
-// const CloudIntegrations = lazy(() => import("./pages/admin/CloudIntegrations"));
-const AddonManager = lazy(() => import("./pages/admin/AddonManager"));
-const AdminBilling = lazy(() => import("./pages/admin/AdminBilling"));
-const LicenseManagement = lazy(() => import("./pages/admin/LicenseManagement"));
-const SystemFeedbackPage = lazy(() => import("./pages/admin/SystemFeedbackPage"));
-const ClientSettings = lazy(() => import("./pages/ClientSettings"));
-const OnboardingSettings = lazy(() => import("./pages/settings/OnboardingSettings"));
-const SecuritySettings = lazy(() => import("./pages/settings/SecuritySettings"));
-const IntegrationsPage = lazy(() => import("./pages/settings/IntegrationsPage"));
-const UpdateSettings = lazy(() => import("./pages/settings/UpdateSettings"));
-const PersonnelComplianceHub = lazy(() => import("./pages/PersonnelComplianceHub"));
-const ClientActivity = lazy(() => import("./pages/ClientActivity"));
+// const CloudIntegrations = lazyLoad(() => import("./pages/admin/CloudIntegrations"));
+const AddonManager = lazyLoad(() => import("./pages/admin/AddonManager"));
+const AdminBilling = lazyLoad(() => import("./pages/admin/AdminBilling"));
+const LicenseManagement = lazyLoad(() => import("./pages/LicenseManagement"));
+const SystemFeedbackPage = lazyLoad(() => import("./pages/admin/SystemFeedbackPage"));
+const SystemUpdatePage = lazyLoad(() => import("./pages/admin/SystemUpdatePage"));
+const TranslationManagerPage = lazyLoad(() => import("./pages/admin/TranslationManagerPage"));
+const ActionCenterPage = lazyLoad(() => import("./pages/ActionCenterPage"));
+const AgentPage = lazyLoad(() => import("./pages/agent/AgentPage").then(m => ({ default: m.AgentPage })));
+const AgentReports = lazyLoad(() => import("./pages/agent/AgentPage").then(m => ({ default: m.AgentReportsPage })));
+const AgentsHubPage = lazyLoad(() => import("./pages/agents/AgentsHubPage"));
+const Nis2ClockPage = lazyLoad(() => import("./pages/agents/Nis2ClockPage"));
+const StaticAgentPage = lazyLoad(() => import("./pages/agents/StaticAgentPage"));
+const ClientSettings = lazyLoad(() => import("./pages/ClientSettings"));
+const OnboardingSettings = lazyLoad(() => import("./pages/settings/OnboardingSettings"));
+const SecuritySettings = lazyLoad(() => import("./pages/settings/SecuritySettings"));
+const DemoWorkspaceSettings = lazyLoad(() => import("./pages/settings/DemoWorkspaceSettings"));
+const PluginSettings = lazyLoad(() => import("./pages/settings/PluginSettings"));
+const PluginPage = lazyLoad(() => import("./pages/plugins/PluginPage"));
+const IntegrationsPage = lazyLoad(() => import("./pages/settings/IntegrationsPage"));
+const InteropTrustHub = lazyLoad(() => import("./pages/InteropTrustHub"));
+const PersonnelComplianceHub = lazyLoad(() => import("./pages/PersonnelComplianceHub"));
+const ClientActivity = lazyLoad(() => import("./pages/ClientActivity"));
+const Guides = lazyLoad(() => import("./pages/Guides"));
+const AutopilotDashboard = lazyLoad(() => import("./components/autopilot/AutopilotDashboard").then(m => ({ default: m.AutopilotDashboard })));
 
-const ClientPoliciesPage = lazy(() => import("./pages/ClientPoliciesPage"));
-const ManagementSignOffPage = lazy(() => import("./pages/ManagementSignOffPage"));
-const NIS2EntityClassificationWizard = lazy(() => import("./pages/NIS2EntityClassificationWizard"));
-const ClientControlsPage = lazy(() => import("./pages/ClientControlsPage"));
-const AuditorChecklistPage = lazy(() => import("./pages/auditors/AuditorChecklistPage"));
-const ClientEmail = lazy(() => import("./pages/ClientEmail").then(module => ({ default: module.ClientEmail })));
-const ClientTasksPage = lazy(() => import("./pages/ClientTasksPage"));
-const AuditReadinessPage = lazy(() => import("./pages/compliance/AuditReadinessPage"));
-const ClientCompliancePage = lazy(() => import("./pages/ClientCompliancePage"));
-const ClientLicenseActivation = lazy(() => import("./pages/ClientLicenseActivation"));
+// Addon pages
+const AddonMarketplace = lazyLoad(() => import("./pages/addons/AddonMarketplace"));
+const AddonDetail = lazyLoad(() => import("./pages/addons/AddonDetail"));
+const AddonSettings = lazyLoad(() => import("./pages/addons/AddonSettings"));
+const AddonDashboard = lazyLoad(() => import("./pages/addons/AddonDashboard"));
+
+const ClientPoliciesPage = lazyLoad(() => import("./pages/ClientPoliciesPage"));
+const ManagementSignOffPage = lazyLoad(() => import("./pages/ManagementSignOffPage"));
+const PolicyAcknowledgmentPortal = lazyLoad(() => import("./pages/PolicyAcknowledgmentPortal"));
+
+const NIS2EntityClassificationWizard = lazyLoad(() => import("./pages/NIS2EntityClassificationWizard"));
+const NIS2CyberResilienceHub = lazyLoad(() => import("./pages/nis2/NIS2CyberResilienceHub"));
+const DORAHub = lazyLoad(() => import("./pages/dora/DORAHub"));
+const DORAIncidentReporting = lazyLoad(() => import("./pages/dora/DORAIncidentReporting"));
+const DoraInformationRegister = lazyLoad(() => import("./pages/dora/DoraInformationRegister"));
+const DoraYearlyRegisterReport = lazyLoad(() => import("./pages/dora/DoraYearlyRegisterReport"));
+const NIS2ManagementLiability = lazyLoad(() => import("./pages/nis2/NIS2ManagementLiability"));
+const NIS2CrossBorderCompliance = lazyLoad(() => import("./pages/nis2/NIS2CrossBorderCompliance"));
+const NIS2AuditBundle = lazyLoad(() => import("./pages/nis2/NIS2AuditBundle"));
+
+const HarmonizationViewLazy = lazyLoad(() => import("@/components/controls/HarmonizationView").then(m => ({ default: m.HarmonizationView })));
+const HarmonizationStudio = () => (
+  <DashboardLayout fullWidth={true}>
+    <HarmonizationViewLazy />
+  </DashboardLayout>
+);
+const NIS2SecurityMeasures = lazyLoad(() => import("./pages/nis2/NIS2SecurityMeasures"));
+const NIS2NlFramework = lazyLoad(() => import("./pages/nis2/NIS2NlFramework"));
+const NIS2IncidentReporting = lazyLoad(() => import("./pages/nis2/NIS2IncidentReporting"));
+const NIS2EntityRegistry = lazyLoad(() => import("./pages/nis2/NIS2EntityRegistry"));
+const NIS2SupplyChainSecurity = lazyLoad(() => import("./pages/nis2/NIS2SupplyChainSecurity"));
+const ClientControlsPage = lazyLoad(() => import("./pages/ClientControlsPage"));
+const AuditorChecklistPage = lazyLoad(() => import("./pages/auditors/AuditorChecklistPage"));
+const ClientEmail = lazyLoad(() => import("./pages/ClientEmail").then(module => ({ default: module.ClientEmail })));
+const ClientTasksPage = lazyLoad(() => import("./pages/ClientTasksPage"));
+const ChecklistsPage = lazyLoad(() => import("./pages/ChecklistsPage"));
+const HandbookPage = lazyLoad(() => import("./pages/HandbookPage"));
+const HandbookTemplateCatalogue = lazyLoad(() => import("@complianceos/handbook-templates/ui/Catalogue"));
+const HandbookTemplateDetail = lazyLoad(() => import("@complianceos/handbook-templates/ui/Detail"));
+const AuditorQuestionsPage = lazyLoad(() => import("./pages/AuditorQuestionsPage"));
+const AuditReadinessPage = lazyLoad(() => import("./pages/compliance/AuditReadinessPage"));
+const ClientCompliancePage = lazyLoad(() => import("./pages/ClientCompliancePage"));
 
 
-const LoginPage = lazy(() => import("./pages/auth/LoginPage"));
-const SignUpPage = lazy(() => import("./pages/auth/SignUpPage"));
-const CompleteSubscription = lazy(() => import("./pages/auth/CompleteSubscription"));
-const ForgotPassword = lazy(() => import("./pages/auth/ForgotPassword"));
-const UpdatePassword = lazy(() => import("./pages/auth/UpdatePassword"));
-const RedeemLink = lazy(() => import("./pages/auth/RedeemLink"));
-const AcceptInvite = lazy(() => import("./pages/auth/AcceptInvite"));
-const UpgradeRequired = lazy(() => import("./pages/UpgradeRequired"));
+const LoginPage = lazyLoad(() => import("./pages/auth/LoginPage"));
+const SignUpPage = lazyLoad(() => import("./pages/auth/SignUpPage"));
+const DemoSetPassword = lazyLoad(() => import("./pages/auth/DemoSetPassword"));
+const CompleteSubscription = lazyLoad(() => import("./pages/auth/CompleteSubscription"));
+const ForgotPassword = lazyLoad(() => import("./pages/auth/ForgotPassword"));
+const UpdatePassword = lazyLoad(() => import("./pages/auth/UpdatePassword"));
+const LocalResetPassword = lazyLoad(() => import("./pages/auth/LocalResetPassword"));
+const RedeemLink = lazyLoad(() => import("./pages/auth/RedeemLink"));
+const AcceptInvite = lazyLoad(() => import("./pages/auth/AcceptInvite"));
+const SsoCallback = lazyLoad(() => import("./pages/auth/SsoCallback"));
+const SocialCallback = lazyLoad(() => import("./pages/auth/SocialCallback"));
+const SamlComplete = lazyLoad(() => import("./pages/auth/SamlComplete"));
+const UpgradeRequired = lazyLoad(() => import("./pages/UpgradeRequired"));
 
-const LearningPage = lazy(() => import("./pages/LearningPage"));
-const ISO27001ReadinessChecklist = lazy(() => import("./pages/learning/ISO27001ReadinessChecklist"));
-const RegulationsDashboard = lazy(() => import("./pages/RegulationsDashboard"));
-const RegulationDetail = lazy(() => import("./pages/RegulationDetail"));
-const FrameworksDashboard = lazy(() => import("./pages/FrameworksDashboard"));
-const ComplianceRequirementsPage = lazy(() => import("./pages/ComplianceRequirementsPage"));
+const LearningPage = lazyLoad(() => import("./pages/LearningPage"));
+const ISO27001ReadinessChecklist = lazyLoad(() => import("./pages/learning/ISO27001ReadinessChecklist"));
+const RegulationsDashboard = lazyLoad(() => import("./pages/RegulationsDashboard"));
+const RegulationDetail = lazyLoad(() => import("./pages/RegulationDetail"));
+const FrameworksDashboard = lazyLoad(() => import("./pages/FrameworksDashboard"));
+const ComplianceRequirementsPage = lazyLoad(() => import("./pages/ComplianceRequirementsPage"));
 
-const RiskDashboard = lazy(() => import("./pages/risk/RiskDashboard"));
-const RiskOverview = lazy(() => import("./pages/risk/RiskOverview"));
-const FederalOverview = lazy(() => import("./pages/federal/FederalOverview"));
+const RiskDashboard = lazyLoad(() => import("./pages/risk/RiskDashboard"));
+const RiskOverview = lazyLoad(() => import("./pages/risk/RiskOverview"));
+const FederalOverview = lazyLoad(() => import("./pages/federal/FederalOverview"));
 
-const FedRAMPPackagesPage = lazy(() => import("./pages/federal/FedRAMPPackagesPage"));
-const FismaSystemsPage = lazy(() => import("./pages/federal/FismaSystemsPage"));
-const DfarsPage = lazy(() => import("./pages/federal/DfarsPage"));
-const RmfPage = lazy(() => import("./pages/federal/RmfPage"));
-const RmfWorkflowPage = lazy(() => import("./pages/federal/RmfWorkflowPage"));
-const StigsPage = lazy(() => import("./pages/federal/StigsPage"));
-const StigChecklistPage = lazy(() => import("./pages/federal/StigChecklistPage"));
-const Fips140Page = lazy(() => import("./pages/federal/Fips140Page"));
-const Nist800171AssessmentPage = lazy(() => import("./pages/federal/Nist800171AssessmentPage"));
-const FedRAMPPackageDetailPage = lazy(() => import("./pages/federal/FedRAMPPackageDetailPage"));
-const Nist80053AssessmentPage = lazy(() => import("./pages/federal/Nist80053AssessmentPage"));
-const NonComplianceReport = lazy(() => import("./pages/federal/NonComplianceReport"));
-const FISMAPlaceholder = lazy(() => import("./pages/federal/FederalModulePlaceholder").then(m => ({ default: m.FISMAPlaceholder })));
-const RMFPlaceholder = lazy(() => import("./pages/federal/FederalModulePlaceholder").then(m => ({ default: m.RMFPlaceholder })));
-const DFARSPlaceholder = lazy(() => import("./pages/federal/FederalModulePlaceholder").then(m => ({ default: m.DFARSPlaceholder })));
-const DISAStigPlaceholder = lazy(() => import("./pages/federal/FederalModulePlaceholder").then(m => ({ default: m.DISAStigPlaceholder })));
-const Fips140TrackingPlaceholder = lazy(() => import("./pages/federal/FederalModulePlaceholder").then(m => ({ default: m.Fips140TrackingPlaceholder })));
-const MonitorPlaceholder = lazy(() => import("./pages/federal/FederalModulePlaceholder").then(m => ({ default: m.MonitorPlaceholder })));
-const SPRSPlaceholder = lazy(() => import("./pages/federal/FederalModulePlaceholder").then(m => ({ default: m.SPRSPlaceholder })));
-const VendorOverview = lazy(() => import("./pages/tprm/VendorOverview"));
-const BusinessContinuityOverview = lazy(() => import("./pages/business-continuity/BusinessContinuityOverview"));
-const CyberOverview = lazy(() => import("./pages/cyber/CyberOverview"));
-const GovernanceDashboard = lazy(() => import("./pages/governance/GovernanceDashboard"));
-const GovernanceProgramGuide = lazy(() => import("./pages/governance/GovernanceProgramGuide"));
-const FederalProgramGuide = lazy(() => import("./pages/federal/FederalProgramGuide"));
-const RiskProgramGuide = lazy(() => import("./pages/risk/RiskProgramGuide"));
-const VendorProgramGuide = lazy(() => import("./pages/tprm/VendorProgramGuide"));
-const PrivacyProgramGuide = lazy(() => import("./pages/privacy/PrivacyProgramGuide"));
-const BCPProgramGuide = lazy(() => import("./pages/business-continuity/BCPProgramGuide"));
-const ComplianceOverview = lazy(() => import("./pages/compliance/ComplianceOverview"));
-const AssuranceOverview = lazy(() => import("./pages/assurance/AssuranceOverview"));
-const SAMMView = lazy(() => import("@/pages/assurance/SAMMView"));
-const SAMMV2View = lazy(() => import("@/pages/assurance/SAMMV2View"));
-const ASVSView = lazy(() => import("@/pages/assurance/ASVSView"));
-const EssentialEightView = lazy(() => import("@/pages/assurance/EssentialEightView"));
-const FrameworkImplementationView = lazy(() => import("@/pages/assurance/FrameworkImplementationView"));
-const MaturityAssessmentView = lazy(() => import("@/pages/assurance/MaturityAssessmentView"));
-const MaturitySimulationView = lazy(() => import("@/pages/assurance/MaturitySimulationView"));
+const FedRAMPPackagesPage = lazyLoad(() => import("./pages/federal/FedRAMPPackagesPage"));
+const FismaSystemsPage = lazyLoad(() => import("./pages/federal/FismaSystemsPage"));
+const DfarsPage = lazyLoad(() => import("./pages/federal/DfarsPage"));
+const RmfPage = lazyLoad(() => import("./pages/federal/RmfPage"));
+const RmfWorkflowPage = lazyLoad(() => import("./pages/federal/RmfWorkflowPage"));
+const StigsPage = lazyLoad(() => import("./pages/federal/StigsPage"));
+const StigChecklistPage = lazyLoad(() => import("./pages/federal/StigChecklistPage"));
+const Fips140Page = lazyLoad(() => import("./pages/federal/Fips140Page"));
+const Nist800171AssessmentPage = lazyLoad(() => import("./pages/federal/Nist800171AssessmentPage"));
+const FedRAMPPackageDetailPage = lazyLoad(() => import("./pages/federal/FedRAMPPackageDetailPage"));
+const Nist80053AssessmentPage = lazyLoad(() => import("./pages/federal/Nist80053AssessmentPage"));
+const NonComplianceReport = lazyLoad(() => import("./pages/federal/NonComplianceReport"));
+const CuiApplicabilityQuiz = lazyLoad(() => import("./pages/federal/CuiApplicabilityQuiz"));
+const FISMAPlaceholder = lazyLoad(() => import("./pages/federal/FederalModulePlaceholder").then(m => ({ default: m.FISMAPlaceholder })));
+const RMFPlaceholder = lazyLoad(() => import("./pages/federal/FederalModulePlaceholder").then(m => ({ default: m.RMFPlaceholder })));
+const DFARSPlaceholder = lazyLoad(() => import("./pages/federal/FederalModulePlaceholder").then(m => ({ default: m.DFARSPlaceholder })));
+const DISAStigPlaceholder = lazyLoad(() => import("./pages/federal/FederalModulePlaceholder").then(m => ({ default: m.DISAStigPlaceholder })));
+const Fips140TrackingPlaceholder = lazyLoad(() => import("./pages/federal/FederalModulePlaceholder").then(m => ({ default: m.Fips140TrackingPlaceholder })));
+const MonitorPlaceholder = lazyLoad(() => import("./pages/federal/FederalModulePlaceholder").then(m => ({ default: m.MonitorPlaceholder })));
+const SPRSPlaceholder = lazyLoad(() => import("./pages/federal/FederalModulePlaceholder").then(m => ({ default: m.SPRSPlaceholder })));
+const VendorOverview = lazyLoad(() => import("./pages/tprm/VendorOverview"));
+const BusinessContinuityOverview = lazyLoad(() => import("./pages/business-continuity/BusinessContinuityOverview"));
+const CyberOverview = lazyLoad(() => import("./pages/cyber/CyberOverview"));
+const GovernanceDashboard = lazyLoad(() => import("./pages/governance/GovernanceDashboard"));
+const GovernanceProgramGuide = lazyLoad(() => import("./pages/governance/GovernanceProgramGuide"));
+const FederalProgramGuide = lazyLoad(() => import("./pages/federal/FederalProgramGuide"));
+const RiskProgramGuide = lazyLoad(() => import("./pages/risk/RiskProgramGuide"));
+const VendorProgramGuide = lazyLoad(() => import("./pages/tprm/VendorProgramGuide"));
+const PrivacyProgramGuide = lazyLoad(() => import("./pages/privacy/PrivacyProgramGuide"));
+const BCPProgramGuide = lazyLoad(() => import("./pages/business-continuity/BCPProgramGuide"));
+const CyberProgramGuide = lazyLoad(() => import("./pages/cyber/CyberProgramGuide"));
+const ComplianceOverview = lazyLoad(() => import("./pages/compliance/ComplianceOverview"));
+const AssuranceOverview = lazyLoad(() => import("./pages/assurance/AssuranceOverview"));
+const SAMMView = lazyLoad(() => import("@/pages/assurance/SAMMView"));
+const SAMMV2View = lazyLoad(() => import("@/pages/assurance/SAMMV2View"));
+const ASVSView = lazyLoad(() => import("@/pages/assurance/ASVSView"));
+const EssentialEightView = lazyLoad(() => import("@/pages/assurance/EssentialEightView"));
+const FrameworkImplementationView = lazyLoad(() => import("@/pages/assurance/FrameworkImplementationView"));
+const GitCodeVerificationPage = lazyLoad(() => import("@/pages/assurance/GitCodeVerificationPage"));
+const MaturityAssessmentView = lazyLoad(() => import("@/pages/assurance/MaturityAssessmentView"));
+const MaturitySimulationView = lazyLoad(() => import("@/pages/assurance/MaturitySimulationView"));
 
 // New Roadmap & Implementation pages
-const RoadmapDashboard = lazy(() => import("@/components/roadmap/RoadmapDashboard"));
-const FrameworkMarketplacePage = lazy(() => import("./pages/FrameworkMarketplacePage"));
-const FrameworkStudio = lazy(() => import("./pages/studio/FrameworkStudio"));
-const RoadmapCreatePage = lazy(() => import("@/components/roadmap/RoadmapCreatePage"));
-const RoadmapTemplates = lazy(() => import("@/components/roadmap/RoadmapTemplates"));
-const StrategicReportsPage = lazy(() => import("./pages/roadmap/StrategicReportsPage"));
-const StrategicReportEditor = lazy(() => import("./pages/roadmap/StrategicReportEditor"));
-const RoadmapEditPage = lazy(() => import("./pages/readiness/RoadmapEditPageFixed"));
+const RoadmapDashboard = lazyLoad(() => import("@/components/roadmap/RoadmapDashboard"));
+const MsspPartnerPortal = lazyLoad(() => import("./pages/MsspPartnerPortal"));
+const FrameworkMarketplacePage = lazyLoad(() => import("./pages/FrameworkMarketplacePage"));
+const FrameworkStudio = lazyLoad(() => import("./pages/studio/FrameworkStudio"));
+const RoadmapOverview = lazyLoad(() => import("./pages/roadmap/RoadmapOverview"));
+const RoadmapCreatePage = lazyLoad(() => import("@/components/roadmap/RoadmapCreatePage"));
+const RoadmapTemplates = lazyLoad(() => import("@/components/roadmap/RoadmapTemplates"));
+const StrategicReportsPage = lazyLoad(() => import("./pages/roadmap/StrategicReportsPage"));
+const StrategicReportEditor = lazyLoad(() => import("./pages/roadmap/StrategicReportEditor"));
+// Production builds replace import.meta.env.DEV with false and drop this import,
+// so /license-test has no public route and no production chunk.
+const LicenseTestPage = import.meta.env.DEV
+  ? lazyLoad(() => import("./pages/LicenseTestPage"))
+  : null;
+const RoadmapEditPage = lazyLoad(() => import("./pages/readiness/RoadmapEditPageFixed"));
 
-const ImplementationDashboard = lazy(() => import("./components/implementation/ImplementationDashboard"));
-const ImplementationCreate = lazy(() => import("./components/implementation/ImplementationCreate"));
-// const ImplementationKanban = lazy(() => import("./components/implementation/ImplementationKanban"));
-const ImplementationKanbanPage = lazy(() => import("./components/implementation/ImplementationKanbanPage"));
-const MultiFrameworkPlanView = lazy(() => import("@/components/implementation/MultiFrameworkPlanView"));
-const ImplementationResources = lazy(() => import("./components/implementation/ImplementationResources"));
-const TemplateManager = lazy(() => import("./components/implementation/TemplateManager"));
-const RiskRegisterPage = lazy(() => import("./pages/risk/RiskRegisterPage"));
-const CriticalRisksPage = lazy(() => import("./pages/risk/CriticalRisksPage"));
-const RiskAssetsPage = lazy(() => import("./pages/risk/RiskAssetsPage"));
-const RiskThreatsPage = lazy(() => import("./pages/risk/RiskThreatsPage"));
-const RiskVulnerabilitiesPage = lazy(() => import("./pages/risk/RiskVulnerabilitiesPage"));
-const RiskAssessmentsPage = lazy(() => import("./pages/risk/RiskAssessmentsPage"));
-const RiskAssessmentEditor = lazy(() => import("./pages/risk/RiskAssessmentEditor"));
-const RiskVulnerabilityEditor = lazy(() => import("./pages/risk/RiskVulnerabilityEditor"));
-const RiskAssetEditor = lazy(() => import("./pages/risk/RiskAssetEditor"));
-const RiskThreatEditor = lazy(() => import("./pages/risk/RiskThreatEditor"));
-const RiskFramework = lazy(() => import("./pages/risk/RiskFramework"));
-const GuidedRiskValidation = lazy(() => import("./pages/risk/GuidedRiskValidation"));
+const ImplementationDashboard = lazyLoad(() => import("./components/implementation/ImplementationDashboard"));
+const ImplementationCreate = lazyLoad(() => import("./components/implementation/ImplementationCreate"));
+// const ImplementationKanban = lazyLoad(() => import("./components/implementation/ImplementationKanban"));
+const ImplementationKanbanPage = lazyLoad(() => import("./components/implementation/ImplementationKanbanPage"));
+const MultiFrameworkPlanView = lazyLoad(() => import("@/components/implementation/MultiFrameworkPlanView"));
+const ImplementationResources = lazyLoad(() => import("./components/implementation/ImplementationResources"));
+const TemplateManager = lazyLoad(() => import("./components/implementation/TemplateManager"));
+const RiskRegisterPage = lazyLoad(() => import("./pages/risk/RiskRegisterPage"));
+const CriticalRisksPage = lazyLoad(() => import("./pages/risk/CriticalRisksPage"));
+const RiskAssetsPage = lazyLoad(() => import("./pages/risk/RiskAssetsPage"));
+const RiskThreatsPage = lazyLoad(() => import("./pages/risk/RiskThreatsPage"));
+const RiskVulnerabilitiesPage = lazyLoad(() => import("./pages/risk/RiskVulnerabilitiesPage"));
+const RiskAssessmentsPage = lazyLoad(() => import("./pages/risk/RiskAssessmentsPage"));
+const RiskAssessmentEditor = lazyLoad(() => import("./pages/risk/RiskAssessmentEditor"));
+const RiskVulnerabilityEditor = lazyLoad(() => import("./pages/risk/RiskVulnerabilityEditor"));
+const RiskAssetEditor = lazyLoad(() => import("./pages/risk/RiskAssetEditor"));
+const RiskThreatEditor = lazyLoad(() => import("./pages/risk/RiskThreatEditor"));
+const RiskFramework = lazyLoad(() => import("./pages/risk/RiskFramework"));
+const GuidedRiskValidation = lazyLoad(() => import("./pages/risk/GuidedRiskValidation"));
 
-const RiskReportEditor = lazy(() => import("./pages/risk/RiskReportEditor"));
-const RiskReportList = lazy(() => import("./pages/risk/RiskReportList"));
-const RiskTreatmentPlanPage = lazy(() => import("./pages/risk/RiskTreatmentPlanPage"));
-const RiskAlignmentPage = lazy(() => import("./pages/risk/RiskAlignmentPage"));
-const AdversaryIntelPage = lazy(() => import("./pages/risk/AdversaryIntelPage"));
-const VulnerabilityWorkbench = lazy(() => import("./pages/risk/VulnerabilityWorkbench"));
+const RiskReportEditor = lazyLoad(() => import("./pages/risk/RiskReportEditor"));
+const RiskReportList = lazyLoad(() => import("./pages/risk/RiskReportList"));
+const RiskTreatmentPlanPage = lazyLoad(() => import("./pages/risk/RiskTreatmentPlanPage"));
+const RiskHeatmapPage = lazyLoad(() => import("./pages/risk/RiskHeatmapPage"));
+const RiskAlignmentPage = lazyLoad(() => import("./pages/risk/RiskAlignmentPage"));
+const AdversaryIntelPage = lazyLoad(() => import("./pages/risk/AdversaryIntelPage"));
+const VulnerabilityWorkbench = lazyLoad(() => import("./pages/risk/VulnerabilityWorkbench"));
 
-const TPRMLayout = lazy(() => import("./pages/tprm/TPRMLayout").then(module => ({ default: module.TPRMLayout })));
-const VendorList = lazy(() => import("./pages/tprm/VendorList"));
-const VendorDetails = lazy(() => import("./pages/tprm/VendorDetails"));
-const VendorDashboard = lazy(() => import("./pages/tprm/VendorDashboard"));
-const OverdueAssessmentsPage = lazy(() => import("./pages/tprm/OverdueAssessmentsPage"));
-const VendorAlignmentPage = lazy(() => import("./pages/tprm/VendorAlignmentPage"));
-const GapAnalysisList = lazy(() => import("./pages/gap-analysis/GapAnalysisList"));
-const NewGapAnalysis = lazy(() => import("./pages/gap-analysis/NewGapAnalysis"));
-const GapAnalysisEditor = lazy(() => import("./pages/gap-analysis/GapAnalysisEditor"));
-const GapQuestionnaireResponse = lazy(() => import("./pages/gap-analysis/GapQuestionnaireResponse"));
-const FrameworkDetails = lazy(() => import("./pages/FrameworkDetails"));
-const SecurityReviews = lazy(() => import("./pages/tprm/SecurityReviews"));
-const GlobalVendorCatalog = lazy(() => import("./pages/tprm/GlobalVendorCatalog"));
-const WorkflowsHub = lazy(() => import("./pages/workflows/WorkflowsHub"));
-const WorkflowPlayer = lazy(() => import("./pages/workflows/WorkflowPlayer"));
-const AssessmentTemplates = lazy(() => import("./pages/tprm/AssessmentTemplates"));
+const TPRMLayout = lazyLoad(() => import("./pages/tprm/TPRMLayout").then(module => ({ default: module.TPRMLayout })));
+const VendorList = lazyLoad(() => import("./pages/tprm/VendorList"));
+const VendorDetails = lazyLoad(() => import("./pages/tprm/VendorDetails"));
+const VendorDashboard = lazyLoad(() => import("./pages/tprm/VendorDashboard"));
+const OverdueAssessmentsPage = lazyLoad(() => import("./pages/tprm/OverdueAssessmentsPage"));
+const VendorAlignmentPage = lazyLoad(() => import("./pages/tprm/VendorAlignmentPage"));
+const GapAnalysisList = lazyLoad(() => import("./pages/gap-analysis/GapAnalysisList"));
+const NewGapAnalysis = lazyLoad(() => import("./pages/gap-analysis/NewGapAnalysis"));
+const GapAnalysisEditor = lazyLoad(() => import("./pages/gap-analysis/GapAnalysisEditor"));
+const GapQuestionnaireResponse = lazyLoad(() => import("./pages/gap-analysis/GapQuestionnaireResponse"));
+const FrameworkDetails = lazyLoad(() => import("./pages/FrameworkDetails"));
+const SecurityReviews = lazyLoad(() => import("./pages/tprm/SecurityReviews"));
+const GlobalVendorCatalog = lazyLoad(() => import("./pages/tprm/GlobalVendorCatalog"));
+const WorkflowsHub = lazyLoad(() => import("./pages/workflows/WorkflowsHub"));
+const WorkflowPlayer = lazyLoad(() => import("./pages/workflows/WorkflowPlayer"));
+const FrameworkWorkspacePage = lazyLoad(() => import("./pages/FrameworkWorkspacePage"));
+const AssessmentTemplates = lazyLoad(() => import("./pages/tprm/AssessmentTemplates"));
 
-const OnboardVendor = lazy(() => import("./pages/tprm/OnboardVendor"));
-const DPAManager = lazy(() => import("./pages/tprm/DPAManager"));
-const TemplateEditor = lazy(() => import("./pages/tprm/TemplateEditor"));
-const SubprocessorRegister = lazy(() => import("./pages/tprm/SubprocessorRegister"));
-const DPAEditor = lazy(() => import("./pages/tprm/DPAEditor"));
-const VendorContractTemplates = lazy(() => import("./pages/tprm/VendorContractTemplates"));
+const OnboardVendor = lazyLoad(() => import("./pages/tprm/OnboardVendor"));
+const DPAManager = lazyLoad(() => import("./pages/tprm/DPAManager"));
+const TemplateEditor = lazyLoad(() => import("./pages/tprm/TemplateEditor"));
+const SubprocessorRegister = lazyLoad(() => import("./pages/tprm/SubprocessorRegister"));
+const DPAEditor = lazyLoad(() => import("./pages/tprm/DPAEditor"));
+const VendorContractTemplates = lazyLoad(() => import("./pages/tprm/VendorContractTemplates"));
+const VendorConcentration = lazyLoad(() => import("./pages/tprm/VendorConcentration"));
 
-const BusinessContinuityDashboard = lazy(() => import("./pages/business-continuity/BusinessContinuityDashboard"));
+const BusinessContinuityDashboard = lazyLoad(() => import("./pages/business-continuity/BusinessContinuityDashboard"));
 
-const GdprAssessmentPage = lazy(() => import("./pages/privacy/assessments/GdprAssessmentPage"));
-const CcpaAssessmentPage = lazy(() => import("./pages/privacy/assessments/CcpaAssessmentPage"));
-const DynamicPrivacyAssessmentPage = lazy(() => import("./pages/privacy/assessments/DynamicPrivacyAssessmentPage"));
-const ROPADashboard = lazy(() => import("./pages/privacy/ROPADashboard"));
-const PrivacyDocsDashboard = lazy(() => import("./pages/privacy/PrivacyDocsDashboard"));
-const DataBreachRegister = lazy(() => import("./pages/privacy/DataBreachRegister"));
-const BusinessImpactAnalysisPage = lazy(() => import("./pages/business-continuity/BusinessImpactAnalysisPage"));
-const BusinessContinuityStrategiesPage = lazy(() => import("./pages/business-continuity/BusinessContinuityStrategiesPage"));
-const BusinessContinuityPlansPage = lazy(() => import("./pages/business-continuity/BusinessContinuityPlansPage"));
-const BCPProjectWizard = lazy(() => import("./pages/business-continuity/BCPProjectWizard"));
-const ProcessRegistry = lazy(() => import("./pages/business-continuity/ProcessRegistry"));
-const DisruptiveScenariosPage = lazy(() => import("./pages/business-continuity/DisruptiveScenariosPage"));
-const DisruptiveScenarioEditor = lazy(() => import("./pages/business-continuity/DisruptiveScenarioEditor"));
-const BusinessImpactAnalysisEditor = lazy(() => import("./pages/business-continuity/BusinessImpactAnalysisEditor"));
-const RecoveryPlanBuilder = lazy(() => import("./pages/business-continuity/RecoveryPlanBuilder"));
-const CallTreeManager = lazy(() => import("./pages/business-continuity/CallTreeManager"));
-const ProcessBuilder = lazy(() => import("./pages/business-continuity/ProcessBuilder"));
+const GdprAssessmentPage = lazyLoad(() => import("./pages/privacy/assessments/GdprAssessmentPage"));
+const DynamicPrivacyAssessmentPage = lazyLoad(() => import("./pages/privacy/assessments/DynamicPrivacyAssessmentPage"));
+const ROPADashboard = lazyLoad(() => import("./pages/privacy/ROPADashboard"));
+const PrivacyDocsDashboard = lazyLoad(() => import("./pages/privacy/PrivacyDocsDashboard"));
+const DataBreachRegister = lazyLoad(() => import("./pages/privacy/DataBreachRegister"));
+const BusinessImpactAnalysisPage = lazyLoad(() => import("./pages/business-continuity/BusinessImpactAnalysisPage"));
+const BusinessContinuityStrategiesPage = lazyLoad(() => import("./pages/business-continuity/BusinessContinuityStrategiesPage"));
+const BusinessContinuityPlansPage = lazyLoad(() => import("./pages/business-continuity/BusinessContinuityPlansPage"));
+const BCPProjectWizard = lazyLoad(() => import("./pages/business-continuity/BCPProjectWizard"));
+const ProcessRegistry = lazyLoad(() => import("./pages/business-continuity/ProcessRegistry"));
+const DisruptiveScenariosPage = lazyLoad(() => import("./pages/business-continuity/DisruptiveScenariosPage"));
+const DisruptiveScenarioEditor = lazyLoad(() => import("./pages/business-continuity/DisruptiveScenarioEditor"));
+const BusinessImpactAnalysisEditor = lazyLoad(() => import("./pages/business-continuity/BusinessImpactAnalysisEditor"));
+const RecoveryPlanBuilder = lazyLoad(() => import("./pages/business-continuity/RecoveryPlanBuilder"));
+const CallTreeManager = lazyLoad(() => import("./pages/business-continuity/CallTreeManager"));
+const ProcessBuilder = lazyLoad(() => import("./pages/business-continuity/ProcessBuilder"));
 
-const TasksDashboard = lazy(() => import("./pages/business-continuity/TasksDashboard"));
-const BCPlanManager = lazy(() => import("./pages/business-continuity/BCPlanManager"));
-const BCGovernancePage = lazy(() => import("./pages/business-continuity/BCGovernancePage"));
-const BCExercisesPage = lazy(() => import("./pages/business-continuity/BCExercisesPage"));
-const BCTrainingPage = lazy(() => import("./pages/business-continuity/BCTrainingPage"));
-const ISO22301CompliancePage = lazy(() => import("./pages/business-continuity/ISO22301CompliancePage"));
+const TasksDashboard = lazyLoad(() => import("./pages/business-continuity/TasksDashboard"));
+const BCPlanManager = lazyLoad(() => import("./pages/business-continuity/BCPlanManager"));
+const BCGovernancePage = lazyLoad(() => import("./pages/business-continuity/BCGovernancePage"));
+const BCExercisesPage = lazyLoad(() => import("./pages/business-continuity/BCExercisesPage"));
+const BCTrainingPage = lazyLoad(() => import("./pages/business-continuity/BCTrainingPage"));
+const ISO22301CompliancePage = lazyLoad(() => import("./pages/business-continuity/ISO22301CompliancePage"));
 
-const TotalBcpWizard = lazy(() => import("./pages/business-continuity/TotalBcpWizard"));
+const TotalBcpWizard = lazyLoad(() => import("./pages/business-continuity/TotalBcpWizard"));
 
-const ReadinessWizardPage = lazy(() => import("./pages/readiness/ReadinessWizardPage"));
-const RoadmapPage = lazy(() => import("./pages/readiness/RoadmapPage"));
-const RoadmapDetailsPage = lazy(() => import("./pages/readiness/RoadmapDetailsPage"));
-const AuditReadinessAlignmentPage = lazy(() => import("./pages/readiness/AuditReadinessAlignmentPage"));
-const ComplianceJourneyDashboard = lazy(() => import("./pages/ComplianceJourneyDashboard"));
-const GovernanceWorkbench = lazy(() => import("./pages/governance/GovernanceWorkbench"));
+const ReadinessWizardPage = lazyLoad(() => import("./pages/readiness/ReadinessWizardPage"));
+const RoadmapPage = lazyLoad(() => import("./pages/readiness/RoadmapPage"));
+const RoadmapDetailsPage = lazyLoad(() => import("./pages/readiness/RoadmapDetailsPage"));
+const AuditReadinessAlignmentPage = lazyLoad(() => import("./pages/readiness/AuditReadinessAlignmentPage"));
+const ComplianceJourneyDashboard = lazyLoad(() => import("./pages/ComplianceJourneyDashboard"));
+const GovernanceWorkbench = lazyLoad(() => import("./pages/governance/Workbench"));
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore
-const GovernanceAlignmentPage = lazy(() => import("./pages/governance/GovernanceAlignmentPage"));
+const GovernanceAlignmentPage = lazyLoad(() => import("./pages/governance/GovernanceAlignmentPage"));
 
-const DevProjectsList = lazy(() => import("./pages/dev/DevProjectsList").then(module => ({ default: module.DevProjectsList })));
-const ProjectDetail = lazy(() => import("./pages/dev/ProjectDetail").then(module => ({ default: module.ProjectDetail })));
-const ThreatModelWizard = lazy(() => import("@/components/threat-modeling/ThreatModelWizard").then(module => ({ default: module.ThreatModelWizard })));
+const DevProjectsList = lazyLoad(() => import("./pages/dev/DevProjectsList").then(module => ({ default: module.DevProjectsList })));
+const ProjectDetail = lazyLoad(() => import("./pages/dev/ProjectDetail").then(module => ({ default: module.ProjectDetail })));
+const ThreatModelWizard = lazyLoad(() => import("@/components/threat-modeling/ThreatModelWizard").then(module => ({ default: module.ThreatModelWizard })));
 
 // Federal Compliance
-const FederalHub = lazy(() => import("./pages/federal/FederalHub"));
-const FederalComplianceDashboard = lazy(() => import("./pages/federal/FederalComplianceDashboard"));
-const FipsCategorizationPage = lazy(() => import("./pages/federal/FipsCategorizationPage"));
-const SSPEditor = lazy(() => import("./pages/federal/SSPEditor"));
-const POAMTracker = lazy(() => import("./pages/federal/POAMTracker"));
-const SARViewer = lazy(() => import("./pages/federal/SARViewer"));
-const FederalAlignmentPage = lazy(() => import("./pages/federal/FederalAlignmentPage"));
-const SalesDashboard = lazy(() => import("./pages/sales/SalesDashboard"));
-const WaitlistManagement = lazy(() => import("./pages/sales/WaitlistManagement"));
-const BoardSummaryPage = lazy(() => import("./pages/BoardSummaryPage"));
-const GlobalCRM = lazy(() => import("./pages/admin/GlobalCRM"));
-const ContactDetail = lazy(() => import("./pages/admin/crm/ContactDetail"));
-const TrustCenter = lazy(() => import("./pages/TrustCenter"));
-const AuditHub = lazy(() => import("./pages/AuditHub"));
+const FederalContractsPage = lazyLoad(() => import("./pages/federal/FederalContractsPage"));
+const FederalHub = lazyLoad(() => import("./pages/federal/FederalHub"));
+const FederalComplianceDashboard = lazyLoad(() => import("./pages/federal/FederalComplianceDashboard"));
+const FipsCategorizationPage = lazyLoad(() => import("./pages/federal/FipsCategorizationPage"));
+const SSPEditor = lazyLoad(() => import("./pages/federal/SSPEditor"));
+const POAMTracker = lazyLoad(() => import("./pages/federal/POAMTracker"));
+const SARViewer = lazyLoad(() => import("./pages/federal/SARViewer"));
+const FederalAlignmentPage = lazyLoad(() => import("./pages/federal/FederalAlignmentPage"));
+const SalesDashboard = lazyLoad(() => import("./pages/sales/SalesDashboard"));
+const WaitlistManagement = lazyLoad(() => import("./pages/sales/WaitlistManagement"));
+const BoardSummaryPage = lazyLoad(() => import("./pages/BoardSummaryPage"));
+const GlobalCRM = lazyLoad(() => import("./pages/admin/GlobalCRM"));
+const ContactDetail = lazyLoad(() => import("./pages/admin/crm/ContactDetail"));
+const TrustCenter = lazyLoad(() => import("./pages/TrustCenter"));
+const AuditHub = lazyLoad(() => import("./pages/AuditHub"));
+const AutomatedMonitorsPage = lazyLoad(() => import("./pages/compliance/AutomatedMonitorsPage"));
+const PublicTrustPortal = lazyLoad(() => import("./pages/PublicTrustPortal"));
 
-const PrivacyDashboard = lazy(() => import("./pages/privacy/PrivacyDashboard"));
-const DataInventory = lazy(() => import("./pages/privacy/DataInventory"));
-const ROPA = lazy(() => import("./pages/privacy/ROPA"));
-const DSARManager = lazy(() => import("./pages/privacy/DSARManager"));
-const DsarDetail = lazy(() => import("./pages/privacy/DsarDetail"));
-const DPIAManager = lazy(() => import("./pages/privacy/DPIAManager"));
-const DPIAQuestionnaire = lazy(() => import("./pages/privacy/DPIAQuestionnaire"));
-const TransferDashboard = lazy(() => import("./pages/privacy/TransferDashboard"));
-const TIAWorkspace = lazy(() => import("./pages/privacy/TIAWorkspace"));
-const PrivacyOverview = lazy(() => import("./pages/privacy/PrivacyOverview"));
-const PrivacyAlignmentPage = lazy(() => import("./pages/privacy/PrivacyAlignmentPage"));
-const PrivacyLayout = lazy(() => import("./pages/privacy/PrivacyLayout").then(module => ({ default: module.PrivacyLayout })));
-const KnowledgeBase = lazy(() => import("./pages/KnowledgeBase"));
-const QuestionnaireWorkspace = lazy(() => import("./pages/QuestionnaireWorkspace"));
-const QuestionnairesDashboard = lazy(() => import("./pages/QuestionnairesDashboard"));
+const PrivacyDashboard = lazyLoad(() => import("./pages/privacy/PrivacyDashboard"));
+const DataInventory = lazyLoad(() => import("./pages/privacy/DataInventory"));
+const DSARManager = lazyLoad(() => import("./pages/privacy/DSARManager"));
+const DsarDetail = lazyLoad(() => import("./pages/privacy/DsarDetail"));
+const DPIAManager = lazyLoad(() => import("./pages/privacy/DPIAManager"));
+const DPIAQuestionnaire = lazyLoad(() => import("./pages/privacy/DPIAQuestionnaire"));
+const TransferDashboard = lazyLoad(() => import("./pages/privacy/TransferDashboard"));
+const TIAWorkspace = lazyLoad(() => import("./pages/privacy/TIAWorkspace"));
+const PrivacyAlignmentPage = lazyLoad(() => import("./pages/privacy/PrivacyAlignmentPage"));
+const PrivacyLayout = lazyLoad(() => import("./pages/privacy/PrivacyLayout").then(module => ({ default: module.PrivacyLayout })));
+const KnowledgeBase = lazyLoad(() => import("./pages/KnowledgeBase"));
+const QuestionnaireWorkspace = lazyLoad(() => import("./pages/QuestionnaireWorkspace"));
+const QuestionnairesDashboard = lazyLoad(() => import("./pages/QuestionnairesDashboard"));
+const AnswerLibraryPage = lazyLoad(() => import("./pages/AnswerLibraryPage"));
 
-const CyberDashboard = lazy(() => import("./pages/cyber/CyberDashboard"));
-const CyberAssessment = lazy(() => import("./pages/cyber/CyberAssessment"));
-const CyberIncidentsPage = lazy(() => import("./pages/cyber/CyberIncidentsPage"));
-const CyberIncidentReporting = lazy(() => import("./pages/cyber/CyberIncidentReporting"));
-const CyberDocumentation = lazy(() => import("./pages/cyber/CyberDocumentation"));
-const CyberIncidentDetail = lazy(() => import("./pages/cyber/CyberIncidentDetail"));
-const CyberLayout = lazy(() => import("./pages/cyber/CyberLayout"));
-const ISODashboard = lazy(() => import("./pages/iso27001/ISODashboard"));
-const StatementOfApplicability = lazy(() => import("./pages/iso27001/StatementOfApplicability"));
-const ISOPlaceholder = lazy(() => import("./pages/iso27001/ISOPlaceholder"));
-const ISORiskManagement = lazy(() => import("./pages/iso27001/ISORiskManagement"));
-const ISOAssetRegister = lazy(() => import("./pages/iso27001/ISOAssetRegister"));
-const ISOContext = lazy(() => import("./pages/iso27001/ISOContext"));
-const ISODocumentTracker = lazy(() => import("./pages/iso27001/ISODocumentTracker"));
-const ISOAuditManager = lazy(() => import("./pages/iso27001/ISOAuditManager"));
-const AuditManager = lazy(() => import("./pages/AuditManager"));
-const ISOManagementReview = lazy(() => import("./pages/iso27001/ISOManagementReview"));
+const CyberDashboard = lazyLoad(() => import("./pages/cyber/CyberDashboard"));
+const CyberAssessment = lazyLoad(() => import("./pages/cyber/CyberAssessment"));
+const CyberIncidentsPage = lazyLoad(() => import("./pages/cyber/CyberIncidentsPage"));
+const CyberIncidentReporting = lazyLoad(() => import("./pages/cyber/CyberIncidentReporting"));
+const CyberDocumentation = lazyLoad(() => import("./pages/cyber/CyberDocumentation"));
+const CyberIncidentDetail = lazyLoad(() => import("./pages/cyber/CyberIncidentDetail"));
+const CyberLayout = lazyLoad(() => import("./pages/cyber/CyberLayout"));
+const NIS2MappingHub = lazyLoad(() => import("./pages/cyber/NIS2MappingHub"));
+const NIS2Workbook = lazyLoad(() => import("./pages/cyber/NIS2Workbook"));
+const ThreatIntelligence = lazyLoad(() => import("./pages/cyber/ThreatIntelligence"));
+const SupplyChainRisk = lazyLoad(() => import("./pages/cyber/SupplyChainRisk"));
+const CyberMonitoring = lazyLoad(() => import("./pages/cyber/CyberMonitoring"));
+const VulnerabilityManagement = lazyLoad(() => import("./pages/cyber/VulnerabilityManagement"));
+const AssetCriticalityMatrix = lazyLoad(() => import("./pages/cyber/AssetCriticalityMatrix"));
+const ISODashboard = lazyLoad(() => import("./pages/iso27001/ISODashboard"));
+const StatementOfApplicability = lazyLoad(() => import("./pages/iso27001/StatementOfApplicability"));
+const ISOPlaceholder = lazyLoad(() => import("./pages/iso27001/ISOPlaceholder"));
+const ISORiskManagement = lazyLoad(() => import("./pages/iso27001/ISORiskManagement"));
+const ISOAssetRegister = lazyLoad(() => import("./pages/iso27001/ISOAssetRegister"));
+const ISOContext = lazyLoad(() => import("./pages/iso27001/ISOContext"));
+const ISODocumentTracker = lazyLoad(() => import("./pages/iso27001/ISODocumentTracker"));
+const ISOAuditManager = lazyLoad(() => import("./pages/iso27001/ISOAuditManager"));
+const AuditManager = lazyLoad(() => import("./pages/AuditManager"));
+const ISOManagementReview = lazyLoad(() => import("./pages/iso27001/ISOManagementReview"));
+const ISOProgramGuide = lazyLoad(() => import("./pages/iso27001/ISOProgramGuide"));
+const SOC2ProgramGuide = lazyLoad(() => import("./pages/soc2/SOC2ProgramGuide"));
+const HIPAAProgramGuide = lazyLoad(() => import("./pages/hipaa/HIPAAProgramGuide"));
 import { ISOLayout } from "./pages/iso27001/ISOLayout";
 
 
 
-const AIGovernance = lazy(() => import("./pages/ai-governance/AIGovernance"));
+const AIGovernance = lazyLoad(() => import("./pages/ai-governance/AIGovernance"));
+const AIGovernanceProgramGuide = lazyLoad(() => import("./pages/ai-governance/AIGovernanceProgramGuide"));
+const ISO42001Page = lazyLoad(() => import("./pages/ai-governance/ISO42001Page"));
+const ISO42001ContextPage = lazyLoad(() => import("./pages/ai-governance/ISO42001ContextPage"));
+const ISO42001SoAPage = lazyLoad(() => import("./pages/ai-governance/ISO42001SoAPage"));
+const ISO42001ImpactRiskPage = lazyLoad(() => import("./pages/ai-governance/ISO42001ImpactRiskPage"));
+const ISO42001AuditReviewPage = lazyLoad(() => import("./pages/ai-governance/ISO42001AuditReviewPage"));
+const EuAiActDashboardPage = lazyLoad(() => import("./pages/ai-governance/EuAiActDashboardPage"));
+const EuAiActProhibitedLiteracyPage = lazyLoad(() => import("./pages/ai-governance/EuAiActProhibitedLiteracyPage"));
+const EuAiActClassifierPage = lazyLoad(() => import("./pages/ai-governance/EuAiActClassifierPage"));
+const EuAiActObligationsPage = lazyLoad(() => import("./pages/ai-governance/EuAiActObligationsPage"));
+const EuAiActPostMarketPage = lazyLoad(() => import("./pages/ai-governance/EuAiActPostMarketPage"));
+const NistAiRmfDashboardPage = lazyLoad(() => import("./pages/ai-governance/NistAiRmfDashboardPage"));
+const NistAiRmfFunctionPage = lazyLoad(() => import("./pages/ai-governance/NistAiRmfFunctionPage"));
+const OwaspDashboardPage = lazyLoad(() => import("./pages/ai-governance/OwaspDashboardPage"));
+const OwaspAttackSurfacePage = lazyLoad(() => import("./pages/ai-governance/OwaspAttackSurfacePage"));
+const OwaspLlmPage = lazyLoad(() => import("./pages/ai-governance/OwaspLlmPage"));
+const OwaspAgentSafetyPage = lazyLoad(() => import("./pages/ai-governance/OwaspAgentSafetyPage"));
+const OwaspRedTeamPage = lazyLoad(() => import("./pages/ai-governance/OwaspRedTeamPage"));
 
 
-const StartHere = lazy(() => import("./pages/StartHere"));
-const EmployeeOnboarding = lazy(() => import("./pages/EmployeeOnboarding"));
-const TrainingManagement = lazy(() => import("./pages/TrainingManagement"));
+const StartHere = lazyLoad(() => import("./pages/StartHere"));
+const FirstHourSetup = lazyLoad(() => import("./pages/firstHour/FirstHourSetup"));
+const FeaturesPage = lazyLoad(() => import("./pages/FeaturesPage"));
+const EmployeeOnboarding = lazyLoad(() => import("./pages/EmployeeOnboarding"));
+const TrainingManagement = lazyLoad(() => import("./pages/TrainingManagement"));
 
-const UIPatternShowcase = lazy(() => import("./pages/UIPatternShowcase"));
-const ConsolidatedRequestPortal = lazy(() => import("./pages/portal/ConsolidatedRequestPortal"));
-const VendorAssessmentPortal = lazy(() => import("./pages/portal/VendorAssessmentPortal"));
-const VendorQuestionnairePortal = lazy(() => import("./pages/VendorQuestionnairePortal"));
+const UIPatternShowcase = lazyLoad(() => import("./pages/UIPatternShowcase"));
+const Demo = lazyLoad(() => import("./pages/Demo"));
+const FreeYearUpgradePage = lazyLoad(() => import("./pages/freeYear/FreeYearUpgradePage"));
+const FreeYearSupportPage = lazyLoad(() => import("./pages/freeYear/FreeYearSupportPage"));
+const ConsolidatedRequestPortal = lazyLoad(() => import("./pages/portal/ConsolidatedRequestPortal"));
+const VendorAssessmentPortal = lazyLoad(() => import("./pages/portal/VendorAssessmentPortal"));
+const VendorQuestionnairePortal = lazyLoad(() => import("./pages/VendorQuestionnairePortal"));
+const QuestionnaireResponsePortal = lazyLoad(() => import("./pages/QuestionnaireResponsePortal"));
 
-// const Integrations = lazy(() => import("./pages/admin/Integrations"));
-const OAuthCallback = lazy(() => import("./pages/oauth/Callback"));
-const SlackOAuthCallback = lazy(() => import("./pages/api/oauth/slack/callback").then(module => ({ default: module.SlackOAuthCallback })));
-const GoogleDriveOAuthCallback = lazy(() => import("./pages/api/oauth/google-drive/callback"));
+// const Integrations = lazyLoad(() => import("./pages/admin/Integrations"));
+const OAuthCallback = lazyLoad(() => import("./pages/oauth/Callback"));
+const GitHubOAuthCallback = lazyLoad(() => import("./pages/api/oauth/github/callback"));
+const SlackOAuthCallback = lazyLoad(() => import("./pages/api/oauth/slack/callback").then(module => ({ default: module.SlackOAuthCallback })));
+const GoogleDriveOAuthCallback = lazyLoad(() => import("./pages/api/oauth/google-drive/callback"));
 
-const SecurityProjectsDashboard = lazy(() => import("./pages/projects/ProjectsDashboard").then(m => ({ default: m.ProjectsDashboard })));
-const SecurityProjectDetail = lazy(() => import("./pages/projects/ProjectDetail").then(m => ({ default: m.ProjectDetail })));
+const SecurityProjectsDashboard = lazyLoad(() => import("./pages/projects/ProjectsDashboard").then(m => ({ default: m.ProjectsDashboard })));
+const SecurityProjectDetail = lazyLoad(() => import("./pages/projects/ProjectDetail").then(m => ({ default: m.ProjectDetail })));
 
+
+/** /agent was the command center. The cockpit lives at /agents. */
+function LegacyAgentRedirect() {
+  const search = useSearch();
+  const suffix = search ? (search.startsWith("?") ? search : `?${search}`) : "";
+  return <Redirect to={`/agents${suffix}`} />;
+}
 
 function GlobalBrandingSync() {
   const { selectedClientId } = useClientContext();
   const [location] = useLocation();
   const urlClientMatch = location.match(/\/clients\/(\d+)/);
   const urlClientId = urlClientMatch ? parseInt(urlClientMatch[1], 10) : null;
-  const effectiveClientId = selectedClientId || urlClientId;
+  const effectiveClientId = urlClientId || selectedClientId;
 
   const { data: client } = trpc.clients.get.useQuery(
     { id: effectiveClientId as number },
@@ -332,313 +464,321 @@ function GlobalBrandingSync() {
   );
 
   const { updateBranding } = useBranding();
+  const updateBrandingRef = useRef(updateBranding);
+  updateBrandingRef.current = updateBranding;
+
+  // Track which client we last synced to avoid re-applying on every render
+  const lastSyncedClientRef = useRef<number | null>(null);
 
   useEffect(() => {
-    if (client) {
+    if (client && client.id !== lastSyncedClientRef.current) {
       const brandingUpdates: Partial<import("./config/branding").BrandingConfig> = {};
       if (client.brandPrimaryColor) brandingUpdates.primaryColor = client.brandPrimaryColor;
       if (client.sidebarBg) brandingUpdates.sidebarBg = client.sidebarBg;
       if (client.headingFont) brandingUpdates.headingFont = client.headingFont;
       if (client.bodyFont) brandingUpdates.bodyFont = client.bodyFont;
+      if (client.baseFontSize) brandingUpdates.baseFontSize = client.baseFontSize;
       if (client.logoUrl) brandingUpdates.logoUrl = client.logoUrl;
       if (client.portalTitle) brandingUpdates.portalTitle = client.portalTitle;
 
       if (Object.keys(brandingUpdates).length > 0) {
-        updateBranding(brandingUpdates);
+        lastSyncedClientRef.current = client.id;
+        updateBrandingRef.current(brandingUpdates, { persist: false });
       }
     }
-  }, [client, updateBranding]);
+  }, [client]);
 
   return null;
 }
 
-// Unified Client Guard - Handles both Premium and Management checks
-// This ensures that client data is fetched ONCE and shared across all guards
-function UnifiedClientGuard({
-  children,
-  requirePremium = false,
-  requireManagement = false
-}: {
-  children: React.ReactNode,
-  requirePremium?: boolean,
-  requireManagement?: boolean
-}) {
-  const { selectedClientId, setPlanTier, setUserRole, userRole: contextRole, setIsPremiumStatus } = useClientContext();
-  const [location] = useLocation();
-
-  // Extract client ID from URL as fallback
-  const urlClientMatch = location.match(/\/clients\/(\d+)/);
-  const urlClientId = urlClientMatch ? parseInt(urlClientMatch[1], 10) : null;
-  const effectiveClientId = selectedClientId || urlClientId;
-
-  const { data: userMe, isLoading: userLoading } = trpc.users.me.useQuery(undefined, {
-    staleTime: 1000 * 60 * 5,
-    retry: false
-  });
-
-  const { data: client, isLoading: clientLoading, error } = trpc.clients.get.useQuery(
-    { id: effectiveClientId as number },
-    {
-      enabled: !!effectiveClientId,
-      retry: false,
-      staleTime: 1000 * 60 * 5,
-    }
-  );
-
-  useEffect(() => {
-    if (client) {
-      if (client.planTier) setPlanTier(client.planTier);
-      if (client.userRole) setUserRole(client.userRole);
-    }
-  }, [client, setPlanTier, setUserRole]);
-
-  useEffect(() => {
-    if (userMe?.planTier && !client) setPlanTier(userMe.planTier);
-  }, [userMe, setPlanTier, client]);
-
-  const tier = client?.planTier || userMe?.planTier;
-  const clientRole = client?.userRole || contextRole;
-  const globalRole = userMe?.role;
-  const isGlobalAdmin = ['admin', 'owner', 'super_admin', 'enterprise_admin', 'ent_admin'].includes(globalRole || '');
-  const isAdminOrOwner = isGlobalAdmin || clientRole === 'owner' || clientRole === 'admin';
-  const premiumAllowed = premiumRouteAllowed(import.meta.env.VITE_ENABLE_PREMIUM, {
-    globalRole,
-    clientRole,
-    planTier: tier,
-  });
-
-  useEffect(() => {
-    setIsPremiumStatus(premiumAllowed);
-  }, [premiumAllowed, setIsPremiumStatus]);
-
-  if (error?.data?.code === 'PRECONDITION_FAILED') {
-    const message = error.message?.toLowerCase() || '';
-    if (message.includes('mfa') || message.includes('multi-factor')) {
-      return <Redirect to="/settings/security" />;
-    }
-    return <Redirect to="/upgrade-required" />;
-  }
-
-  if (error?.data?.code === 'FORBIDDEN' || error?.data?.code === 'NOT_FOUND') {
-    return <Redirect to="/clients" />;
-  }
-
-  if (userLoading || (!!effectiveClientId && clientLoading)) return <PageLoader />;
-
-  if (requirePremium && !premiumAllowed) {
-    return <Redirect to="/upgrade-required" />;
-  }
-
-  if (requireManagement) {
-    if (!isAdminOrOwner) {
-      return <Redirect to="/dashboard" />;
-    }
-  }
-
-  return <>{children}</>;
-}
-
-// Legacy wrappers for backward compatibility (optional but kept for internal reuse)
-function PremiumGuard({ children }: { children: React.ReactNode }) {
-  return <UnifiedClientGuard requirePremium={true}>{children}</UnifiedClientGuard>;
-}
-
-function ManagementGuard({ children }: { children: React.ReactNode }) {
-  return <UnifiedClientGuard requireManagement={true}>{children}</UnifiedClientGuard>;
-}
-
-// Wrapper for protected routes
-function ProtectedRoute({ component: Component, ...rest }: { component: React.ComponentType<any> } & any) {
-  const { session, loading } = useAuth();
-
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center min-h-screen">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
-      </div>
-    );
-  }
-
-  if (!session) {
-    console.log("ProtectedRoute: No session, redirecting to login");
-    return <Redirect to="/login" />;
-  }
-
-  console.log("ProtectedRoute: Session valid, rendering component");
-
-  return <Component {...rest} />;
-}
-
-function ClientBillingSettingsRedirect() {
-  const params = useParams();
-  if (!params.id) return <Redirect to="/clients" />;
-  return <Redirect to={`/clients/${params.id}/settings?tab=billing`} />;
-}
-
 function ClientControlsAlias() {
   const { selectedClientId } = useClientContext();
-  if (selectedClientId) return <Redirect to={`/clients/${selectedClientId}/controls`} />;
-  return <Redirect to="/clients" />;
+  if (selectedClientId) return <Redirect to={`/clients/${selectedClientId}/controls`} replace />;
+  return <Redirect to="/clients" replace />;
 }
 
 function ClientPoliciesAlias() {
   const { selectedClientId } = useClientContext();
   const currentSearch = window.location.search;
-  if (selectedClientId) return <Redirect to={`/clients/${selectedClientId}/policies${currentSearch}`} />;
-  return <Redirect to="/clients" />;
+  if (selectedClientId) return <Redirect to={`/clients/${selectedClientId}/policies${currentSearch}`} replace />;
+  return <Redirect to="/clients" replace />;
 }
 
 function RiskManagementAlias() {
   const { selectedClientId } = useClientContext();
-  if (selectedClientId) return <Redirect to={`/clients/${selectedClientId}/risks`} />;
-  return <Redirect to="/clients" />;
+  if (selectedClientId) return <Redirect to={`/clients/${selectedClientId}/risks`} replace />;
+  return <Redirect to="/clients" replace />;
+}
+
+function RiskHeatmapAlias() {
+  const { selectedClientId } = useClientContext();
+  if (selectedClientId) return <Redirect to={`/clients/${selectedClientId}/risks/heatmap`} replace />;
+  return <Redirect to="/clients" replace />;
 }
 
 function RiskRegisterAlias() {
   const { selectedClientId } = useClientContext();
   const search = window.location.search;
-  if (selectedClientId) return <Redirect to={`/clients/${selectedClientId}/risks/register${search}`} />;
-  return <Redirect to="/clients" />;
+  if (selectedClientId) return <Redirect to={`/clients/${selectedClientId}/risks/register${search}`} replace />;
+  return <Redirect to="/clients" replace />;
 }
 
 function CriticalRisksAlias() {
   const { selectedClientId } = useClientContext();
-  if (selectedClientId) return <Redirect to={`/clients/${selectedClientId}/risks/critical`} />;
-  return <Redirect to="/clients" />;
+  if (selectedClientId) return <Redirect to={`/clients/${selectedClientId}/risks/critical`} replace />;
+  return <Redirect to="/clients" replace />;
 }
 
 function OverdueAssessmentsAlias() {
   const { selectedClientId } = useClientContext();
-  if (selectedClientId) return <Redirect to={`/clients/${selectedClientId}/vendors/assessments/overdue`} />;
-  return <Redirect to="/clients" />;
+  if (selectedClientId) return <Redirect to={`/clients/${selectedClientId}/vendors/assessments/overdue`} replace />;
+  return <Redirect to="/clients" replace />;
+}
+
+function AccessReviewsAlias() {
+  const { selectedClientId } = useClientContext();
+  if (selectedClientId) return <Redirect to={`/clients/${selectedClientId}/access-reviews`} replace />;
+  return <Redirect to="/clients" replace />;
+}
+
+function WebhooksAlias() {
+  const { selectedClientId } = useClientContext();
+  if (selectedClientId) return <Redirect to={`/clients/${selectedClientId}/webhooks`} replace />;
+  return <Redirect to="/clients" replace />;
 }
 
 function EvidenceAlias() {
   const { selectedClientId } = useClientContext();
   const search = window.location.search;
-  if (selectedClientId) return <Redirect to={`/clients/${selectedClientId}/evidence${search}`} />;
-  return <Redirect to="/clients" />;
+  if (selectedClientId) return <Redirect to={`/clients/${selectedClientId}/evidence${search}`} replace />;
+  return <Redirect to="/clients" replace />;
 }
 
 function GapAnalysisAlias() {
   const { selectedClientId } = useClientContext();
-  if (selectedClientId) return <Redirect to={`/clients/${selectedClientId}/gap-analysis`} />;
-  return <Redirect to="/clients" />;
+  if (selectedClientId) return <Redirect to={`/clients/${selectedClientId}/gap-analysis`} replace />;
+  return <Redirect to="/clients" replace />;
+}
+
+function AssetsAlias() {
+  const { selectedClientId } = useClientContext();
+  if (selectedClientId) return <Redirect to={`/clients/${selectedClientId}/risks/assets`} replace />;
+  return <Redirect to="/clients" replace />;
 }
 
 function ComplianceDashboardAlias() {
   const { selectedClientId } = useClientContext();
-  if (selectedClientId) return <Redirect to={`/clients/${selectedClientId}/compliance`} />;
-  return <Redirect to="/clients" />;
+  if (selectedClientId) return <Redirect to={`/clients/${selectedClientId}/compliance`} replace />;
+  return <Redirect to="/clients" replace />;
 }
 
 function SAMMAlias() {
   const { selectedClientId } = useClientContext();
-  if (selectedClientId) return <Redirect to={`/clients/${selectedClientId}/samm`} />;
-  return <Redirect to="/clients" />;
+  if (selectedClientId) return <Redirect to={`/clients/${selectedClientId}/samm`} replace />;
+  return <Redirect to="/clients" replace />;
 }
 
 function DevProjectsAlias() {
   const { selectedClientId } = useClientContext();
-  if (selectedClientId) return <Redirect to={`/clients/${selectedClientId}/dev/projects`} />;
-  return <Redirect to="/clients" />;
+  if (selectedClientId) return <Redirect to={`/clients/${selectedClientId}/dev/projects`} replace />;
+  return <Redirect to="/clients" replace />;
+}
+
+function AiThreatModelingAlias() {
+  const { selectedClientId } = useClientContext();
+  if (selectedClientId) return <Redirect to={`/clients/${selectedClientId}/ai-threat-modeling`} replace />;
+  return <Redirect to="/clients" replace />;
+}
+
+function GitCodeVerificationAlias() {
+  const { selectedClientId } = useClientContext();
+  if (selectedClientId) return <Redirect to={`/clients/${selectedClientId}/audit-git-verification`} replace />;
+  return <Redirect to="/clients" replace />;
 }
 
 function ProjectsAlias() {
   const { selectedClientId } = useClientContext();
-  if (selectedClientId) return <Redirect to={`/clients/${selectedClientId}/projects`} />;
-  return <Redirect to="/clients" />;
+  if (selectedClientId) return <Redirect to={`/clients/${selectedClientId}/projects`} replace />;
+  return <Redirect to="/clients" replace />;
 }
-
-
-
 
 function BusinessContinuityAlias() {
   const { selectedClientId } = useClientContext();
-  const [location, setLocation] = useLocation();
+  const [location] = useLocation();
   const params = useParams(); // Should capture :rest*
 
   if (selectedClientId) {
-    // location includes the full path, e.g. /business-continuity/bia
-    // We can just construct the new path.
-    // But wait, if matches /business-continuity/:rest*, params.rest is 'bia' (maybe 'bia/')
-
     const rest = params.rest || '';
-    // Clean leading slash if present in rest or needs adding
     const suffix = rest.startsWith('/') ? rest : `/${rest}`;
-
-    // Handle case where rest is empty or undefined
     const finalSuffix = (rest === undefined || rest === '') ? '' : suffix;
 
     if (finalSuffix === '/overview') {
-      // Handle specific case to avoid redirection loops or issues if needed, strictly mapping
-      return <Redirect to={`/clients/${selectedClientId}/business-continuity/overview`} />;
+      return <Redirect to={`/clients/${selectedClientId}/business-continuity/overview`} replace />;
     }
 
-    return <Redirect to={`/clients/${selectedClientId}/business-continuity${finalSuffix}`} />;
+    return <Redirect to={`/clients/${selectedClientId}/business-continuity${finalSuffix}`} replace />;
   }
-  return <Redirect to="/clients" />;
+  return <Redirect to="/clients" replace />;
 }
-
 
 function CyberAlias() {
   const { selectedClientId } = useClientContext();
   const [location] = useLocation();
 
   if (selectedClientId) {
-    // Extract the part after /cyber
     const cyberPath = location.replace(/^\/cyber/, '');
-    return <Redirect to={`/clients/${selectedClientId}/cyber${cyberPath}`} />;
+    return <Redirect to={`/clients/${selectedClientId}/cyber${cyberPath}`} replace />;
   }
-  return <Redirect to="/clients" />;
+  return <Redirect to="/clients" replace />;
 }
-
-function NIS2AssessmentAlias() {
-  const { selectedClientId } = useClientContext();
-
-  if (selectedClientId) {
-    return <Redirect to={`/clients/${selectedClientId}/nis2-assessment`} />;
-  }
-  return <Redirect to="/clients" />;
-}
-
-
 
 function VendorsAlias() {
   const { selectedClientId } = useClientContext();
   const search = window.location.search;
-  if (selectedClientId) return <Redirect to={`/clients/${selectedClientId}/vendors/overview${search}`} />;
-  return <Redirect to="/clients" />;
+  if (selectedClientId) return <Redirect to={`/clients/${selectedClientId}/vendors/overview${search}`} replace />;
+  return <Redirect to="/clients" replace />;
+}
+
+function PeopleAlias() {
+  const { selectedClientId } = useClientContext();
+  return selectedClientId ? <Redirect to={`/clients/${selectedClientId}/people`} /> : <Redirect to="/clients" />;
+}
+
+function RaciAlias() {
+  const { selectedClientId } = useClientContext();
+  return selectedClientId ? <Redirect to={`/clients/${selectedClientId}/raci-matrix`} /> : <Redirect to="/clients" />;
+}
+
+function AssuranceAlias() {
+  const { selectedClientId } = useClientContext();
+  return selectedClientId ? <Redirect to={`/clients/${selectedClientId}/assurance`} /> : <Redirect to="/clients" />;
+}
+
+function FrameworkAssuranceAlias({ params }: { params?: { frameworkId?: string } }) {
+  const { selectedClientId } = useClientContext();
+  const frameworkId = params?.frameworkId || '';
+  return selectedClientId ? <Redirect to={`/clients/${selectedClientId}/assurance/${frameworkId}`} /> : <Redirect to="/clients" />;
+}
+
+function NistCsf2Alias() {
+  const { selectedClientId } = useClientContext();
+  return selectedClientId ? <Redirect to={`/clients/${selectedClientId}/nist-csf-2`} /> : <Redirect to="/clients" />;
+}
+
+function CisaZtmm2Alias() {
+  const { selectedClientId } = useClientContext();
+  return selectedClientId ? <Redirect to={`/clients/${selectedClientId}/cisa-ztmm-2`} /> : <Redirect to="/clients" />;
+}
+
+function Cmmc2Alias() {
+  const { selectedClientId } = useClientContext();
+  return selectedClientId ? <Redirect to={`/clients/${selectedClientId}/cmmc-2`} /> : <Redirect to="/clients" />;
+}
+
+function C2m2Alias() {
+  const { selectedClientId } = useClientContext();
+  return selectedClientId ? <Redirect to={`/clients/${selectedClientId}/c2m2-2.1`} /> : <Redirect to="/clients" />;
+}
+
+function EssentialEightAlias() {
+  const { selectedClientId } = useClientContext();
+  return selectedClientId ? <Redirect to={`/clients/${selectedClientId}/essential-eight`} /> : <Redirect to="/clients" />;
+}
+
+function SammAlias() {
+  const { selectedClientId } = useClientContext();
+  return selectedClientId ? <Redirect to={`/clients/${selectedClientId}/samm`} /> : <Redirect to="/clients" />;
+}
+
+function AsvsAlias() {
+  const { selectedClientId } = useClientContext();
+  return selectedClientId ? <Redirect to={`/clients/${selectedClientId}/asvs`} /> : <Redirect to="/clients" />;
+}
+
+function Iso27001RestAlias({ params }: { params?: { rest?: string } }) {
+  const { selectedClientId } = useClientContext();
+  const rest = params?.rest || '';
+  return selectedClientId ? <Redirect to={`/clients/${selectedClientId}/iso27001/${rest}`} /> : <Redirect to="/clients" />;
+}
+
+function Iso27001Alias() {
+  const { selectedClientId } = useClientContext();
+  return selectedClientId ? <Redirect to={`/clients/${selectedClientId}/iso27001`} /> : <Redirect to="/clients" />;
 }
 
 /**
- * Self-hosted installs serve the application on this instance's own host.
- * The marketing page stays at /landing.
+ * RootHub handles domain-based routing for the landing page vs. application entrance.
+ * Marketing hosts (grcompliance.com and www.grcompliance.com) send visitors to
+ * the canonical origin when this install sets CANONICAL_HOST. With that unset,
+ * they stay on this install. app. and demo. serve this application, as do
+ * localhost, 127.0.0.1, and sslip.io. Alias hosts are redirected by the server.
+ *
+ * SECURITY: This component acts as a gatekeeper so the marketing site does not
+ * keep visitors on an app route. The host decision lives in lib/appHost.
  */
 function RootHub() {
-  return <LoginPage />;
+  const hostname = window.location.hostname;
+  const redirectHref = canonicalAppRedirectHref(window.location, browserCanonicalOrigin());
+
+  useEffect(() => {
+    if (redirectHref) {
+      window.location.href = redirectHref;
+    }
+  }, [redirectHref]);
+
+  if (redirectHref) {
+    return null;
+  }
+
+  if (isAppServingHost(hostname)) {
+    return <PreAuthGate component={LoginPage} />;
+  }
+
+  return <Home />;
 }
-
-
-function PageLoader() {
-  return (
-    <div className="flex items-center justify-center min-h-screen">
-      <Loader2 className="h-8 w-8 animate-spin text-primary" />
-    </div>
-  );
-}
-
 
 
 function Router() {
+  // Subscribe the root router to i18n language/bundle updates so pages using the
+  // non-hook ui() helper re-render in place whenever the language switches or a
+  // lazy locale bundle finishes loading (without unmounting or losing form state).
+  const [, setLangRevision] = useState(0);
+  useEffect(() => {
+    const bump = () => setLangRevision((v) => v + 1);
+    i18n.on("languageChanged", bump);
+    i18n.store?.on("added", bump);
+    return () => {
+      i18n.off("languageChanged", bump);
+      i18n.store?.off("added", bump);
+    };
+  }, []);
+
   return (
     <Suspense fallback={<PageLoader />}>
+      <GlobalCommandPalette />
+      {/* Domain Enforcement for App Routes - Outside Switch to avoid blocking matches */}
+      <Route path="/(login|signup|auth|dashboard|agent|clients|controls|settings|evidence|policy-templates)">
+        {() => {
+          const redirectHref = canonicalAppRedirectHref(window.location, browserCanonicalOrigin());
+          if (redirectHref) {
+            window.location.href = redirectHref;
+          }
+          return null;
+        }}
+      </Route>
+
       <Switch>
         {/* Public Routes */}
-        <Route path="/login" component={LoginPage} />
-        <Route path="/signup" component={SignUpPage} />
-        <Route path="/auth/redeem-link" component={RedeemLink} />
-        <Route path="/auth/accept-invite" component={AcceptInvite} />
+        <Route path="/login"><PreAuthGate component={LoginPage} /></Route>
+        <Route path="/signup"><PreAuthGate component={SignUpPage} /></Route>
+        <Route path="/auth/redeem-link"><PreAuthGate component={RedeemLink} /></Route>
+        <Route path="/auth/reset-password"><PreAuthGate component={LocalResetPassword} /></Route>
+        <Route path="/auth/demo-set-password"><PreAuthGate component={DemoSetPassword} /></Route>
+        <Route path="/auth/accept-invite"><PreAuthGate component={AcceptInvite} /></Route>
+        <Route path="/auth/sso/callback"><PreAuthGate component={SsoCallback} /></Route>
+        <Route path="/auth/google/callback"><PreAuthGate component={SocialCallback} /></Route>
+        <Route path="/auth/github/callback"><PreAuthGate component={SocialCallback} /></Route>
+        <Route path="/auth/saml/complete"><PreAuthGate component={SamlComplete} /></Route>
 
         <Route path="/complete-subscription">
           <ProtectedRoute component={CompleteSubscription} />
@@ -649,8 +789,11 @@ function Router() {
         <Route path="/auth/callback/jira">
           <ProtectedRoute component={OAuthCallback} />
         </Route>
-        <Route path="/auth/callback/google-drive">
-          <ProtectedRoute component={GoogleDriveOAuthCallback} />
+        <Route path="/api/oauth/github/callback">
+          <ProtectedRoute component={GitHubOAuthCallback} />
+        </Route>
+        <Route path="/auth/callback/github">
+          <ProtectedRoute component={GitHubOAuthCallback} />
         </Route>
         <Route path="/api/oauth/slack/callback">
           <ProtectedRoute component={SlackOAuthCallback} />
@@ -658,13 +801,22 @@ function Router() {
         <Route path="/auth/callback/slack">
           <ProtectedRoute component={SlackOAuthCallback} />
         </Route>
-        <Route path="/forgot-password" component={ForgotPassword} />
-        <Route path="/update-password" component={UpdatePassword} />
+        <Route path="/auth/callback/google-drive">
+          <ProtectedRoute component={GoogleDriveOAuthCallback} />
+        </Route>
+        <Route path="/forgot-password"><PreAuthGate component={ForgotPassword} /></Route>
+        <Route path="/update-password"><PreAuthGate component={UpdatePassword} /></Route>
         <Route path="/landing" component={Home} />
         <Route path="/managed-services" component={ManagedServicesPage} />
         <Route path="/waitlist" component={WaitlistPage} />
+        <Route path="/demo"><PreAuthGate component={Demo} /></Route>
+        <Route path="/upgrade" component={FreeYearUpgradePage} />
+        <Route path="/upgrade/" component={FreeYearUpgradePage} />
+        <Route path="/support" component={FreeYearSupportPage} />
+        <Route path="/support/" component={FreeYearSupportPage} />
         <Route path="/respond-gap/:token" component={GapQuestionnaireResponse} />
-        {/* Public Questionnaire Route */}
+        {/* Public Questionnaire Routes */}
+        <Route path="/questionnaire/response/:token" component={QuestionnaireResponsePortal} />
         <Route path="/questionnaire/:token" component={VendorQuestionnairePortal} />
 
 
@@ -676,25 +828,96 @@ function Router() {
         {/* Domain-Aware Root Route */}
         <Route path="/" component={RootHub} />
 
+        {/* License & Commercial Activation Routes */}
+        {import.meta.env.DEV && LicenseTestPage ? (
+          <Route path="/license-test">
+            <AdminRoleGuard>
+              <ProtectedRoute component={LicenseTestPage} />
+            </AdminRoleGuard>
+          </Route>
+        ) : null}
+        <Route path="/settings/license">
+          <ProtectedRoute component={LicenseManagement} />
+        </Route>
+        <Route path="/admin/license">
+          <ProtectedRoute component={LicenseManagement} />
+        </Route>
+        <Route path="/license">
+          <ProtectedRoute component={LicenseManagement} />
+        </Route>
+        <Route path="/clients/:id/license">
+          {(params) => <Redirect to={`/license?clientId=${params.id}`} />}
+        </Route>
+        <Route path="/clients/:id/settings/license">
+          {(params) => <Redirect to={`/license?clientId=${params.id}`} />}
+        </Route>
+
         <Route path="/dashboard">
           <ProtectedRoute component={Dashboard} />
         </Route>
+        <Route path="/action-center">
+          <DashboardLayout><ProtectedRoute component={ActionCenterPage} /></DashboardLayout>
+        </Route>
+        <Route path="/agent/reports">
+          <DashboardLayout><ProtectedRoute component={AgentReports} /></DashboardLayout>
+        </Route>
+        <Route path="/clients/:id/agents/nis2-clock">
+          <DashboardLayout><ProtectedRoute component={Nis2ClockPage} /></DashboardLayout>
+        </Route>
+        <Route path="/clients/:id/agents/:slug">
+          <DashboardLayout><ProtectedRoute component={StaticAgentPage} /></DashboardLayout>
+        </Route>
+        <Route path="/clients/:id/agents">
+          <DashboardLayout><ProtectedRoute component={AgentsHubPage} /></DashboardLayout>
+        </Route>
+        <Route path="/agents/nis2-clock">
+          <DashboardLayout><ProtectedRoute component={Nis2ClockPage} /></DashboardLayout>
+        </Route>
+        <Route path="/agents/:slug">
+          <DashboardLayout><ProtectedRoute component={StaticAgentPage} /></DashboardLayout>
+        </Route>
+        <Route path="/agents">
+          <DashboardLayout><ProtectedRoute component={AgentsHubPage} /></DashboardLayout>
+        </Route>
+        <Route path="/agent" component={LegacyAgentRedirect} />
         <Route path="/sales">
-          {(_params) => <AdminLayout><UnifiedClientGuard requirePremium><ProtectedRoute component={SalesDashboard} /></UnifiedClientGuard></AdminLayout>}
+          {(_params) => (
+            <AdminRoleGuard>
+              <AdminLayout>
+                <UnifiedClientGuard requirePremium>
+                  <ProtectedRoute component={SalesDashboard} />
+                </UnifiedClientGuard>
+              </AdminLayout>
+            </AdminRoleGuard>
+          )}
         </Route>
         <Route path="/sales/waitlist">
-          {(_params) => <AdminLayout><UnifiedClientGuard requirePremium><ProtectedRoute component={WaitlistManagement} /></UnifiedClientGuard></AdminLayout>}
+          {(_params) => (
+            <AdminRoleGuard>
+              <AdminLayout>
+                <UnifiedClientGuard requirePremium>
+                  <ProtectedRoute component={WaitlistManagement} />
+                </UnifiedClientGuard>
+              </AdminLayout>
+            </AdminRoleGuard>
+          )}
         </Route>
 
         <Route path="/admin/system-feedback">
           {(_params) => <AdminLayout><UnifiedClientGuard requireManagement><ProtectedRoute component={SystemFeedbackPage} /></UnifiedClientGuard></AdminLayout>}
         </Route>
 
+        <Route path="/mssp/portal">
+          <ProtectedRoute component={MsspPartnerPortal} />
+        </Route>
         <Route path="/clients">
           <ProtectedRoute component={Clients} />
         </Route>
         <Route path="/clients/new">
           <ProtectedRoute component={ClientOnboarding} />
+        </Route>
+        <Route path="/clients/:id/governance">
+          {(_params) => <UnifiedClientGuard requirePremium><ProtectedRoute component={GovernanceDashboard} /></UnifiedClientGuard>}
         </Route>
         <Route path="/clients/:id/governance/overview">
           {(_params) => <UnifiedClientGuard requirePremium><ProtectedRoute component={GovernanceDashboard} /></UnifiedClientGuard>}
@@ -705,29 +928,80 @@ function Router() {
         <Route path="/clients/:id/governance/alignment-guide">
           <ProtectedRoute component={GovernanceAlignmentPage} />
         </Route>
+        <Route path="/clients/:id/governance/guide">
+          {(params) => <UnifiedClientGuard requirePremium><ProtectedRoute component={GovernanceProgramGuide} {...params} /></UnifiedClientGuard>}
+        </Route>
         <Route path="/clients/:id/governance/program-guide">
-          {(_params) => <UnifiedClientGuard requirePremium><ProtectedRoute component={GovernanceProgramGuide} /></UnifiedClientGuard>}
+          {(params) => <UnifiedClientGuard requirePremium><ProtectedRoute component={GovernanceProgramGuide} {...params} /></UnifiedClientGuard>}
+        </Route>
+        <Route path="/clients/:id/federal">
+          {(params) => <UnifiedClientGuard requirePremium><ProtectedRoute component={FederalProgramGuide} {...params} /></UnifiedClientGuard>}
         </Route>
         <Route path="/clients/:id/federal/program-guide">
-          {(_params) => <UnifiedClientGuard requirePremium><ProtectedRoute component={FederalProgramGuide} /></UnifiedClientGuard>}
+          {(params) => <UnifiedClientGuard requirePremium><ProtectedRoute component={FederalProgramGuide} {...params} /></UnifiedClientGuard>}
+        </Route>
+        <Route path="/clients/:id/federal/documents">
+          {(params) => <UnifiedClientGuard requirePremium><Redirect to={`/clients/${params.id}/federal/program-guide?tab=documents`} /></UnifiedClientGuard>}
         </Route>
         <Route path="/clients/:id/risks/program-guide">
-          {(_params) => <UnifiedClientGuard requirePremium><ProtectedRoute component={RiskProgramGuide} /></UnifiedClientGuard>}
+          {(params) => <UnifiedClientGuard requirePremium><ProtectedRoute component={RiskProgramGuide} {...params} /></UnifiedClientGuard>}
         </Route>
         <Route path="/clients/:id/vendors/program-guide">
-          {(_params) => <UnifiedClientGuard requirePremium><ProtectedRoute component={VendorProgramGuide} /></UnifiedClientGuard>}
+          {(params) => <UnifiedClientGuard requirePremium><ProtectedRoute component={VendorProgramGuide} {...params} /></UnifiedClientGuard>}
+        </Route>
+        <Route path="/clients/:id/privacy">
+          {(params) => (
+            <UnifiedClientGuard requirePremium>
+              <PrivacyLayout clientId={parseInt(params.id)}>
+                <PrivacyDashboard />
+              </PrivacyLayout>
+            </UnifiedClientGuard>
+          )}
+        </Route>
+        <Route path="/clients/:id/gdpr">
+          {(params) => (
+            <UnifiedClientGuard requirePremium>
+              <PrivacyLayout clientId={parseInt(params.id)} fullWidth>
+                <PrivacyProgramGuide {...params} />
+              </PrivacyLayout>
+            </UnifiedClientGuard>
+          )}
+        </Route>
+        <Route path="/clients/:id/privacy/guide">
+          {(params) => (
+            <UnifiedClientGuard requirePremium>
+              <PrivacyLayout clientId={parseInt(params.id)} fullWidth>
+                <PrivacyProgramGuide {...params} />
+              </PrivacyLayout>
+            </UnifiedClientGuard>
+          )}
         </Route>
         <Route path="/clients/:id/privacy/program-guide">
-          {(_params) => <UnifiedClientGuard requirePremium><ProtectedRoute component={PrivacyProgramGuide} /></UnifiedClientGuard>}
+          {(params) => (
+            <UnifiedClientGuard requirePremium>
+              <PrivacyLayout clientId={parseInt(params.id)} fullWidth>
+                <PrivacyProgramGuide {...params} />
+              </PrivacyLayout>
+            </UnifiedClientGuard>
+          )}
         </Route>
         <Route path="/clients/:id/business-continuity/program-guide">
-          {(_params) => <UnifiedClientGuard requirePremium><ProtectedRoute component={BCPProgramGuide} /></UnifiedClientGuard>}
+          {(params) => <UnifiedClientGuard requirePremium><ProtectedRoute component={BCPProgramGuide} {...params} /></UnifiedClientGuard>}
         </Route>
         <Route path="/clients/:id/governance">
-          {(_params) => <UnifiedClientGuard requirePremium><ProtectedRoute component={GovernanceDashboard} /></UnifiedClientGuard>}
+          {(params) => <UnifiedClientGuard requirePremium><ProtectedRoute component={GovernanceDashboard} {...params} /></UnifiedClientGuard>}
         </Route>
         <Route path="/clients/:clientId/training/management">
           {(_params) => <UnifiedClientGuard requirePremium><ProtectedRoute component={TrainingManagement} /></UnifiedClientGuard>}
+        </Route>
+        <Route path="/clients/:id/training">
+          {(_params) => <Redirect to={`/clients/${_params.id}/training/management`} />}
+        </Route>
+        <Route path="/clients/:id/assets">
+          {(_params) => <Redirect to={`/clients/${_params.id}/risks/assets`} />}
+        </Route>
+        <Route path="/clients/:id/vulnerabilities">
+          {(_params) => <Redirect to={`/clients/${_params.id}/risks/vulnerabilities`} />}
         </Route>
         <Route path="/clients/:id/personnel-compliance">
           {(_params) => <UnifiedClientGuard requirePremium requireManagement><ProtectedRoute component={PersonnelComplianceHub} /></UnifiedClientGuard>}
@@ -736,13 +1010,22 @@ function Router() {
           <ProtectedRoute component={ComplianceOverview} />
         </Route>
         <Route path="/clients/:id/compliance">
-          <ProtectedRoute component={ClientCompliancePage} />
+          {(params) => <ProtectedRoute component={ClientCompliancePage} {...params} />}
         </Route>
         <Route path="/clients/:id/knowledge-base">
           <ProtectedRoute component={KnowledgeBase} />
         </Route>
+        <Route path="/clients/:id/guides">
+          <ProtectedRoute component={Guides} />
+        </Route>
+        <Route path="/clients/:id/action-center">
+          <DashboardLayout><ProtectedRoute component={ActionCenterPage} /></DashboardLayout>
+        </Route>
         <Route path="/clients/:id/questionnaires">
           {(_params) => <UnifiedClientGuard requirePremium><ProtectedRoute component={QuestionnairesDashboard} /></UnifiedClientGuard>}
+        </Route>
+        <Route path="/clients/:id/answer-library">
+          {(_params) => <UnifiedClientGuard requirePremium><ProtectedRoute component={AnswerLibraryPage} /></UnifiedClientGuard>}
         </Route>
         <Route path="/clients/:id/questionnaire-workspace">
           {(_params) => <UnifiedClientGuard requirePremium><ProtectedRoute component={QuestionnaireWorkspace} /></UnifiedClientGuard>}
@@ -752,7 +1035,22 @@ function Router() {
         </Route>
 
         <Route path="/clients/:id/controls">
-          {(_params) => <ProtectedRoute component={ClientControlsPage} />}
+          {(params) => <ProtectedRoute component={ClientControlsPage} {...params} />}
+        </Route>
+        <Route path="/clients/:id/access-reviews">
+          {(params) => <ProtectedRoute component={AccessReviews} {...params} />}
+        </Route>
+        <Route path="/clients/:id/people-access/accounts">
+          {(params) => <UnifiedClientGuard requirePremium><ProtectedRoute component={ApplicationAccountsPage} {...params} /></UnifiedClientGuard>}
+        </Route>
+        <Route path="/clients/:id/people-access/findings">
+          {(params) => <UnifiedClientGuard requirePremium><ProtectedRoute component={AccessFindingsPage} {...params} /></UnifiedClientGuard>}
+        </Route>
+        <Route path="/clients/:id/people-access">
+          {(params) => <UnifiedClientGuard requirePremium><ProtectedRoute component={StaffListPage} {...params} /></UnifiedClientGuard>}
+        </Route>
+        <Route path="/clients/:id/webhooks">
+          {(params) => <ProtectedRoute component={Webhooks} {...params} />}
         </Route>
         <Route path="/clients/:id/metrics">
           {(_params) => <ProtectedRoute component={MetricsPage} />}
@@ -764,13 +1062,14 @@ function Router() {
           <ProtectedRoute component={FrameworkStudio} />
         </Route>
         <Route path="/clients/:id/policies">
-          {(_params) => <ProtectedRoute component={ClientPoliciesPage} />}
+          {(params) => <ProtectedRoute component={ClientPoliciesPage} {...params} />}
         </Route>
-
-
         <Route path="/clients/:id/policies/:policyId">
           {(params) => <ProtectedRoute component={PolicyEditor} {...params} />}
         </Route>
+
+
+
         <Route path="/clients/:id/mappings">
           {(_params) => <ProtectedRoute component={Mappings} />}
         </Route>
@@ -810,6 +1109,30 @@ function Router() {
         <Route path="/clients/:id/maturity/simulation/:frameworkId">
           {(_params) => <ProtectedRoute component={MaturitySimulationView} />}
         </Route>
+        <Route path="/clients/:id/evidence/entra/results">
+          {(_params) => <ProtectedRoute component={EntraResultsPage} />}
+        </Route>
+        <Route path="/clients/:id/evidence/entra">
+          {(_params) => <ProtectedRoute component={EntraSettingsPage} />}
+        </Route>
+        <Route path="/clients/:id/evidence/google-workspace/results">
+          {(_params) => <ProtectedRoute component={GoogleWorkspaceResultsPage} />}
+        </Route>
+        <Route path="/clients/:id/evidence/google-workspace">
+          {(_params) => <ProtectedRoute component={GoogleWorkspaceSettingsPage} />}
+        </Route>
+        <Route path="/clients/:id/evidence/okta/results">
+          {(_params) => <ProtectedRoute component={OktaResultsPage} />}
+        </Route>
+        <Route path="/clients/:id/evidence/okta">
+          {(_params) => <ProtectedRoute component={OktaSettingsPage} />}
+        </Route>
+        <Route path="/clients/:id/evidence/github/results">
+          {(_params) => <ProtectedRoute component={GithubResultsPage} />}
+        </Route>
+        <Route path="/clients/:id/evidence/github">
+          {(_params) => <ProtectedRoute component={GithubSettingsPage} />}
+        </Route>
         <Route path="/clients/:id/evidence">
           {(_params) => <ProtectedRoute component={Evidence} />}
         </Route>
@@ -833,17 +1156,48 @@ function Router() {
         <Route path="/clients/:id/management/sign-off">
           {(_params) => <ProtectedRoute component={ManagementSignOffPage} />}
         </Route>
+        <Route path="/clients/:id/policies/portal">
+          {(params) => <ProtectedRoute component={PolicyAcknowledgmentPortal} {...params} />}
+        </Route>
+
         <Route path="/clients/:id/compliance-journey">
-          {(_params) => <ProtectedRoute component={ComplianceJourneyDashboard} />}
+          {(params) => <ProtectedRoute component={ComplianceJourneyDashboard} {...params} />}
+        </Route>
+        <Route path="/clients/:id/soc2">
+          {(params) => <Redirect to={`/clients/${params.id}/soc2/program-guide`} />}
+        </Route>
+        <Route path="/clients/:id/soc2/program-guide">
+          {(params) => <ProtectedRoute component={SOC2ProgramGuide} {...params} />}
+        </Route>
+        <Route path="/clients/:id/soc2/documents">
+          {(params) => <Redirect to={`/clients/${params.id}/soc2/program-guide?tab=documents`} />}
+        </Route>
+        <Route path="/clients/:id/soc2/system-description">
+          {(params) => <Redirect to={`/clients/${params.id}/soc2/program-guide?tab=system-description`} />}
         </Route>
         <Route path="/clients/:id/readiness/wizard/:standardId?">
-          {(_params) => <ProtectedRoute component={ReadinessWizardPage} />}
+          {(params) => <ProtectedRoute component={ReadinessWizardPage} {...params} />}
+        </Route>
+        <Route path="/clients/:id/hipaa/program-guide">
+          {(params) => <ProtectedRoute component={HIPAAProgramGuide} {...params} />}
+        </Route>
+        <Route path="/clients/:id/hipaa/documents">
+          {(params) => <Redirect to={`/clients/${params.id}/hipaa/program-guide?tab=documents`} />}
+        </Route>
+        <Route path="/clients/:id/start-here">
+          {(params) => <ProtectedRoute component={StartHere} {...params} />}
+        </Route>
+        <Route path="/clients/:id/first-hour">
+          {(params) => <ProtectedRoute component={FirstHourSetup} {...params} />}
+        </Route>
+        <Route path="/clients/:id/roadmap">
+          {(_params) => <ProtectedRoute component={RoadmapDashboard} />}
         </Route>
         <Route path="/clients/:id/roadmap/dashboard">
           {(_params) => <ProtectedRoute component={RoadmapDashboard} />}
         </Route>
         <Route path="/clients/:id/roadmap/overview">
-          {(_params) => <Redirect to={`/clients/${_params.id}/roadmap`} />}
+          {(_params) => <ProtectedRoute component={RoadmapOverview} />}
         </Route>
         <Route path="/clients/:id/roadmap/create">
           {(_params) => <ProtectedRoute component={RoadmapCreatePage} />}
@@ -852,7 +1206,7 @@ function Router() {
           {(_params) => <ProtectedRoute component={RoadmapTemplates} />}
         </Route>
         <Route path="/clients/:id/roadmap/reports">
-          {(_params) => <Redirect to={`/clients/${_params.id}/reports`} />}
+          {(_params) => <ProtectedRoute component={StrategicReportsPage} />}
         </Route>
         <Route path="/clients/:id/roadmap/:roadmapId">
           {(_params) => <ProtectedRoute component={RoadmapDetailsPage} />}
@@ -861,21 +1215,33 @@ function Router() {
           {(_params) => <ProtectedRoute component={RoadmapEditPage} />}
         </Route>
 
-        {/* Dev Projects routes */}
+        {/* Dev Projects & Threat Modeling routes (Core) */}
         <Route path="/projects">
           <ProjectsAlias />
         </Route>
         <Route path="/dev/projects">
           <DevProjectsAlias />
         </Route>
+        <Route path="/ai-threat-modeling">
+          <AiThreatModelingAlias />
+        </Route>
+        <Route path="/clients/:clientId/ai-threat-modeling">
+          {(_params) => <UnifiedClientGuard requirePremium><ProtectedRoute component={DevProjectsList} /></UnifiedClientGuard>}
+        </Route>
+        <Route path="/audit-git-verification">
+          <GitCodeVerificationAlias />
+        </Route>
+        <Route path="/clients/:clientId/audit-git-verification">
+          {(_params) => <UnifiedClientGuard requirePremium><ProtectedRoute component={GitCodeVerificationPage} /></UnifiedClientGuard>}
+        </Route>
         <Route path="/clients/:clientId/dev/projects/:projectId/threat-model/:modelId">
-          {(_params) => <UnifiedClientGuard requirePremium><ProtectedRoute component={ThreatModelWizard} /></UnifiedClientGuard>}
+          {(_params) => <UnifiedClientGuard><ProtectedRoute component={ThreatModelWizard} /></UnifiedClientGuard>}
         </Route>
         <Route path="/clients/:clientId/dev/projects/:projectId">
           {(_params) => <ProtectedRoute component={ProjectDetail} />}
         </Route>
         <Route path="/clients/:clientId/dev/projects">
-          {(_params) => <UnifiedClientGuard requirePremium><ProtectedRoute component={DevProjectsList} /></UnifiedClientGuard>}
+          {(_params) => <UnifiedClientGuard><ProtectedRoute component={DevProjectsList} /></UnifiedClientGuard>}
         </Route>
 
         {/* General Security Projects routes */}
@@ -887,6 +1253,15 @@ function Router() {
         </Route>
 
 
+        <Route path="/clients/:id/autopilot">
+          {(params) => (
+            <DashboardLayout>
+              <UnifiedClientGuard requirePremium>
+                <ProtectedRoute component={AutopilotDashboard} clientId={Number(params.id)} />
+              </UnifiedClientGuard>
+            </DashboardLayout>
+          )}
+        </Route>
         <Route path="/clients/:id/implementation">
           {(_params) => <ProtectedRoute component={ImplementationDashboard} />}
         </Route>
@@ -912,15 +1287,125 @@ function Router() {
           <ProtectedRoute component={ImplementationKanbanPage} />
         </Route>
         <Route path="/clients/:id/implementation/resources">
-          {(_params) => <ProtectedRoute component={ImplementationResources} />}
+          {(_params) => <ProtectedRoute component={ImplementationResources} clientId={Number(_params.id)} />}
         </Route>
         <Route path="/clients/:id/implementation/templates">
           {(_params) => <ProtectedRoute component={TemplateManager} />}
         </Route>
 
-        {/* NIS2 Compliance Tools */}
+        {/* NIS2 Compliance Tools. The scope wizard stays free. The other routes use the server premium decision, not the client tier list. */}
         <Route path="/clients/:id/nis2/entity-classification">
           {(_params) => <ProtectedRoute component={NIS2EntityClassificationWizard} />}
+        </Route>
+        <Route path="/clients/:id/nis2/management-liability">
+          {(_params) => (
+            <ProtectedRoute
+              component={() => (
+                <Nis2PremiumGuard>
+                  <NIS2ManagementLiability />
+                </Nis2PremiumGuard>
+              )}
+            />
+          )}
+        </Route>
+        <Route path="/clients/:id/nis2/nl-framework">
+          {(_params) => (
+            <ProtectedRoute
+              component={() => (
+                <Nis2PremiumGuard>
+                  <NIS2NlFramework />
+                </Nis2PremiumGuard>
+              )}
+            />
+          )}
+        </Route>
+        <Route path="/clients/:id/nis2/security-measures">
+          {(_params) => (
+            <ProtectedRoute
+              component={() => (
+                <Nis2PremiumGuard>
+                  <NIS2SecurityMeasures />
+                </Nis2PremiumGuard>
+              )}
+            />
+          )}
+        </Route>
+        <Route path="/clients/:id/nis2/incident-reporting">
+          {(_params) => (
+            <ProtectedRoute
+              component={() => (
+                <Nis2PremiumGuard>
+                  <NIS2IncidentReporting />
+                </Nis2PremiumGuard>
+              )}
+            />
+          )}
+        </Route>
+        <Route path="/clients/:id/nis2/entity-registry">
+          {(_params) => (
+            <ProtectedRoute
+              component={() => (
+                <Nis2PremiumGuard>
+                  <NIS2EntityRegistry />
+                </Nis2PremiumGuard>
+              )}
+            />
+          )}
+        </Route>
+        <Route path="/clients/:id/nis2/supply-chain">
+          {(_params) => (
+            <ProtectedRoute
+              component={() => (
+                <Nis2PremiumGuard>
+                  <NIS2SupplyChainSecurity />
+                </Nis2PremiumGuard>
+              )}
+            />
+          )}
+        </Route>
+        <Route path="/clients/:id/nis2/cross-border">
+          {(_params) => (
+            <ProtectedRoute
+              component={() => (
+                <Nis2PremiumGuard>
+                  <NIS2CrossBorderCompliance />
+                </Nis2PremiumGuard>
+              )}
+            />
+          )}
+        </Route>
+        <Route path="/clients/:id/nis2/audit-bundle">
+          {(_params) => (
+            <ProtectedRoute
+              component={() => (
+                <Nis2PremiumGuard>
+                  <NIS2AuditBundle />
+                </Nis2PremiumGuard>
+              )}
+            />
+          )}
+        </Route>
+        <Route path="/clients/:id/nis2">
+          {(_params) => (
+            <ProtectedRoute
+              component={() => (
+                <Nis2PremiumGuard>
+                  <NIS2CyberResilienceHub />
+                </Nis2PremiumGuard>
+              )}
+            />
+          )}
+        </Route>
+        <Route path="/clients/:id/dora/incident-reporting">
+          {(_params) => <ProtectedRoute component={DORAIncidentReporting} />}
+        </Route>
+        <Route path="/clients/:id/dora">
+          {(_params) => <ProtectedRoute component={DORAHub} />}
+        </Route>
+
+        {/* Legacy NIS2 route redirect }}
+        <Route path="/clients/:id/nis2-assessment">
+          {(_params) => <Redirect to={`/clients/${_params.id}/nis2`} />}
         </Route>
 
         {/* Workflow Hub & Player */}
@@ -930,9 +1415,15 @@ function Router() {
         <Route path="/clients/:id/workflows/:workflowId">
           {(_params) => <ProtectedRoute component={WorkflowPlayer} />}
         </Route>
+        <Route path="/clients/:id/frameworks/:frameworkSlug">
+          {(_params) => <ProtectedRoute component={FrameworkWorkspacePage} />}
+        </Route>
 
         <Route path="/clients/:id/notifications">
           {(_params) => <ProtectedRoute component={Notifications} />}
+        </Route>
+        <Route path="/clients/:id/reports/dora-yearly">
+          {(_params) => <ProtectedRoute component={DoraYearlyRegisterReport} />}
         </Route>
         <Route path="/clients/:id/reports/:reportId">
           {(_params) => <ProtectedRoute component={ReportEditor} />}
@@ -940,18 +1431,24 @@ function Router() {
         <Route path="/clients/:id/reports">
           {(_params) => <ProtectedRoute component={Reports} />}
         </Route>
+        <Route path="/trust/:slug" component={PublicTrustPortal} />
+        <Route path="/clients/:id/monitors">
+          {(_params) => <UnifiedClientGuard><ProtectedRoute component={AutomatedMonitorsPage} /></UnifiedClientGuard>}
+        </Route>
         <Route path="/clients/:id/audit-hub">
           {(_params) => <UnifiedClientGuard requirePremium><ProtectedRoute component={AuditHub} /></UnifiedClientGuard>}
+        </Route>
+        <Route path="/clients/:id/trust-center">
+          {(_params) => <ProtectedRoute component={TrustCenter} />}
         </Route>
         <Route path="/clients/:id/employees/:employeeId">
           {(_params) => <ProtectedRoute component={EmployeeDetails} />}
         </Route>
-        <Route path="/clients/:id/settings/billing" component={ClientBillingSettingsRedirect} />
         <Route path="/clients/:id/settings">
-          {(_params) => <ProtectedRoute component={ClientSettings} />}
+          {(params) => <ProtectedRoute component={ClientSettings} {...params} />}
         </Route>
-        <Route path="/clients/:id/license">
-          {(_params) => <ProtectedRoute component={ClientLicenseActivation} />}
+        <Route path="/clients/:id/interop">
+          {(_params) => <ProtectedRoute component={InteropTrustHub} />}
         </Route>
         <Route path="/clients/:id/activity">
           {(_params) => <ProtectedRoute component={ClientActivity} />}
@@ -961,6 +1458,21 @@ function Router() {
         </Route>
         <Route path="/clients/:id/tasks">
           {(_params) => <ProtectedRoute component={ClientTasksPage} />}
+        </Route>
+        <Route path="/clients/:id/checklists">
+          {(_params) => <ProtectedRoute component={ChecklistsPage} />}
+        </Route>
+        <Route path="/clients/:id/handbook-templates/:templateId">
+          {(params) => <ProtectedRoute component={() => <PremiumGuard><HandbookTemplateDetail {...params} /></PremiumGuard>} />}
+        </Route>
+        <Route path="/clients/:id/handbook-templates">
+          {(params) => <ProtectedRoute component={() => <PremiumGuard><HandbookTemplateCatalogue {...params} /></PremiumGuard>} />}
+        </Route>
+        <Route path="/clients/:id/handbook">
+          {(_params) => <ProtectedRoute component={HandbookPage} />}
+        </Route>
+        <Route path="/clients/:id/auditor-questions">
+          {(_params) => <ProtectedRoute component={AuditorQuestionsPage} />}
         </Route>
         <Route path="/clients/:id/audit-readiness">
           {(_params) => <ProtectedRoute component={AuditReadinessPage} />}
@@ -982,11 +1494,17 @@ function Router() {
         <Route path="/clients/:id/risk">
           {(_params) => <Redirect to={`/clients/${_params.id}/risks`} />}
         </Route>
+        <Route path="/clients/:id/risk-register">
+          {(_params) => <Redirect to={`/clients/${_params.id}/risks/register`} />}
+        </Route>
         <Route path="/clients/new/msp">
           <ProtectedRoute component={MSPOnboarding} />
         </Route>
         <Route path="/risk-register">
           <RiskRegisterAlias />
+        </Route>
+        <Route path="/risk-heatmap">
+          <RiskHeatmapAlias />
         </Route>
         <Route path="/risk-register/critical">
           <CriticalRisksAlias />
@@ -994,35 +1512,65 @@ function Router() {
         <Route path="/evidence">
           <EvidenceAlias />
         </Route>
+        <Route path="/access-reviews">
+          <AccessReviewsAlias />
+        </Route>
+        <Route path="/webhooks">
+          <WebhooksAlias />
+        </Route>
         <Route path="/clients/:id/risks/critical">
-          {(_params) => <ProtectedRoute component={CriticalRisksPage} />}
+          {(params) => <ProtectedRoute component={CriticalRisksPage} {...params} />}
         </Route>
         <Route path="/clients/:id/risks/register">
-          {(_params) => <ProtectedRoute component={RiskRegisterPage} />}
+          {(params) => <ProtectedRoute component={RiskRegisterPage} {...params} />}
         </Route>
         <Route path="/clients/:id/risks/framework">
-          {(_params) => <ProtectedRoute component={RiskFramework} />}
+          {(params) => <ProtectedRoute component={RiskFramework} {...params} />}
         </Route>
         <Route path="/clients/:id/risks/assets">
-          {(_params) => <ProtectedRoute component={RiskAssetsPage} />}
+          {(params) => <ProtectedRoute component={RiskAssetsPage} {...params} />}
         </Route>
         <Route path="/clients/:id/risks/dashboard">
-          {(_params) => <ProtectedRoute component={RiskDashboard} />}
+          {(params) => <ProtectedRoute component={RiskDashboard} {...params} />}
         </Route>
         <Route path="/clients/:id/risks/report">
-          {(_params) => <ProtectedRoute component={RiskReportList} />}
+          {(params) => <ProtectedRoute component={RiskReportList} {...params} />}
+        </Route>
+        <Route path="/clients/:id/risks/report/new">
+          {(params) => <ProtectedRoute component={RiskReportEditor} {...params} />}
         </Route>
         <Route path="/clients/:id/risks/report/:reportId">
-          {(_params) => <ProtectedRoute component={RiskReportEditor} />}
+          {(params) => <ProtectedRoute component={RiskReportEditor} {...params} />}
         </Route>
         <Route path="/clients/:id/risks/treatment-plan">
-          {(_params) => <ProtectedRoute component={RiskTreatmentPlanPage} />}
+          {(params) => <ProtectedRoute component={RiskTreatmentPlanPage} {...params} />}
+        </Route>
+        <Route path="/clients/:id/risks/treatment-plans">
+          {(_params) => <Redirect to={`/clients/${_params.id}/risks/treatment-plan`} />}
+        </Route>
+        <Route path="/clients/:id/risks/reports">
+          {(_params) => <Redirect to={`/clients/${_params.id}/risks/report`} />}
+        </Route>
+        <Route path="/clients/:id/risks/context">
+          {(_params) => <Redirect to={`/clients/${_params.id}/risks/framework`} />}
+        </Route>
+        <Route path="/clients/:id/risks/taxonomy">
+          {(_params) => <Redirect to={`/clients/${_params.id}/risks/framework`} />}
+        </Route>
+        <Route path="/clients/:id/risks/scenarios">
+          {(_params) => <Redirect to={`/clients/${_params.id}/risks/threats`} />}
+        </Route>
+        <Route path="/clients/:id/risks/kri">
+          {(_params) => <Redirect to={`/clients/${_params.id}/risks/heatmap`} />}
+        </Route>
+        <Route path="/clients/:id/risks/heatmap">
+          {(params) => <ProtectedRoute component={RiskHeatmapPage} {...params} />}
         </Route>
         <Route path="/clients/:id/risks/overview">
-          {(_params) => <ProtectedRoute component={RiskOverview} />}
+          {(params) => <ProtectedRoute component={RiskOverview} {...params} />}
         </Route>
         <Route path="/clients/:id/risks">
-          {(_params) => <ProtectedRoute component={RiskDashboard} />}
+          {(params) => <ProtectedRoute component={RiskDashboard} {...params} />}
         </Route>
         <Route path="/clients/:id/risks/adversary-intel">
           {(_params) => <PremiumGuard><ProtectedRoute component={AdversaryIntelPage} /></PremiumGuard>}
@@ -1042,7 +1590,7 @@ function Router() {
         <Route path="/clients/:id/vendors/assessments/overdue">
           {(_params) => (
             <ProtectedRoute>
-              <TPRMLayout clientId={parseInt(_params.id)}>
+              <TPRMLayout clientId={parseInt(_params.id)} fullWidth={true}>
                 <OverdueAssessmentsPage />
               </TPRMLayout>
             </ProtectedRoute>
@@ -1054,7 +1602,7 @@ function Router() {
         <Route path="/clients/:id/vendors/overview-guide">
           {(_params) => (
             <PremiumGuard>
-              <TPRMLayout clientId={parseInt(_params.id)}>
+              <TPRMLayout clientId={parseInt(_params.id)} fullWidth={true}>
                 <VendorOverview />
               </TPRMLayout>
             </PremiumGuard>
@@ -1063,7 +1611,7 @@ function Router() {
         <Route path="/clients/:id/vendors/alignment-guide">
           {(_params) => (
             <PremiumGuard>
-              <TPRMLayout clientId={parseInt(_params.id)}>
+              <TPRMLayout clientId={parseInt(_params.id)} fullWidth={true}>
                 <VendorAlignmentPage />
               </TPRMLayout>
             </PremiumGuard>
@@ -1072,7 +1620,7 @@ function Router() {
         <Route path="/clients/:id/vendors/overview">
           {(_params) => (
             <PremiumGuard>
-              <TPRMLayout clientId={parseInt(_params.id)}>
+              <TPRMLayout clientId={parseInt(_params.id)} fullWidth={true}>
                 <VendorDashboard />
               </TPRMLayout>
             </PremiumGuard>
@@ -1081,7 +1629,7 @@ function Router() {
         <Route path="/clients/:id/vendors/discovery">
           {(_params) => (
             <PremiumGuard>
-              <TPRMLayout clientId={parseInt(_params.id)}>
+              <TPRMLayout clientId={parseInt(_params.id)} fullWidth={true}>
                 <VendorList mode="discovery" />
               </TPRMLayout>
             </PremiumGuard>
@@ -1090,7 +1638,7 @@ function Router() {
         <Route path="/clients/:id/vendors/reviews">
           {(_params) => (
             <PremiumGuard>
-              <TPRMLayout clientId={parseInt(_params.id)}>
+              <TPRMLayout clientId={parseInt(_params.id)} fullWidth>
                 <SecurityReviews />
               </TPRMLayout>
             </PremiumGuard>
@@ -1099,7 +1647,7 @@ function Router() {
         <Route path="/clients/:id/vendors/all">
           {(_params) => (
             <PremiumGuard>
-              <TPRMLayout clientId={parseInt(_params.id)}>
+              <TPRMLayout clientId={parseInt(_params.id)} fullWidth={true}>
                 <VendorList mode="all" />
               </TPRMLayout>
             </PremiumGuard>
@@ -1108,7 +1656,7 @@ function Router() {
         <Route path="/clients/:id/vendors/catalog">
           {(_params) => (
             <PremiumGuard>
-              <TPRMLayout clientId={parseInt(_params.id)}>
+              <TPRMLayout clientId={parseInt(_params.id)} fullWidth={true}>
                 <GlobalVendorCatalog />
               </TPRMLayout>
             </PremiumGuard>
@@ -1117,7 +1665,7 @@ function Router() {
         <Route path="/clients/:id/vendors/templates">
           {(_params) => (
             <PremiumGuard>
-              <TPRMLayout clientId={parseInt(_params.id)}>
+              <TPRMLayout clientId={parseInt(_params.id)} fullWidth={true}>
                 <AssessmentTemplates />
               </TPRMLayout>
             </PremiumGuard>
@@ -1126,8 +1674,17 @@ function Router() {
         <Route path="/clients/:id/vendors/templates/new">
           {(_params) => (
             <PremiumGuard>
-              <TPRMLayout clientId={parseInt(_params.id)}>
+              <TPRMLayout clientId={parseInt(_params.id)} fullWidth={true}>
                 <TemplateEditor />
+              </TPRMLayout>
+            </PremiumGuard>
+          )}
+        </Route>
+        <Route path="/clients/:id/vendors/concentration">
+          {(_params) => (
+            <PremiumGuard>
+              <TPRMLayout clientId={parseInt(_params.id)} fullWidth={true}>
+                <VendorConcentration />
               </TPRMLayout>
             </PremiumGuard>
           )}
@@ -1135,7 +1692,7 @@ function Router() {
         <Route path="/clients/:id/vendors/contracts">
           {(_params) => (
             <PremiumGuard>
-              <TPRMLayout clientId={parseInt(_params.id)}>
+              <TPRMLayout clientId={parseInt(_params.id)} fullWidth={true}>
                 <ProtectedRoute component={VendorContractTemplates} />
               </TPRMLayout>
             </PremiumGuard>
@@ -1144,7 +1701,7 @@ function Router() {
         <Route path="/clients/:id/vendors/templates/:templateId">
           {(_params) => (
             <PremiumGuard>
-              <TPRMLayout clientId={parseInt(_params.id)}>
+              <TPRMLayout clientId={parseInt(_params.id)} fullWidth={true}>
                 <TemplateEditor />
               </TPRMLayout>
             </PremiumGuard>
@@ -1153,7 +1710,7 @@ function Router() {
         <Route path="/clients/:id/vendors/onboard">
           {(_params) => (
             <PremiumGuard>
-              <TPRMLayout clientId={parseInt(_params.id)}>
+              <TPRMLayout clientId={parseInt(_params.id)} fullWidth={true}>
                 <OnboardVendor />
               </TPRMLayout>
             </PremiumGuard>
@@ -1162,21 +1719,112 @@ function Router() {
         <Route path="/clients/:id/vendors/dpa-templates">
           {(_params) => (
             <PremiumGuard>
-              <TPRMLayout clientId={parseInt(_params.id)}>
+              <TPRMLayout clientId={parseInt(_params.id)} fullWidth={true}>
                 <ProtectedRoute component={DPAManager} />
               </TPRMLayout>
             </PremiumGuard>
           )}
         </Route>
         <Route path="/clients/:id/ai-governance">
-          {(_params) => <ProtectedRoute component={() => <PremiumGuard><AIGovernance /></PremiumGuard>} />}
+          {(params) => <ProtectedRoute component={() => <AIGovernance {...params} section="overview" />} />}
+        </Route>
+        <Route path="/clients/:id/ai-governance/inventory">
+          {(params) => <ProtectedRoute component={() => <AIGovernance {...params} section="inventory" />} />}
+        </Route>
+        <Route path="/clients/:id/ai-governance/eu-ai-act">
+          {(params) => <ProtectedRoute component={() => <EuAiActDashboardPage {...params} />} />}
+        </Route>
+        <Route path="/clients/:id/ai-governance/eu-ai-act/prohibited-literacy">
+          {(params) => <ProtectedRoute component={() => <EuAiActProhibitedLiteracyPage {...params} />} />}
+        </Route>
+        <Route path="/clients/:id/ai-governance/eu-ai-act/classifier">
+          {(params) => <ProtectedRoute component={() => <EuAiActClassifierPage {...params} />} />}
+        </Route>
+        <Route path="/clients/:id/ai-governance/eu-ai-act/obligations">
+          {(params) => <ProtectedRoute component={() => <EuAiActObligationsPage {...params} />} />}
+        </Route>
+        <Route path="/clients/:id/ai-governance/eu-ai-act/post-market">
+          {(params) => <ProtectedRoute component={() => <EuAiActPostMarketPage {...params} />} />}
+        </Route>
+        <Route path="/clients/:id/ai-governance/iso-42001">
+          {(params) => <ProtectedRoute component={() => <ISO42001Page {...params} />} />}
+        </Route>
+        <Route path="/clients/:id/ai-governance/iso-42001/context">
+          {(params) => <ProtectedRoute component={() => <ISO42001ContextPage {...params} />} />}
+        </Route>
+        <Route path="/clients/:id/ai-governance/iso-42001/soa">
+          {(params) => <ProtectedRoute component={() => <ISO42001SoAPage {...params} />} />}
+        </Route>
+        <Route path="/clients/:id/ai-governance/iso-42001/impact-risk">
+          {(params) => <ProtectedRoute component={() => <ISO42001ImpactRiskPage {...params} />} />}
+        </Route>
+        <Route path="/clients/:id/ai-governance/iso-42001/audit-review">
+          {(params) => <ProtectedRoute component={() => <ISO42001AuditReviewPage {...params} />} />}
+        </Route>
+        <Route path="/clients/:id/ai-governance/nist-rmf">
+          {(params) => <ProtectedRoute component={() => <NistAiRmfDashboardPage {...params} />} />}
+        </Route>
+        <Route path="/clients/:id/ai-governance/nist-rmf/govern">
+          {(params) => <ProtectedRoute component={() => <NistAiRmfFunctionPage {...params} fn="GOVERN" />} />}
+        </Route>
+        <Route path="/clients/:id/ai-governance/nist-rmf/map">
+          {(params) => <ProtectedRoute component={() => <NistAiRmfFunctionPage {...params} fn="MAP" />} />}
+        </Route>
+        <Route path="/clients/:id/ai-governance/nist-rmf/measure">
+          {(params) => <ProtectedRoute component={() => <NistAiRmfFunctionPage {...params} fn="MEASURE" />} />}
+        </Route>
+        <Route path="/clients/:id/ai-governance/nist-rmf/manage">
+          {(params) => <ProtectedRoute component={() => <NistAiRmfFunctionPage {...params} fn="MANAGE" />} />}
+        </Route>
+        <Route path="/clients/:id/ai-governance/owasp">
+          {(params) => <ProtectedRoute component={() => <OwaspDashboardPage {...params} />} />}
+        </Route>
+        <Route path="/clients/:id/ai-governance/owasp/attack-surface">
+          {(params) => <ProtectedRoute component={() => <OwaspAttackSurfacePage {...params} />} />}
+        </Route>
+        <Route path="/clients/:id/ai-governance/owasp/guardrails">
+          {(params) => <ProtectedRoute component={() => <OwaspLlmPage {...params} />} />}
+        </Route>
+        <Route path="/clients/:id/ai-governance/owasp/agent-safety">
+          {(params) => <ProtectedRoute component={() => <OwaspAgentSafetyPage {...params} />} />}
+        </Route>
+        <Route path="/clients/:id/ai-governance/owasp/red-team">
+          {(params) => <ProtectedRoute component={() => <OwaspRedTeamPage {...params} />} />}
+        </Route>
+        <Route path="/clients/:id/ai-governance/assessments">
+          {(params) => <ProtectedRoute component={() => <AIGovernance {...params} section="assessments" />} />}
+        </Route>
+        <Route path="/clients/:id/ai-governance/incidents">
+          {(params) => <ProtectedRoute component={() => <AIGovernance {...params} section="incidents" />} />}
+        </Route>
+        <Route path="/clients/:id/ai-governance/program-guide">
+          {(params) => <ProtectedRoute component={() => <PremiumGuard><AIGovernanceProgramGuide {...params} /></PremiumGuard>} />}
         </Route>
 
-        {/* Privacy routes are handled below in the dedicated section */}
+        {/* TPRM Subroute Safeguards (prevent param capture by :vendorId) */}
+        <Route path="/clients/:id/vendors/tiering">
+          {(_params) => <Redirect to={`/clients/${_params.id}/vendors/overview`} />}
+        </Route>
+        <Route path="/clients/:id/vendors/assessments">
+          {(_params) => <Redirect to={`/clients/${_params.id}/vendors/templates`} />}
+        </Route>
+        <Route path="/clients/:id/vendors/risk-matrix">
+          {(_params) => <Redirect to={`/clients/${_params.id}/vendors/overview`} />}
+        </Route>
+
+        <Route path="/clients/:id/vendors/register">
+          {(_params) => (
+            <PremiumGuard>
+              <TPRMLayout clientId={parseInt(_params.id)} fullWidth={true}>
+                <DoraInformationRegister />
+              </TPRMLayout>
+            </PremiumGuard>
+          )}
+        </Route>
         <Route path="/clients/:id/vendors/:vendorId">
           {(_params) => (
             <PremiumGuard>
-              <TPRMLayout clientId={parseInt(_params.id)}>
+              <TPRMLayout clientId={parseInt(_params.id)} fullWidth={true}>
                 <VendorDetails />
               </TPRMLayout>
             </PremiumGuard>
@@ -1185,7 +1833,7 @@ function Router() {
         <Route path="/clients/:id/vendors/dpa-editor/:dpaId">
           {(_params) => (
             <PremiumGuard>
-              <TPRMLayout clientId={parseInt(_params.id)}>
+              <TPRMLayout clientId={parseInt(_params.id)} fullWidth={true}>
                 <ProtectedRoute component={DPAEditor} />
               </TPRMLayout>
             </PremiumGuard>
@@ -1201,7 +1849,7 @@ function Router() {
         <Route path="/clients/:id/evaluations/subprocessors">
           {(_params) => (
             <PremiumGuard>
-              <TPRMLayout clientId={parseInt(_params.id)}>
+              <TPRMLayout clientId={parseInt(_params.id)} fullWidth={true}>
                 <SubprocessorRegister />
               </TPRMLayout>
             </PremiumGuard>
@@ -1277,12 +1925,21 @@ function Router() {
         <Route path="/clients/:id/federal">
           {(_params) => <UnifiedClientGuard requirePremium><ProtectedRoute component={FederalComplianceDashboard} /></UnifiedClientGuard>}
         </Route>
+        <Route path="/clients/:id/federal/dashboard">
+          {(_params) => <Redirect to={`/clients/${_params.id}/federal`} />}
+        </Route>
 
         <Route path="/clients/:id/compliance-obligations">
           {(_params) => <ProtectedRoute component={RegulationsDashboard} />}
         </Route>
         <Route path="/clients/:id/compliance-obligations/:regId">
           {(_params) => <ProtectedRoute component={RegulationDetail} />}
+        </Route>
+        <Route path="/clients/:id/settings/plugins">
+          {(_params) => <ProtectedRoute component={PluginSettings} />}
+        </Route>
+        <Route path="/clients/:id/plugins/:slug">
+          {(_params) => <ProtectedRoute component={PluginPage} />}
         </Route>
         <Route path="/clients/:id/federal/fedramp">
           {(_params) => <UnifiedClientGuard requirePremium><ProtectedRoute component={FedRAMPPackagesPage} /></UnifiedClientGuard>}
@@ -1342,6 +1999,12 @@ function Router() {
         <Route path="/clients/:id/federal/hub">
           {(_params) => <UnifiedClientGuard requirePremium><ProtectedRoute component={FederalHub} /></UnifiedClientGuard>}
         </Route>
+        <Route path="/clients/:id/federal/contracts">
+          {(_params) => <UnifiedClientGuard requirePremium><ProtectedRoute component={FederalContractsPage} /></UnifiedClientGuard>}
+        </Route>
+        <Route path="/clients/:id/federal/cui-quiz">
+          {(_params) => <UnifiedClientGuard requirePremium><ProtectedRoute component={CuiApplicabilityQuiz} /></UnifiedClientGuard>}
+        </Route>
 
         <Route path="/clients/:id/federal/fips-199">
           {(_params) => <UnifiedClientGuard requirePremium><ProtectedRoute component={FipsCategorizationPage} /></UnifiedClientGuard>}
@@ -1372,27 +2035,17 @@ function Router() {
           {(_params) => <ProtectedRoute component={FederalAlignmentPage} />}
         </Route>
 
-        {/* Privacy Routes */}
-        <Route path="/clients/:id/privacy">
+        {/* Privacy Routes — /privacy and /gdpr are declared earlier in this Switch;
+            this block only holds the sub-pages */}
+        <Route path="/clients/:clientId/privacy/alignment-guide">
           {(_params) => (
-            <PrivacyLayout clientId={parseInt(_params.id)} fullWidth>
-              <PrivacyDashboard />
-            </PrivacyLayout>
-          )}
-        </Route>
-        <Route path="/clients/:id/privacy/overview">
-          {(_params) => (
-            <PrivacyLayout clientId={parseInt(_params.id)}>
-              <PrivacyOverview />
-            </PrivacyLayout>
-          )}
-        </Route>
-        <Route path="/clients/:id/privacy/alignment-guide">
-          {(_params) => (
-            <PrivacyLayout clientId={parseInt(_params.id)}>
+            <PrivacyLayout clientId={parseInt(_params.clientId)}>
               <PrivacyAlignmentPage />
             </PrivacyLayout>
           )}
+        </Route>
+        <Route path="/clients/:id/privacy/data-flow">
+          {(_params) => <Redirect to={`/clients/${_params.id}/privacy/inventory`} />}
         </Route>
         <Route path="/clients/:id/privacy/inventory">
           {(_params) => (
@@ -1494,6 +2147,20 @@ function Router() {
         </Route>
 
         {/* Cyber Resilience Routes */}
+        <Route path="/clients/:id/cyber/guide">
+          {(params) => (
+            <CyberLayout fullWidth>
+              <CyberProgramGuide {...params} />
+            </CyberLayout>
+          )}
+        </Route>
+        <Route path="/clients/:id/cyber/program-guide">
+          {(params) => (
+            <CyberLayout fullWidth>
+              <CyberProgramGuide {...params} />
+            </CyberLayout>
+          )}
+        </Route>
         <Route path="/clients/:id/cyber/overview">
           {(_params) => (
             <CyberLayout>
@@ -1543,6 +2210,47 @@ function Router() {
             </CyberLayout>
           )}
         </Route>
+        <Route path="/clients/:id/cyber/mapping">
+          {(_params) => (
+            <CyberLayout fullWidth={true}>
+              <NIS2MappingHub />
+            </CyberLayout>
+          )}
+        </Route>
+        <Route path="/clients/:id/cyber/workbook">
+          {(_params) => (
+            <CyberLayout fullWidth={true}>
+              <NIS2Workbook />
+            </CyberLayout>
+          )}
+        </Route>
+        <Route path="/clients/:id/cyber/threat-intel">
+          {(_params) => (
+            <CyberLayout>
+              <ThreatIntelligence />
+            </CyberLayout>
+          )}
+        </Route>
+        <Route path="/clients/:id/cyber/supply-chain">
+          {(_params) => (
+            <CyberLayout>
+              <SupplyChainRisk />
+            </CyberLayout>
+          )}
+        </Route>
+        <Route path="/clients/:id/cyber/vulnerabilities">
+          {(_params) => <CyberLayout><UnifiedClientGuard requirePremium><VulnerabilityManagement /></UnifiedClientGuard></CyberLayout>}
+        </Route>
+        <Route path="/clients/:id/cyber/assets">
+          {(_params) => <CyberLayout><UnifiedClientGuard requirePremium><AssetCriticalityMatrix /></UnifiedClientGuard></CyberLayout>}
+        </Route>
+        <Route path="/clients/:id/cyber/monitoring">
+          {(_params) => (
+            <CyberLayout>
+              <CyberMonitoring />
+            </CyberLayout>
+          )}
+        </Route>
 
         {/* ISO 27001 ISMS Routes */}
         <Route path="/clients/:id/iso27001">
@@ -1563,13 +2271,19 @@ function Router() {
           )}
         </Route>
         <Route path="/clients/:id/iso27001/governance">
-          {(_params) => <ProtectedRoute component={ISOContext} />}
+          {(params) => <ProtectedRoute component={ISOContext} {...params} />}
         </Route>
         <Route path="/clients/:id/iso27001/management-review">
-          {(_params) => <ProtectedRoute component={ISOManagementReview} />}
+          {(params) => <ProtectedRoute component={ISOManagementReview} {...params} />}
         </Route>
         <Route path="/clients/:id/iso27001/documents">
-          {(_params) => <ProtectedRoute component={ISODocumentTracker} />}
+          {(params) => <ProtectedRoute component={ISODocumentTracker} {...params} />}
+        </Route>
+        <Route path="/clients/:id/iso27001/guide">
+          {(params) => <ProtectedRoute component={ISOProgramGuide} {...params} />}
+        </Route>
+        <Route path="/clients/:id/iso27001/program-guide">
+          {(params) => <ProtectedRoute component={ISOProgramGuide} {...params} />}
         </Route>
         <Route path="/clients/:id/audit-manager">
           {(params) => (
@@ -1585,23 +2299,13 @@ function Router() {
           )}
         </Route>
 
-        {/* Reuse PolicyEditor but maybe wrapped or just passed ID. 
-            PolicyEditor expects params :clientId and :policyId usually? 
-            Let's check how PolicyEditor is used. 
-            It is usually /clients/:clientId/policies/:policyId. 
-            We can reuse it here mapping /clients/:id/privacy/documents/:policyId 
-        */}
+        {/* Privacy documents route: PolicyEditor uses useParams() to get id (clientId) and policyId from URL.
+            Route /clients/:id/privacy/documents/:policyId provides both params automatically. */}
         <Route path="/clients/:id/privacy/documents/:policyId">
           {(_params) => (
-            // We need to verify if PolicyEditor uses 'clientId' or 'id' param.
-            // Looking at lazy import: const PolicyEditor = lazy(() => import("./pages/PolicyEditor"));
-            // Let's assume it works if we match params or use standard route.
-            // Actually PolicyEditor likely looks at specific URL pattern or params.
-            // Let's just point to it.
             <ProtectedRoute component={PolicyEditor} />
           )}
         </Route>
-
 
         <Route path="/clients/:id/intake">
           {(_params) => (
@@ -1619,9 +2323,16 @@ function Router() {
           {(_params) => <PremiumGuard><ProtectedRoute component={AdvisorWorkbench} /></PremiumGuard>}
         </Route>
 
-        {/* Workspace home. Governance is Premium, so Open must land here. */}
+        <Route path="/teardown" component={PublicTeardownPage} />
+
+        {/* Older links used /clients/:id/dashboard. The workspace home is governance. */}
+        <Route path="/clients/:id/dashboard">
+          {(_params) => <Redirect to={`/clients/${_params.id}/governance`} />}
+        </Route>
+
+        {/* Generic client workspace route - redirect to governance dashboard */}
         <Route path="/clients/:id">
-          {(_params) => <ProtectedRoute component={ClientWorkspace} />}
+          {(_params) => <Redirect to={`/clients/${_params.id}/governance`} />}
         </Route>
 
         <Route path="/compliance">
@@ -1635,6 +2346,12 @@ function Router() {
         </Route>
         <Route path="/client-policies">
           <ProtectedRoute component={ClientPoliciesAlias} />
+        </Route>
+        <Route path="/policies">
+          <ProtectedRoute component={ClientPoliciesAlias} />
+        </Route>
+        <Route path="/assets">
+          <ProtectedRoute component={AssetsAlias} />
         </Route>
         <Route path="/risks">
           <ProtectedRoute component={RiskManagementAlias} />
@@ -1666,12 +2383,18 @@ function Router() {
         <Route path="/controls">
           <ProtectedRoute component={Controls} />
         </Route>
+        <Route path="/harmonization">
+          <ProtectedRoute component={HarmonizationStudio} />
+        </Route>
         <Route path="/policy-templates">
           <ProtectedRoute component={PolicyTemplates} />
         </Route>
 
         <Route path="/mappings">
           <ProtectedRoute component={Mappings} />
+        </Route>
+        <Route path="/settings">
+          <Redirect to="/settings/security" />
         </Route>
         <Route path="/settings/:rest*">
           {(_params) => (
@@ -1689,17 +2412,17 @@ function Router() {
                 <Route path="/settings/security">
                   <ProtectedRoute component={SecuritySettings} />
                 </Route>
+                <Route path="/settings/demo-workspace">
+                  <ProtectedRoute component={DemoWorkspaceSettings} />
+                </Route>
+                <Route path="/settings/plugins">
+                  <ProtectedRoute component={PluginSettings} />
+                </Route>
                 <Route path="/settings/invitations">
                   <ProtectedRoute component={UserInvitations} />
                 </Route>
                 <Route path="/settings/integrations">
                   <ProtectedRoute component={IntegrationsPage} />
-                </Route>
-                <Route path="/settings/updates">
-                  <ProtectedRoute component={UpdateSettings} />
-                </Route>
-                <Route path="/settings">
-                  <Redirect to="/settings/security" />
                 </Route>
                 {/* Default redirect for unmatched settings subroutes */}
                 <Route>
@@ -1722,6 +2445,22 @@ function Router() {
           <ProtectedRoute component={Profile} />
         </Route>
 
+        <Route path="/addons">
+          <ProtectedRoute component={AddonMarketplace} />
+        </Route>
+        <Route path="/addons/my">
+          <ProtectedRoute component={AddonMarketplace} />
+        </Route>
+        <Route path="/addons/:slug/dashboard">
+          <ProtectedRoute component={AddonDashboard} />
+        </Route>
+        <Route path="/addons/:slug/settings">
+          <ProtectedRoute component={AddonSettings} />
+        </Route>
+        <Route path="/addons/:slug">
+          <ProtectedRoute component={AddonDetail} />
+        </Route>
+
         <Route path="/onboarding">
           <ProtectedRoute component={EmployeeOnboarding} />
         </Route>
@@ -1739,6 +2478,10 @@ function Router() {
 
 
         {/* Admin Routes */}
+        <Route path="/admin">
+          <Redirect to="/admin/user-management" />
+        </Route>
+
         <Route path="/admin/:rest*">
           <AdminLayout>
             <Switch>
@@ -1750,11 +2493,15 @@ function Router() {
               {/* <Route path="/admin/cloud" component={() => <ProtectedRoute component={CloudIntegrations} />} /> */}
               <Route path="/admin/billing" component={() => <Redirect to="/clients/730/settings?tab=billing" />} />
               <Route path="/admin/license" component={() => <ProtectedRoute component={LicenseManagement} />} />
+              <Route path="/admin/updates" component={() => <ProtectedRoute component={SystemUpdatePage} />} />
+              <Route path="/admin/translations" component={() => <ProtectedRoute component={TranslationManagerPage} />} />
 
               {/* <Route path="/admin/integrations" component={() => <ProtectedRoute component={Integrations} />} /> */}
 
-              {/* Default admin route */}
-              <Route path="/admin" component={() => <ProtectedRoute component={UserManagement} />} />
+              {/* Default admin route - catch-all for unmatched admin subroutes */}
+              <Route>
+                <ProtectedRoute component={UserManagement} />
+              </Route>
             </Switch>
           </AdminLayout>
         </Route>
@@ -1793,6 +2540,12 @@ function Router() {
         </Route>
         <Route path="/clients/:id/business-continuity/call-tree">
           {(_params) => <ProtectedRoute component={CallTreeManager} />}
+        </Route>
+        <Route path="/clients/:id/business-continuity/call-trees">
+          {(_params) => <Redirect to={`/clients/${_params.id}/business-continuity/call-tree`} />}
+        </Route>
+        <Route path="/clients/:id/business-continuity/overview">
+          {(_params) => <Redirect to={`/clients/${_params.id}/business-continuity`} />}
         </Route>
         <Route path="/clients/:id/business-continuity/exercises">
           {(_params) => <ProtectedRoute component={BCExercisesPage} />}
@@ -1833,6 +2586,9 @@ function Router() {
         <Route path="/clients/:id/workflows/:workflowId">
           {(_params) => <ProtectedRoute component={WorkflowPlayer} />}
         </Route>
+        <Route path="/clients/:id/frameworks/:frameworkSlug">
+          {(_params) => <ProtectedRoute component={FrameworkWorkspacePage} />}
+        </Route>
 
         {/* Learning Zone */}
         <Route path="/learning/iso-27001/checklist">
@@ -1848,6 +2604,11 @@ function Router() {
         {/* Onboarding */}
         <Route path="/start-here">
           <ProtectedRoute component={StartHere} />
+        </Route>
+
+        {/* Features Page */}
+        <Route path="/features">
+          <ProtectedRoute component={FeaturesPage} />
         </Route>
 
         {/* UI Pattern Showcase */}
@@ -1870,97 +2631,58 @@ function Router() {
 
         {/* Route Aliases for better UX */}
         <Route path="/people">
-          <ProtectedRoute component={() => {
-            const { selectedClientId } = useClientContext();
-            return selectedClientId ? <Redirect to={`/clients/${selectedClientId}/people`} /> : <Redirect to="/clients" />;
-          }} />
+          <ProtectedRoute component={PeopleAlias} />
         </Route>
         <Route path="/raci-matrix">
-          <ProtectedRoute component={() => {
-            const { selectedClientId } = useClientContext();
-            return selectedClientId ? <Redirect to={`/clients/${selectedClientId}/raci-matrix`} /> : <Redirect to="/clients" />;
-          }} />
+          <ProtectedRoute component={RaciAlias} />
         </Route>
 
         <Route path="/assurance">
-          <ProtectedRoute component={() => {
-            const { selectedClientId } = useClientContext();
-            return selectedClientId ? <Redirect to={`/clients/${selectedClientId}/assurance`} /> : <Redirect to="/clients" />;
-          }} />
+          <ProtectedRoute component={AssuranceAlias} />
         </Route>
 
         <Route path="/assurance/:frameworkId">
           {(params) => (
-            <ProtectedRoute component={() => {
-              const { selectedClientId } = useClientContext();
-              return selectedClientId ? <Redirect to={`/clients/${selectedClientId}/assurance/${params.frameworkId}`} /> : <Redirect to="/clients" />;
-            }} />
+            <ProtectedRoute component={FrameworkAssuranceAlias} params={params} />
           )}
         </Route>
 
         <Route path="/nist-csf-2">
-          <ProtectedRoute component={() => {
-            const { selectedClientId } = useClientContext();
-            return selectedClientId ? <Redirect to={`/clients/${selectedClientId}/nist-csf-2`} /> : <Redirect to="/clients" />;
-          }} />
+          <ProtectedRoute component={NistCsf2Alias} />
         </Route>
 
         <Route path="/cisa-ztmm-2">
-          <ProtectedRoute component={() => {
-            const { selectedClientId } = useClientContext();
-            return selectedClientId ? <Redirect to={`/clients/${selectedClientId}/cisa-ztmm-2`} /> : <Redirect to="/clients" />;
-          }} />
+          <ProtectedRoute component={CisaZtmm2Alias} />
         </Route>
 
         <Route path="/cmmc-2">
-          <ProtectedRoute component={() => {
-            const { selectedClientId } = useClientContext();
-            return selectedClientId ? <Redirect to={`/clients/${selectedClientId}/cmmc-2`} /> : <Redirect to="/clients" />;
-          }} />
+          <ProtectedRoute component={Cmmc2Alias} />
         </Route>
 
         <Route path="/c2m2-2.1">
-          <ProtectedRoute component={() => {
-            const { selectedClientId } = useClientContext();
-            return selectedClientId ? <Redirect to={`/clients/${selectedClientId}/c2m2-2.1`} /> : <Redirect to="/clients" />;
-          }} />
+          <ProtectedRoute component={C2m2Alias} />
         </Route>
 
         <Route path="/essential-eight">
-          <ProtectedRoute component={() => {
-            const { selectedClientId } = useClientContext();
-            return selectedClientId ? <Redirect to={`/clients/${selectedClientId}/essential-eight`} /> : <Redirect to="/clients" />;
-          }} />
+          <ProtectedRoute component={EssentialEightAlias} />
         </Route>
 
         <Route path="/samm">
-          <ProtectedRoute component={() => {
-            const { selectedClientId } = useClientContext();
-            return selectedClientId ? <Redirect to={`/clients/${selectedClientId}/samm`} /> : <Redirect to="/clients" />;
-          }} />
+          <ProtectedRoute component={SammAlias} />
         </Route>
 
         <Route path="/asvs">
-          <ProtectedRoute component={() => {
-            const { selectedClientId } = useClientContext();
-            return selectedClientId ? <Redirect to={`/clients/${selectedClientId}/asvs`} /> : <Redirect to="/clients" />;
-          }} />
+          <ProtectedRoute component={AsvsAlias} />
         </Route>
 
         <Route path="/iso27001/:rest*">
           {(params) => (
-            <ProtectedRoute component={() => {
-              const { selectedClientId } = useClientContext();
-              return selectedClientId ? <Redirect to={`/clients/${selectedClientId}/iso27001/${params.rest}`} /> : <Redirect to="/clients" />;
-            }} />
+            <ProtectedRoute component={Iso27001RestAlias} params={params} />
           )}
         </Route>
 
         <Route path="/iso27001">
-          <ProtectedRoute component={() => {
-            const { selectedClientId } = useClientContext();
-            return selectedClientId ? <Redirect to={`/clients/${selectedClientId}/iso27001`} /> : <Redirect to="/clients" />;
-          }} />
+          <ProtectedRoute component={Iso27001Alias} />
         </Route>
 
         <Route path="/404" component={NotFound} />
@@ -1970,27 +2692,44 @@ function Router() {
   );
 }
 
+/**
+ * MUI Theme Bridge
+ * Reads the current theme mode from ThemeContext and provides the matching MUI theme.
+ * This allows MUI components to coexist with the existing Tailwind-based theme system.
+ */
+function MUIThemeBridge({ children }: { children: React.ReactNode }) {
+    const { theme } = useTheme();
+    const muiTheme = getTheme(theme === "dark" ? "dark" : "light");
+    return (
+        <MUIThemeProvider theme={muiTheme}>
+            {children}
+        </MUIThemeProvider>
+    );
+}
+
 function App() {
   return (
     <ErrorBoundary>
-      <BrandingProvider>
-        <AuthProvider>
-          <ClientContextProvider>
+      <AuthProvider>
+        <ClientContextProvider>
+          <BrandingProvider>
             <GlobalBrandingSync />
             <AdvisorProvider>
               <ThemeProvider defaultTheme="light">
+              <MUIThemeBridge>
                 <TooltipProvider>
                   <Toaster />
-                  <CommunityWorkspaceLimitHost />
                   <SystemFeedbackModal />
                   <GDPRBanner />
                   <Router />
+                  <ChatWidget />
                 </TooltipProvider>
+              </MUIThemeBridge>
               </ThemeProvider>
             </AdvisorProvider>
-          </ClientContextProvider>
-        </AuthProvider>
-      </BrandingProvider>
+          </BrandingProvider>
+        </ClientContextProvider>
+      </AuthProvider>
     </ErrorBoundary>
   );
 }

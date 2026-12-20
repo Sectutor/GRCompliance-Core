@@ -1,3 +1,4 @@
+import { ui } from "@/i18n/ui";
 
 import React from "react";
 import { trpc } from "@/lib/trpc";
@@ -6,6 +7,7 @@ import { Badge } from "@complianceos/ui/ui/badge";
 import { Loader2, Globe, ShieldCheck } from "lucide-react";
 import { format } from "date-fns";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@complianceos/ui/ui/card";
+import { useBranding } from "@/config/branding";
 
 interface PublicSubprocessorTableProps {
     clientId: number;
@@ -30,9 +32,9 @@ export function PublicSubprocessorTable({ clientId, className }: PublicSubproces
             <CardHeader className="pb-3 border-b bg-slate-50/50">
                 <div className="flex justify-between items-center">
                     <div>
-                        <CardTitle className="text-lg">Subprocessor List</CardTitle>
+                        <CardTitle className="text-lg">{ui("subprocessorList")}</CardTitle>
                         <CardDescription>
-                            List of third-party vendors processing personal data.
+                            {ui("listOfThirdPartyVendorsProcessingPersonalData")}
                         </CardDescription>
                     </div>
                     {lastUpdated && (
@@ -46,17 +48,17 @@ export function PublicSubprocessorTable({ clientId, className }: PublicSubproces
                 <Table>
                     <TableHeader>
                         <TableRow className="hover:bg-transparent">
-                            <TableHead className="pl-6">Name</TableHead>
-                            <TableHead>Service</TableHead>
-                            <TableHead>Location</TableHead>
-                            <TableHead>Transfer Mechanism</TableHead>
+                            <TableHead className="pl-6">{ui("common:common.name")}</TableHead>
+                            <TableHead>{ui("service")}</TableHead>
+                            <TableHead>{ui("employees:location")}</TableHead>
+                            <TableHead>{ui("transferMechanism")}</TableHead>
                         </TableRow>
                     </TableHeader>
                     <TableBody>
                         {subprocessors.length === 0 ? (
                             <TableRow>
                                 <TableCell colSpan={4} className="text-center py-8 text-muted-foreground">
-                                    No public subprocessors listed.
+                                    {ui("noPublicSubprocessorsListed")}
                                 </TableCell>
                             </TableRow>
                         ) : (
@@ -69,7 +71,7 @@ export function PublicSubprocessorTable({ clientId, className }: PublicSubproces
                                     <TableCell>{sub.dataLocation || "Global"}</TableCell>
                                     <TableCell>
                                         <Badge variant="secondary" className="font-normal text-xs bg-slate-100 text-slate-700">
-                                            {sub.transferMechanism || "Standard Contractual Clauses"}
+                                            {sub.transferMechanism || ui("standardContractualClauses")}
                                         </Badge>
                                     </TableCell>
                                 </TableRow>
@@ -78,9 +80,22 @@ export function PublicSubprocessorTable({ clientId, className }: PublicSubproces
                     </TableBody>
                 </Table>
             </CardContent>
-            <div className="p-3 border-t bg-slate-50 text-center text-xs text-muted-foreground">
-                Powered by GRCompliance &bull; <a href="#" className="underline">Subscribe to updates</a>
-            </div>
+            <SubprocessorBrandingFooter />
         </Card>
+    );
+}
+
+function SubprocessorBrandingFooter() {
+    const { hidePoweredBy, poweredByText, appName } = useBranding();
+    if (hidePoweredBy) return null;
+    return (
+        <div className="p-3 border-t bg-slate-50 text-center text-xs text-muted-foreground">
+            {poweredByText
+                ? `${poweredByText} • `
+                : appName && appName !== "GRCompliance"
+                    ? `Powered by ${appName} • `
+                    : `${ui("poweredByGrcomplianceBull")} `}
+            <a href="#" className="underline">{ui("subscribeToUpdates")}</a>
+        </div>
     );
 }

@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
     ALL_SUPPORTED_METHODOLOGIES,
     AttackTreeNode,
+    GOOGLE_SAIF_RULES,
+    MAESTRO_LAYER_RULES,
+    NIST_AI_100_2_RULES,
+    OWASP_AISVS_RULES,
     PLOT4AI_RULES,
+    STRIDE_AI_RULES,
     THREAT_METHODOLOGY_CATALOG,
     collectExtendedMethodologyThreats,
     computeDreadMetrics,
@@ -35,8 +40,8 @@ describe("threatMethodologies comprehensive engine", () => {
 
     const { crossingByFlowId } = detectBoundaryCrossings(components, flows);
 
-    it("includes all 17 methodologies in catalog", () => {
-        expect(THREAT_METHODOLOGY_CATALOG).toHaveLength(17);
+    it("includes all 22 methodologies in catalog", () => {
+        expect(THREAT_METHODOLOGY_CATALOG).toHaveLength(22);
         for (const m of [
             "STRIDE",
             "PASTA",
@@ -52,6 +57,11 @@ describe("threatMethodologies comprehensive engine", () => {
             "OWASP_LLM",
             "OWASP_AGENTIC",
             "MITRE_ATLAS",
+            "MAESTRO",
+            "STRIDE_AI",
+            "GOOGLE_SAIF",
+            "NIST_AI_100_2",
+            "OWASP_AISVS",
             "AI_COMBINED",
         ]) {
             expect(ALL_SUPPORTED_METHODOLOGIES).toContain(m);
@@ -152,5 +162,22 @@ describe("threatMethodologies comprehensive engine", () => {
 
         const plot4ai = collectExtendedMethodologyThreats({ methodology: "PLOT4AI", components, flows, crossingByFlowId });
         expect(plot4ai).toHaveLength(PLOT4AI_RULES.length);
+
+        const maestro = collectExtendedMethodologyThreats({ methodology: "MAESTRO", components, flows, crossingByFlowId });
+        expect(maestro).toHaveLength(MAESTRO_LAYER_RULES.length);
+        expect(maestro.some((t) => t.title.includes("MAESTRO L6"))).toBe(true);
+
+        const strideAi = collectExtendedMethodologyThreats({ methodology: "STRIDE_AI", components, flows, crossingByFlowId });
+        expect(strideAi).toHaveLength(STRIDE_AI_RULES.length);
+        expect(strideAi.some((t) => t.category === "Elevation of Privilege")).toBe(true);
+
+        const saif = collectExtendedMethodologyThreats({ methodology: "GOOGLE_SAIF", components, flows, crossingByFlowId });
+        expect(saif).toHaveLength(GOOGLE_SAIF_RULES.length);
+
+        const nistAml = collectExtendedMethodologyThreats({ methodology: "NIST_AI_100_2", components, flows, crossingByFlowId });
+        expect(nistAml).toHaveLength(NIST_AI_100_2_RULES.length);
+
+        const aisvs = collectExtendedMethodologyThreats({ methodology: "OWASP_AISVS", components, flows, crossingByFlowId });
+        expect(aisvs).toHaveLength(OWASP_AISVS_RULES.length);
     });
 });

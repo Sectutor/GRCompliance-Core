@@ -2,6 +2,15 @@
 
 Core releases that the in-app updater can install are pinned to a GHCR tag and digest. The floating tag `latest` is not an upgrade target.
 
+## 1.3.0
+
+- **OWASP ASVS 5.0.0 & SBOM Integration:** Manual CycloneDX/SPDX SBOM upload in Application Hub (Core) with opt-in Critical/High CVE → Risk Register sync, plus separated AI Threat Modeling (OWASP AISVS) and App Threat Modeling (OWASP ASVS 5.0.0 L1/L2/L3) workflows.
+- **Audit Preparation Hub Upgrades:** Artifact-backed readiness scoring, Audit Engagement Bar (Audit Type, Observation Window, Freeze Pack lock), Segregation-of-Duties warnings, SHA-256 chain-of-custody fingerprints, Stage 1 Go/No-Go checklist, and Auditor PBC Master Index CSV export.
+- **BCP Cross-Module Resilience Ecosystem:** Live Incident ↔ BCP Crisis Activation (NIS2 24h/72h & DORA 4h clocks), Disruptive Scenarios → Risk Register sync, Exercise Pass/Gap → Evidence/Findings/Tasks, and Vendor SPOF tracking.
+- **Privacy & GDPR Cross-Module Governance:** RoPA command bar linking Vendor Art. 28 DPAs, AI Systems Art. 35 DPIAs (1-click trigger), and Art. 33 72h Breach Clocks (1-click Incident escalation).
+- **Vendor Self-Service Portal & Public Trust Center:** Mandatory substantiation + evidence reference on Yes/No/N/A vendor questionnaire answers, CycloneDX/SPDX SBOM intake on vendor portal, live SBOM / Code Assurance / Subprocessor badges on Public Trust Center, and Trust Center UI fixes.
+- **Executive Board Reports & Global UI Polish:** Consulting-grade PDF & DOCX board reports, global light-mode card segmentation, and First-Hour Setup quick-launch tiles.
+
 ## 1.2.0
 
 - **App Security & Assurance now included in Core:** Threat Modeling, Security Projects, Software Supply Chain (OWASP SCVS), OpenSSF Hygiene, and Mobile AppSec (OWASP MASVS) are all enabled in the AGPLv3 Community Core edition.

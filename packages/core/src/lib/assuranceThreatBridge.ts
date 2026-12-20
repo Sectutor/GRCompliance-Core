@@ -1,6 +1,6 @@
 import type { ThreatModelComponentLike } from "./threatDragonSync";
 
-export type AssuranceSlug = "scvs" | "openssf" | "masvs";
+export type AssuranceSlug = "scvs" | "openssf" | "masvs" | "asvs5";
 
 export interface AssuranceControlRecommendation {
     frameworkSlug: AssuranceSlug;
@@ -14,6 +14,7 @@ export const ASSURANCE_FRAMEWORK_NAMES: Record<AssuranceSlug, string> = {
     scvs: "OWASP Software Component Verification Standard (SCVS)",
     openssf: "OpenSSF Security Hygiene",
     masvs: "OWASP MASVS (Mobile Security)",
+    asvs5: "OWASP ASVS 5.0.0 (Application Security Verification Standard)",
 };
 
 interface RecommendationRule {
@@ -155,6 +156,116 @@ const ASSURANCE_MAPPING_RULES: RecommendationRule[] = [
         matches: ({ compTypesLower }) =>
             compTypesLower.some((t) => t.includes("web") || t.includes("api gateway") || t.includes("saas") || t.includes("llm")),
     },
+
+    // --- OWASP ASVS 5.0.0 (V1-V17 Application Security Verification Standard) ---
+    {
+        frameworkSlug: "asvs5",
+        requirementId: "ASVS5-V1.2",
+        title: "Parameterized Queries & Command Isolation",
+        reason: "SQL/NoSQL/command injection and prompt-to-tool tampering risks require strict parameterization (ASVS 5.0.0 V1).",
+        matches: ({ compTypesLower, textBlob }) =>
+            compTypesLower.some((t) => t.includes("database") || t.includes("api") || t.includes("microservice")) &&
+            /sql|inject|tamper|sanitiz|xss|command|query|llm05/i.test(textBlob),
+    },
+    {
+        frameworkSlug: "asvs5",
+        requirementId: "ASVS5-V2.1",
+        title: "Server-Side Schema Input Validation",
+        reason: "Untrusted external inputs and AI outputs require strict server-side allow-list validation (ASVS 5.0.0 V2).",
+        matches: ({ compTypesLower, textBlob }) =>
+            compTypesLower.some((t) => t.includes("api") || t.includes("web") || t.includes("gateway")) ||
+            /input|validation|schema|deserializ|business logic|llm01|llm05/i.test(textBlob),
+    },
+    {
+        frameworkSlug: "asvs5",
+        requirementId: "ASVS5-V4.1",
+        title: "API Schema, Content-Type & Rate Limiting",
+        reason: "API/gateway exposure and token/DoS exhaustion require strict rate limiting and schema enforcement (ASVS 5.0.0 V4).",
+        matches: ({ compTypesLower, textBlob }) =>
+            compTypesLower.some((t) => t.includes("api") || t.includes("gateway") || t.includes("microservice")) ||
+            /dos|denial of service|rate limit|flood|llm10|ssrf|webhook/i.test(textBlob),
+    },
+    {
+        frameworkSlug: "asvs5",
+        requirementId: "ASVS5-V5.1",
+        title: "File Upload Type, Size & Path Traversal Defense",
+        reason: "Object storage and document ingestion flows require upload validation and path-traversal protection (ASVS 5.0.0 V5).",
+        matches: ({ compTypesLower, textBlob }) =>
+            compTypesLower.some((t) => t.includes("storage") || t.includes("s3") || t.includes("rag")) ||
+            /upload|file|s3|bucket|path traversal|document|ocr/i.test(textBlob),
+    },
+    {
+        frameworkSlug: "asvs5",
+        requirementId: "ASVS5-V6.2",
+        title: "MFA & Brute-Force Protection",
+        reason: "Identity providers and spoofing threats require MFA and brute-force throttling (ASVS 5.0.0 V6).",
+        matches: ({ compTypesLower, textBlob }) =>
+            compTypesLower.some((t) => t.includes("identity") || t.includes("auth")) ||
+            /spoof|credential|password|mfa|brute|login|account takeover/i.test(textBlob),
+    },
+    {
+        frameworkSlug: "asvs5",
+        requirementId: "ASVS5-V8.1",
+        title: "Deny-by-Default Function & Object Access Control",
+        reason: "Elevation of Privilege, IDOR/BOLA, Trike CRUD gaps, and excessive agent agency require server-side RBAC (ASVS 5.0.0 V8).",
+        matches: ({ textBlob, methodologyUpper }) =>
+            /elevation|privilege|idor|bola|access control|authorization|rbac|trike|confused deputy|asi02|llm06/i.test(textBlob) ||
+            methodologyUpper === "TRIKE",
+    },
+    {
+        frameworkSlug: "asvs5",
+        requirementId: "ASVS5-V9.1",
+        title: "Strict JWT Signature & Algorithm Pinning",
+        reason: "API gateways and token-authenticated flows require strict JWT signature/claim verification (ASVS 5.0.0 V9).",
+        matches: ({ textBlob }) => /\b(jwt|token|bearer|oidc|oauth|session|replay)\b/i.test(textBlob),
+    },
+    {
+        frameworkSlug: "asvs5",
+        requirementId: "ASVS5-V10.1",
+        title: "OAuth/OIDC PKCE, State & Exact Redirect URI",
+        reason: "Federated SSO / OIDC identity flows require PKCE, state/nonce, and strict redirect allowlisting (ASVS 5.0.0 V10).",
+        matches: ({ compTypesLower, textBlob }) =>
+            compTypesLower.some((t) => t.includes("identity")) || /\b(oauth|oidc|okta|sso|saml|pkce)\b/i.test(textBlob),
+    },
+    {
+        frameworkSlug: "asvs5",
+        requirementId: "ASVS5-V11.2",
+        title: "Key Management, Rotation & Secret Isolation",
+        reason: "KMS/HSM/vault components and secret leakage risks require managed key rotation (ASVS 5.0.0 V11).",
+        matches: ({ compTypesLower, textBlob }) =>
+            compTypesLower.some((t) => t.includes("key") || t.includes("kms") || t.includes("hsm")) ||
+            /kms|key management|secret|encrypt|crypto|aes/i.test(textBlob),
+    },
+    {
+        frameworkSlug: "asvs5",
+        requirementId: "ASVS5-V12.2",
+        title: "Encrypted Internal Service & Database Transport (mTLS)",
+        reason: "Unencrypted internal flows or trust-boundary crossings require TLS 1.2+/1.3 or mTLS (ASVS 5.0.0 V12).",
+        matches: ({ textBlob }) => /unencrypted|http|tls|mtls|transit|boundary crossing|mitm/i.test(textBlob),
+    },
+    {
+        frameworkSlug: "asvs5",
+        requirementId: "ASVS5-V14.1",
+        title: "Sensitive Data Minimization & Encryption at Rest",
+        reason: "Information disclosure, PII leakage, and database/vector storage threats require data protection controls (ASVS 5.0.0 V14).",
+        matches: ({ compTypesLower, textBlob }) =>
+            compTypesLower.some((t) => t.includes("database") || t.includes("vector") || t.includes("storage")) ||
+            /disclosure|pii|gdpr|privacy|linddun|leak|exfiltrat|llm02/i.test(textBlob),
+    },
+    {
+        frameworkSlug: "asvs5",
+        requirementId: "ASVS5-V15.1",
+        title: "Threat Modeling & Security Architecture Review",
+        reason: "Formal threat modeling directly satisfies ASVS 5.0.0 V15.1 architecture verification.",
+        matches: () => true,
+    },
+    {
+        frameworkSlug: "asvs5",
+        requirementId: "ASVS5-V16.1",
+        title: "Comprehensive Security Audit Logging & Log Injection Defense",
+        reason: "Repudiation and unmonitored autonomous actions require tamper-evident audit logging (ASVS 5.0.0 V16).",
+        matches: ({ textBlob }) => /repudiation|audit|log|monitor|trace|siem|non-repudiation/i.test(textBlob),
+    },
 ];
 
 export function deriveAssuranceMappingsForThreatModel(params: {
@@ -197,6 +308,7 @@ export function normalizeAssuranceSlug(frameworkId?: string | null): AssuranceSl
     if (clean === "scvs") return "scvs";
     if (clean === "openssf" || clean === "osps") return "openssf";
     if (clean === "masvs") return "masvs";
+    if (clean.includes("asvs")) return "asvs5";
     return null;
 }
 
@@ -211,6 +323,9 @@ export function matchesAssuranceThreatScope(
     if (slug === "scvs") {
         return /\b(supply chain|sbom|scvs|registry|model registry|training pipeline|container|build|artifact|package|pickle|safetensors|cosign|mcp|dependency|llm03|aml\.t0018|asi04|t1611)\b/i.test(text);
     }
+    if (slug === "asvs5") {
+        return /\b(asvs|spoof|tamper|repudiation|disclosure|dos|elevation|privilege|sql|xss|csrf|ssrf|idor|bola|jwt|oauth|oidc|tls|mtls|unencrypted|api|auth|session|upload|crypto|kms|log|audit|input|validation|llm|agent|stride|pasta|trike)\b/i.test(text);
+    }
     // openssf
     return /\b(openssf|osps|secret|leaked|sast|static analysis|container|pipeline|registry|tls|delivery|vulnerability|t1552|t1190|llm02|llm03|supply chain)\b/i.test(text);
 }
@@ -222,6 +337,7 @@ export function computeAssurancePostureFromControls(
         scvs: { total: 0, implemented: 0, inProgress: 0, pct: 0 },
         openssf: { total: 0, implemented: 0, inProgress: 0, pct: 0 },
         masvs: { total: 0, implemented: 0, inProgress: 0, pct: 0 },
+        asvs5: { total: 0, implemented: 0, inProgress: 0, pct: 0 },
     };
 
     for (const c of controlRows || []) {
@@ -231,6 +347,7 @@ export function computeAssurancePostureFromControls(
         if (fw.includes("scvs") || code.startsWith("SCVS-")) slug = "scvs";
         else if (fw.includes("openssf") || code.startsWith("OSPS-")) slug = "openssf";
         else if (fw.includes("masvs") || code.startsWith("MASVS-")) slug = "masvs";
+        else if (fw.includes("asvs") || code.startsWith("ASVS5-") || code.startsWith("ASVS-")) slug = "asvs5";
         if (!slug) continue;
 
         out[slug].total++;
@@ -239,7 +356,7 @@ export function computeAssurancePostureFromControls(
         else if (st === "in_progress") out[slug].inProgress++;
     }
 
-    for (const slug of ["scvs", "openssf", "masvs"] as const) {
+    for (const slug of ["scvs", "openssf", "masvs", "asvs5"] as const) {
         out[slug].pct = out[slug].total > 0 ? Math.round((out[slug].implemented / out[slug].total) * 100) : 0;
     }
 

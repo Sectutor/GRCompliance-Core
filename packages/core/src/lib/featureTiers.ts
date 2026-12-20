@@ -58,11 +58,11 @@ export const FEATURE_MODULES: FeatureModuleSpec[] = [
   },
   {
     id: "app-security-assurance",
-    name: "App Security & Assurance (Threat Modeling, Security Projects, SCVS, OpenSSF, MASVS)",
+    name: "App Security & Assurance (Threat Modeling, Security Projects, ASVS 5.0.0, SCVS, OpenSSF, MASVS)",
     tier: "core",
     category: "Core AppSec",
-    description: "Threat modeling workbench, Security Projects, Software Supply Chain (OWASP SCVS), OpenSSF Hygiene, and Mobile AppSec (OWASP MASVS).",
-    pathPatterns: ["/dev/projects", "/projects", "/assurance/scvs", "/assurance/openssf", "/assurance/masvs"],
+    description: "Threat modeling workbench, Security Projects, OWASP ASVS 5.0.0 (V1–V17), Software Supply Chain (OWASP SCVS), OpenSSF Hygiene, and Mobile AppSec (OWASP MASVS).",
+    pathPatterns: ["/dev/projects", "/projects", "/assurance/asvs5", "/assurance/scvs", "/assurance/openssf", "/assurance/masvs"],
   },
 
   // ─── PREMIUM (Commercial Paid License) ───────────────────────────────────
@@ -97,12 +97,20 @@ export const FEATURE_MODULES: FeatureModuleSpec[] = [
     pathPatterns: ["/agents", "/agent", "/admin/llm", "/ai-copilot"],
   },
   {
+    id: "ai-threat-modeling",
+    name: "AI Threat Modeling Suite (CSA MAESTRO, STRIDE-AI, OWASP LLM/Agentic, ATLAS, SAIF, AISVS)",
+    tier: "premium",
+    category: "AI & Automation",
+    description: "Dedicated AI & Agentic threat modeling across 10 AI frameworks (CSA MAESTRO 7-Layer, Microsoft STRIDE-AI, OWASP LLM/Agentic, MITRE ATLAS, Google SAIF, NIST AI 100-2, OWASP AISVS, PLOT4ai) with AI System & EU AI Act sync.",
+    pathPatterns: ["/ai-threat-modeling"],
+  },
+  {
     id: "auto-evidence-board-audit",
     name: "Auto-Evidence Connectors, Board Summary & Sealed Auditor Packs",
     tier: "premium",
     category: "Assurance & Reporting",
     description: "Live Prowler/Steampipe/FleetDM/n8n cloud & endpoint connectors, Executive Board Summary, Audit Hub, and cryptographic Sealed Evidence Packs.",
-    pathPatterns: ["/integrations", "/board-summary", "/audit-manager", "/audit-hub", "/exports", "/reports"],
+    pathPatterns: ["/integrations", "/board-summary", "/audit-manager", "/audit-hub", "/audit-git-verification", "/exports", "/reports"],
   },
   {
     id: "vendor-tprm",

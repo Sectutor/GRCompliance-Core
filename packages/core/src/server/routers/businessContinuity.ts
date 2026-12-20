@@ -3,9 +3,31 @@ import * as db from "../../db";
 import * as schema from "../../schema";
 import { eq, and, desc, inArray, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
-import { requireWorkspaceRole } from "../recordAccess";
 
-import { router, publicProcedure, clientProcedure } from "../trpc";
+import { router, publicProcedure, premiumClientProcedure as clientProcedure, checkClientEditor } from "../trpc";
+
+import { uiText, chromeLocale } from "@/i18n/chromeLocale";
+import { logActivity } from "../../lib/audit";
+import { getMatrixScoreLevel } from "../../lib/riskCalculations";
+
+// Procedures that take only a row id must still stay inside the workspace that
+// checkClientAccess authorised for the call (ctx.clientId). A platform admin with
+// no workspace selected has no ctx.clientId and keeps access, as elsewhere.
+async function assertRowInWorkspace(ctx: any, table: any, id: number | null | undefined) {
+    const clientId = ctx?.clientId ? Number(ctx.clientId) : null;
+    if (!clientId || id === null || id === undefined) return;
+    const dbConn = await db.getDb();
+    const [row] = await dbConn.select({ clientId: table.clientId }).from(table).where(eq(table.id, id)).limit(1);
+    if (!row || row.clientId !== clientId) throw new TRPCError({ code: "FORBIDDEN" });
+}
+
+// Child rows carry no client_id; read the parent id so the parent can be checked.
+async function parentIdOf(table: any, column: any, id: number): Promise<number | null> {
+    const dbConn = await db.getDb();
+    const [row] = await dbConn.select({ parentId: column }).from(table).where(eq(table.id, id)).limit(1);
+    if (!row) throw new TRPCError({ code: "NOT_FOUND" });
+    return row.parentId ?? null;
+}
 
 export const businessContinuitySubRouter = router({
 
@@ -19,7 +41,8 @@ export const businessContinuitySubRouter = router({
 
         // 2. Plan Stats
         const plans = await dbConn.select().from(schema.bcPlans).where(eq(schema.bcPlans.clientId, input.clientId));
-        const approvedPlans = plans.filter((p: any) => p.status === 'approved').length;
+        // 'active' (live) comes after approval in the plan lifecycle, so it counts as approved too.
+        const approvedPlans = plans.filter((p: any) => p.status === 'approved' || p.status === 'active').length;
         const testedPlans = plans.filter((p: any) => p.lastTestedDate).length; // Assuming we will populate this field or derive it from exercises
 
         // 3. Strategy Stats
@@ -35,7 +58,7 @@ export const businessContinuitySubRouter = router({
             .innerJoin(schema.bcPlans, eq(schema.planExercises.planId, schema.bcPlans.id))
             .where(eq(schema.bcPlans.clientId, input.clientId));
 
-        const completedExercises = exercises.filter((e: any) => e.status === 'Completed').length;
+        const completedExercises = exercises.filter((e: any) => (e.status || '').toLowerCase() === 'completed').length;
 
         // 5. READINESS SCORE CALCULATION (Multi-factor)
         /* 
@@ -48,11 +71,11 @@ export const businessContinuitySubRouter = router({
         const totalProcesses = Math.max(processes.length, 1);
         const totalPlansCount = Math.max(plans.length, 1);
 
-        const biaScore = (completedBias / totalProcesses) * 30;
-        const planScore = (approvedPlans / totalProcesses) * 40;
+        const biaScore = Math.min(completedBias / totalProcesses, 1) * 30;
+        const planScore = Math.min(approvedPlans / totalProcesses, 1) * 40;
         const testScore = (completedExercises > 0) ? (Math.min(completedExercises / totalPlansCount, 1) * 30) : 0;
 
-        const readinessScore = Math.round(biaScore + planScore + testScore);
+        const readinessScore = Math.min(100, Math.round(biaScore + planScore + testScore));
 
         return {
             totalBIAs: bias.length,
@@ -80,7 +103,7 @@ export const businessContinuitySubRouter = router({
         clientId: z.number()
     })).mutation(async ({ input }: any) => {
         const process = await db.getBusinessProcessById(input.processId);
-        if (!process) throw new TRPCError({ code: "NOT_FOUND", message: "Process not found" });
+        if (!process) throw new TRPCError({ code: "NOT_FOUND", message: uiText(chromeLocale(), "processNotFound") });
         if (process.clientId !== input.clientId) throw new TRPCError({ code: "FORBIDDEN" });
 
         // Create a BIA record
@@ -227,11 +250,10 @@ export const businessContinuitySubRouter = router({
             if (!process || process.clientId !== clientId) throw new TRPCError({ code: "FORBIDDEN" });
             return await db.updateBusinessProcess(id, data);
         }),
-        delete: clientProcedure.input(z.object({
+        delete: clientProcedure.use(checkClientEditor).input(z.object({
             id: z.number(),
             clientId: z.number()
-        })).mutation(async ({ input, ctx }: any) => {
-            await requireWorkspaceRole({ user: ctx.user, clientId: input.clientId, minRole: "editor" });
+        })).mutation(async ({ input }: any) => {
             const process = await db.getBusinessProcessById(input.id);
             if (!process || process.clientId !== input.clientId) throw new TRPCError({ code: "FORBIDDEN" });
             await db.deleteBusinessProcess(input.id);
@@ -245,11 +267,13 @@ export const businessContinuitySubRouter = router({
             dependencyName: z.string(),
             criticality: z.string().optional(),
             notes: z.string().optional(),
-        })).mutation(async ({ input }: any) => {
+        })).mutation(async ({ input, ctx }: any) => {
+            await assertRowInWorkspace(ctx, schema.businessProcesses, input.processId);
             return await db.addProcessDependency(input);
         }),
 
-        removeDependency: clientProcedure.input(z.object({ id: z.number() })).mutation(async ({ input }: any) => {
+        removeDependency: clientProcedure.input(z.object({ id: z.number() })).mutation(async ({ input, ctx }: any) => {
+            await assertRowInWorkspace(ctx, schema.businessProcesses, await parentIdOf(schema.processDependencies, schema.processDependencies.processId, input.id));
             await db.removeProcessDependency(input.id);
             return { success: true };
         }),
@@ -294,7 +318,8 @@ export const businessContinuitySubRouter = router({
             response: z.string(),
             notes: z.string().optional(),
             impactLevel: z.string().optional()
-        })).mutation(async ({ input }: any) => {
+        })).mutation(async ({ input, ctx }: any) => {
+            await assertRowInWorkspace(ctx, schema.businessImpactAnalyses, await parentIdOf(schema.biaQuestionnaires, schema.biaQuestionnaires.biaId, input.questionId));
             await db.updateBIAQuestionFull(input.questionId, input.response, input.notes, input.impactLevel);
             return { success: true };
         }),
@@ -308,7 +333,8 @@ export const businessContinuitySubRouter = router({
             legalRating: z.number().optional(),
             financialValue: z.string().optional(),
             notes: z.string().optional(),
-        })).mutation(async ({ input }: any) => {
+        })).mutation(async ({ input, ctx }: any) => {
+            await assertRowInWorkspace(ctx, schema.businessImpactAnalyses, input.biaId);
             return await db.createImpactAssessment(input);
         }),
         getImpactAssessments: clientProcedure.input(z.object({ biaId: z.number() })).query(async ({ input }: any) => {
@@ -320,7 +346,8 @@ export const businessContinuitySubRouter = router({
             amountPerUnit: z.number().optional(),
             unit: z.string().optional(),
             description: z.string().optional(),
-        })).mutation(async ({ input }: any) => {
+        })).mutation(async ({ input, ctx }: any) => {
+            await assertRowInWorkspace(ctx, schema.businessImpactAnalyses, input.biaId);
             return await db.createFinancialImpact(input);
         }),
         getFinancialImpacts: clientProcedure.input(z.object({ biaId: z.number() })).query(async ({ input }: any) => {
@@ -337,7 +364,8 @@ export const businessContinuitySubRouter = router({
             mtpd: z.string().optional(),
             dependencies: z.string().optional(),
             resources: z.string().optional(),
-        })).mutation(async ({ input }: any) => {
+        })).mutation(async ({ input, ctx }: any) => {
+            await assertRowInWorkspace(ctx, schema.businessImpactAnalyses, input.biaId);
             return await db.saveRecoveryObjective(input);
         }),
         getRecoveryObjectives: clientProcedure.input(z.object({ biaId: z.number() })).query(async ({ input }: any) => {
@@ -360,19 +388,12 @@ export const businessContinuitySubRouter = router({
                 startDate: z.string().optional(),
                 endDate: z.string().optional(),
                 impactDescription: z.string().optional(),
-            })).mutation(async ({ input }: any) => {
+            })).mutation(async ({ input, ctx }: any) => {
+                await assertRowInWorkspace(ctx, schema.businessImpactAnalyses, input.biaId);
                 return await db.createBiaSeasonalEvent(input);
             }),
             delete: clientProcedure.input(z.object({ id: z.number() })).mutation(async ({ input, ctx }: any) => {
-                const dbConn = await db.getDb();
-                const [event] = await dbConn.select().from(schema.biaSeasonalEvents)
-                    .where(eq(schema.biaSeasonalEvents.id, input.id)).limit(1);
-                if (!event) throw new TRPCError({ code: "NOT_FOUND", message: "Record not found" });
-                const [bia] = await dbConn.select({ clientId: schema.businessImpactAnalyses.clientId })
-                    .from(schema.businessImpactAnalyses)
-                    .where(eq(schema.businessImpactAnalyses.id, event.biaId)).limit(1);
-                if (!bia) throw new TRPCError({ code: "NOT_FOUND", message: "Record not found" });
-                await requireWorkspaceRole({ user: ctx.user, clientId: bia.clientId, minRole: "editor" });
+                await assertRowInWorkspace(ctx, schema.businessImpactAnalyses, await parentIdOf(schema.biaSeasonalEvents, schema.biaSeasonalEvents.biaId, input.id));
                 return await db.deleteBiaSeasonalEvent(input.id);
             }),
         }),
@@ -388,19 +409,12 @@ export const businessContinuitySubRouter = router({
                 location: z.string().optional(),
                 backupMethod: z.string().optional(),
                 rto: z.string().optional(),
-            })).mutation(async ({ input }: any) => {
+            })).mutation(async ({ input, ctx }: any) => {
+                await assertRowInWorkspace(ctx, schema.businessImpactAnalyses, input.biaId);
                 return await db.createBiaVitalRecord(input);
             }),
             delete: clientProcedure.input(z.object({ id: z.number() })).mutation(async ({ input, ctx }: any) => {
-                const dbConn = await db.getDb();
-                const [record] = await dbConn.select().from(schema.biaVitalRecords)
-                    .where(eq(schema.biaVitalRecords.id, input.id)).limit(1);
-                if (!record) throw new TRPCError({ code: "NOT_FOUND", message: "Record not found" });
-                const [bia] = await dbConn.select({ clientId: schema.businessImpactAnalyses.clientId })
-                    .from(schema.businessImpactAnalyses)
-                    .where(eq(schema.businessImpactAnalyses.id, record.biaId)).limit(1);
-                if (!bia) throw new TRPCError({ code: "NOT_FOUND", message: "Record not found" });
-                await requireWorkspaceRole({ user: ctx.user, clientId: bia.clientId, minRole: "editor" });
+                await assertRowInWorkspace(ctx, schema.businessImpactAnalyses, await parentIdOf(schema.biaVitalRecords, schema.biaVitalRecords.biaId, input.id));
                 return await db.deleteBiaVitalRecord(input.id);
             }),
         }),
@@ -411,7 +425,9 @@ export const businessContinuitySubRouter = router({
             role: z.string(),
             projectId: z.number().optional(),
             processId: z.number().optional(),
-        })).mutation(async ({ input }: any) => {
+        })).mutation(async ({ input, ctx }: any) => {
+            await assertRowInWorkspace(ctx, schema.bcpProjects, input.projectId);
+            await assertRowInWorkspace(ctx, schema.businessProcesses, input.processId);
             return await db.addStakeholder(input);
         }),
         list: clientProcedure.input(z.object({
@@ -447,12 +463,7 @@ export const businessContinuitySubRouter = router({
             return await db.createDisruptiveScenario(input);
         }),
         delete: clientProcedure.input(z.object({ id: z.number() })).mutation(async ({ input, ctx }: any) => {
-            const dbConn = await db.getDb();
-            const [scenario] = await dbConn.select({ clientId: schema.disruptiveScenarios.clientId })
-                .from(schema.disruptiveScenarios)
-                .where(eq(schema.disruptiveScenarios.id, input.id)).limit(1);
-            if (!scenario) throw new TRPCError({ code: "NOT_FOUND", message: "Record not found" });
-            await requireWorkspaceRole({ user: ctx.user, clientId: scenario.clientId, minRole: "editor" });
+            await assertRowInWorkspace(ctx, schema.disruptiveScenarios, input.id);
             return await db.deleteDisruptiveScenario(input.id);
         }),
         update: clientProcedure.input(z.object({
@@ -462,8 +473,9 @@ export const businessContinuitySubRouter = router({
             likelihood: z.string().optional(),
             potentialImpact: z.string().optional(),
             mitigationStrategies: z.string().optional(),
-        })).mutation(async ({ input }: any) => {
+        })).mutation(async ({ input, ctx }: any) => {
             const { id, ...data } = input;
+            await assertRowInWorkspace(ctx, schema.disruptiveScenarios, id);
             return await db.updateDisruptiveScenario(id, data);
         }),
         listRisks: clientProcedure.input(z.object({ scenarioId: z.number() })).query(async ({ input }: any) => {
@@ -483,11 +495,14 @@ export const businessContinuitySubRouter = router({
             scenarioId: z.number(),
             riskId: z.number(),
             notes: z.string().optional()
-        })).mutation(async ({ input }: any) => {
+        })).mutation(async ({ input, ctx }: any) => {
+            await assertRowInWorkspace(ctx, schema.disruptiveScenarios, input.scenarioId);
+            await assertRowInWorkspace(ctx, schema.riskAssessments, input.riskId);
             const dbConn = await db.getDb();
             return await dbConn.insert(schema.riskScenarioLinks).values(input).returning();
         }),
-        removeRisk: clientProcedure.input(z.object({ linkId: z.number() })).mutation(async ({ input }: any) => {
+        removeRisk: clientProcedure.input(z.object({ linkId: z.number() })).mutation(async ({ input, ctx }: any) => {
+            await assertRowInWorkspace(ctx, schema.disruptiveScenarios, await parentIdOf(schema.riskScenarioLinks, schema.riskScenarioLinks.scenarioId, input.linkId));
             const dbConn = await db.getDb();
             return await dbConn.delete(schema.riskScenarioLinks).where(eq(schema.riskScenarioLinks.id, input.linkId));
         }),
@@ -518,22 +533,16 @@ export const businessContinuitySubRouter = router({
             resourceRequirements: z.string().optional(),
             estimatedCost: z.string().optional(),
             benefits: z.string().optional(),
-        })).mutation(async ({ input }: any) => {
+        })).mutation(async ({ input, ctx }: any) => {
             const dbConn = await db.getDb();
             const { id, ...data } = input;
+            await assertRowInWorkspace(ctx, schema.bcStrategies, id);
             return await dbConn.update(schema.bcStrategies).set(data).where(eq(schema.bcStrategies.id, id)).returning();
         }),
         delete: clientProcedure.input(z.object({ id: z.number() })).mutation(async ({ input, ctx }: any) => {
+            await assertRowInWorkspace(ctx, schema.bcStrategies, input.id);
             const dbConn = await db.getDb();
-            const [strategy] = await dbConn.select({ clientId: schema.bcStrategies.clientId })
-                .from(schema.bcStrategies)
-                .where(eq(schema.bcStrategies.id, input.id)).limit(1);
-            if (!strategy) throw new TRPCError({ code: "NOT_FOUND", message: "Record not found" });
-            await requireWorkspaceRole({ user: ctx.user, clientId: strategy.clientId, minRole: "editor" });
-            return await dbConn.delete(schema.bcStrategies).where(and(
-                eq(schema.bcStrategies.id, input.id),
-                eq(schema.bcStrategies.clientId, strategy.clientId),
-            ));
+            return await dbConn.delete(schema.bcStrategies).where(eq(schema.bcStrategies.id, input.id));
         }),
     }),
 
@@ -560,8 +569,7 @@ export const businessContinuitySubRouter = router({
                 if (!plan[0] || plan[0].clientId !== input.clientId) throw new TRPCError({ code: "FORBIDDEN" });
                 return await db.createPlanCommunicationChannel(input);
             }),
-            delete: clientProcedure.input(z.object({ id: z.number(), clientId: z.number() })).mutation(async ({ input, ctx }: any) => {
-                await requireWorkspaceRole({ user: ctx.user, clientId: input.clientId, minRole: "editor" });
+            delete: clientProcedure.input(z.object({ id: z.number(), clientId: z.number() })).mutation(async ({ input }: any) => {
                 const dbConn = await db.getDb();
                 // Check ownership via join or lookup
                 // For simplicity, we can trust the ID + clientId pattern if we enforce it everywhere, 
@@ -597,8 +605,7 @@ export const businessContinuitySubRouter = router({
                 if (!plan[0] || plan[0].clientId !== input.clientId) throw new TRPCError({ code: "FORBIDDEN" });
                 return await db.createPlanLogistic(input);
             }),
-            delete: clientProcedure.input(z.object({ id: z.number(), clientId: z.number() })).mutation(async ({ input, ctx }: any) => {
-                await requireWorkspaceRole({ user: ctx.user, clientId: input.clientId, minRole: "editor" });
+            delete: clientProcedure.input(z.object({ id: z.number(), clientId: z.number() })).mutation(async ({ input }: any) => {
                 const dbConn = await db.getDb();
                 const logistic = await dbConn.select().from(schema.bcPlanLogistics).where(eq(schema.bcPlanLogistics.id, input.id));
                 if (!logistic[0]) throw new TRPCError({ code: "NOT_FOUND" });
@@ -1000,7 +1007,7 @@ export const businessContinuitySubRouter = router({
 
             // Fetch plan with all related data
             const plan = await dbConn.select().from(schema.bcPlans).where(eq(schema.bcPlans.id, input.id));
-            if (!plan[0]) throw new TRPCError({ code: "NOT_FOUND", message: "Plan not found" });
+            if (!plan[0]) throw new TRPCError({ code: "NOT_FOUND", message: uiText(chromeLocale(), "planNotFound") });
             if (plan[0].clientId !== input.clientId) throw new TRPCError({ code: "FORBIDDEN" });
 
             // Fetch sections
@@ -1065,18 +1072,23 @@ export const businessContinuitySubRouter = router({
         }),
         listAll: clientProcedure.input(z.object({ clientId: z.number() })).query(async ({ input }: any) => {
             const dbConn = await db.getDb();
-            // Join with Plans to get Plan Title
             return await dbConn.select({
                 id: schema.planExercises.id,
                 title: schema.planExercises.title,
                 type: schema.planExercises.type,
                 startDate: schema.planExercises.startDate,
-                status: schema.planExercises.status || 'completed', // fallback
-                planTitle: schema.bcPlans.title
+                status: schema.planExercises.status,
+                planTitle: schema.bcPlans.title,
+                planId: schema.planExercises.planId,
+                participants: schema.planExercises.participants,
+                lessonsLearned: schema.planExercises.lessonsLearned,
+                notes: schema.planExercises.notes,
+                injects: schema.planExercises.injects,
+                exerciseTemplate: schema.planExercises.exerciseTemplate,
             })
                 .from(schema.planExercises)
-                .innerJoin(schema.bcPlans, eq(schema.planExercises.planId, schema.bcPlans.id))
-                .where(eq(schema.bcPlans.clientId, input.clientId))
+                .leftJoin(schema.bcPlans, eq(schema.planExercises.planId, schema.bcPlans.id))
+                .where(eq(schema.planExercises.clientId, input.clientId))
                 .orderBy(desc(schema.planExercises.startDate));
         }),
         create: clientProcedure.input(z.object({
@@ -1092,11 +1104,22 @@ export const businessContinuitySubRouter = router({
             const plan = await dbConn.select().from(schema.bcPlans).where(eq(schema.bcPlans.id, input.planId));
             if (!plan[0] || plan[0].clientId !== input.clientId) throw new TRPCError({ code: "FORBIDDEN" });
 
-            return await dbConn.insert(schema.planExercises).values({
-                ...input,
+            const inserted = await dbConn.insert(schema.planExercises).values({
+                clientId: input.clientId,
+                planId: input.planId,
+                title: input.title,
+                type: input.type,
                 startDate: new Date(input.date),
-                endDate: new Date(input.date) // Default to same day
+                status: input.status,
+                notes: input.notes,
             }).returning();
+
+            if ((input.status || "").toLowerCase() === "completed") {
+                await dbConn.update(schema.bcPlans)
+                    .set({ lastTestedDate: new Date(input.date), updatedAt: new Date() })
+                    .where(eq(schema.bcPlans.id, input.planId));
+            }
+            return inserted;
         }),
         update: clientProcedure.input(z.object({
             id: z.number(),
@@ -1109,21 +1132,56 @@ export const businessContinuitySubRouter = router({
             const dbConn = await db.getDb();
             const exercise = await dbConn.select().from(schema.planExercises).where(eq(schema.planExercises.id, input.id));
             if (!exercise[0]) throw new TRPCError({ code: "NOT_FOUND" });
-
-            const plan = await dbConn.select().from(schema.bcPlans).where(eq(schema.bcPlans.id, exercise[0].planId));
-            if (!plan[0] || plan[0].clientId !== input.clientId) throw new TRPCError({ code: "FORBIDDEN" });
+            if (exercise[0].clientId !== input.clientId) throw new TRPCError({ code: "FORBIDDEN" });
+            if (exercise[0].planId) {
+                const plan = await dbConn.select().from(schema.bcPlans).where(eq(schema.bcPlans.id, exercise[0].planId));
+                if (!plan[0] || plan[0].clientId !== input.clientId) throw new TRPCError({ code: "FORBIDDEN" });
+            }
 
             const { id, clientId, ...data } = input;
-            return await dbConn.update(schema.planExercises).set(data).where(eq(schema.planExercises.id, id)).returning();
+            const updated = await dbConn.update(schema.planExercises).set(data).where(eq(schema.planExercises.id, id)).returning();
+
+            // Update bcPlans.lastTestedDate when an exercise is completed
+            if ((input.status || "").toLowerCase() === "completed" && exercise[0].planId) {
+                await dbConn.update(schema.bcPlans)
+                    .set({ lastTestedDate: new Date(), updatedAt: new Date() })
+                    .where(eq(schema.bcPlans.id, exercise[0].planId));
+            }
+
+            // Failed BC exercise -> Governance CAPA work item
+            const outcomeLower = (input.outcome || "").toLowerCase();
+            if (outcomeLower.includes("fail") || outcomeLower.includes("unsatisfactory")) {
+                try {
+                    await dbConn.insert(schema.workItems).values({
+                        clientId,
+                        title: `BC Exercise CAPA: ${exercise[0].title}`,
+                        description: `Business continuity exercise #${id} recorded outcome "${input.outcome}". Document root cause and update recovery procedures.`,
+                        type: "review",
+                        priority: "high",
+                        status: "pending",
+                        entityType: "bcp_plan",
+                        entityId: exercise[0].planId ?? id,
+                        dueDate: new Date(Date.now() + 14 * 86400000),
+                        metadata: { source: "bc_exercise", exerciseId: id },
+                        createdAt: new Date(),
+                        updatedAt: new Date(),
+                    } as any);
+                } catch (err) {
+                    console.error("[BC Exercises] Failed to create Governance CAPA work item:", err);
+                }
+            }
+
+            return updated;
         }),
-        delete: clientProcedure.input(z.object({ id: z.number(), clientId: z.number() })).mutation(async ({ input, ctx }: any) => {
-            await requireWorkspaceRole({ user: ctx.user, clientId: input.clientId, minRole: "editor" });
+        delete: clientProcedure.input(z.object({ id: z.number(), clientId: z.number() })).mutation(async ({ input }: any) => {
             const dbConn = await db.getDb();
             const exercise = await dbConn.select().from(schema.planExercises).where(eq(schema.planExercises.id, input.id));
             if (!exercise[0]) throw new TRPCError({ code: "NOT_FOUND" });
-
-            const plan = await dbConn.select().from(schema.bcPlans).where(eq(schema.bcPlans.id, exercise[0].planId));
-            if (!plan[0] || plan[0].clientId !== input.clientId) throw new TRPCError({ code: "FORBIDDEN" });
+            if (exercise[0].clientId !== input.clientId) throw new TRPCError({ code: "FORBIDDEN" });
+            if (exercise[0].planId) {
+                const plan = await dbConn.select().from(schema.bcPlans).where(eq(schema.bcPlans.id, exercise[0].planId));
+                if (!plan[0] || plan[0].clientId !== input.clientId) throw new TRPCError({ code: "FORBIDDEN" });
+            }
 
             return await dbConn.delete(schema.planExercises).where(eq(schema.planExercises.id, input.id));
         }),
@@ -1134,24 +1192,262 @@ export const businessContinuitySubRouter = router({
         list: clientProcedure.input(z.object({ clientId: z.number() })).query(async ({ input }: any) => {
             const dbConn = await db.getDb();
 
-            // 1. Internal Contacts (Users assigned to client)
-            // Join userClients -> users
-            const internal = await dbConn.select({
+            await dbConn.execute(sql`
+                CREATE TABLE IF NOT EXISTS bc_call_tree_contacts (
+                    id SERIAL PRIMARY KEY,
+                    client_id INTEGER NOT NULL,
+                    user_id INTEGER,
+                    directory_type VARCHAR(20) NOT NULL DEFAULT 'internal',
+                    name VARCHAR(255) NOT NULL,
+                    role VARCHAR(255),
+                    organization VARCHAR(255),
+                    escalation_tier VARCHAR(100) DEFAULT 'Tier 2 - Recovery Team',
+                    email VARCHAR(255),
+                    alternate_email VARCHAR(255),
+                    primary_phone VARCHAR(100),
+                    secondary_phone VARCHAR(100),
+                    address TEXT,
+                    social_messaging TEXT,
+                    backup_contact VARCHAR(255),
+                    notes TEXT,
+                    created_at TIMESTAMP DEFAULT NOW(),
+                    updated_at TIMESTAMP DEFAULT NOW()
+                )
+            `);
+
+            // 1. Saved rich Call Tree records
+            const savedResult: any = await dbConn.execute(sql`
+                SELECT
+                    id,
+                    client_id AS "clientId",
+                    user_id AS "userId",
+                    directory_type AS "directoryType",
+                    name,
+                    role,
+                    organization,
+                    escalation_tier AS "escalationTier",
+                    email,
+                    alternate_email AS "alternateEmail",
+                    primary_phone AS "primaryPhone",
+                    secondary_phone AS "secondaryPhone",
+                    address,
+                    social_messaging AS "socialMessaging",
+                    backup_contact AS "backupContact",
+                    notes
+                FROM bc_call_tree_contacts
+                WHERE client_id = ${input.clientId}
+                ORDER BY escalation_tier ASC, name ASC
+            `);
+            const savedRows: any[] = Array.isArray(savedResult) ? savedResult : (savedResult?.rows ?? []);
+
+            const savedByUserId = new Map<number, any>();
+            const extraInternal: any[] = [];
+            const savedExternal: any[] = [];
+
+            for (const row of savedRows) {
+                if (row.directoryType === "external") {
+                    savedExternal.push({ ...row, contactRecordId: row.id, source: "call_tree" });
+                } else if (row.userId) {
+                    savedByUserId.set(Number(row.userId), row);
+                } else {
+                    extraInternal.push({ ...row, contactRecordId: row.id, source: "call_tree" });
+                }
+            }
+
+            // 2. Internal workspace users enriched with saved Call Tree details
+            const workspaceUsers = await dbConn.select({
                 id: schema.users.id,
                 name: schema.users.name,
                 email: schema.users.email,
                 role: schema.userClients.role,
-                // phone: users.phone (if it existed, but using schema it doesn't seem to)
             })
                 .from(schema.userClients)
                 .innerJoin(schema.users, eq(schema.userClients.userId, schema.users.id))
                 .where(eq(schema.userClients.clientId, input.clientId));
 
-            // 2. External Contacts (Vendors)
-            const external = await dbConn.select().from(schema.vendorContacts).where(eq(schema.vendorContacts.clientId, input.clientId));
+            const enrichedUsers = workspaceUsers.map((u: any) => {
+                const extra = savedByUserId.get(Number(u.id));
+                return {
+                    id: u.id,
+                    userId: u.id,
+                    contactRecordId: extra?.id ?? null,
+                    directoryType: "internal" as const,
+                    name: extra?.name || u.name || "Unknown",
+                    role: extra?.role || u.role || "Member",
+                    organization: extra?.organization || "",
+                    escalationTier: extra?.escalationTier || "Tier 1 - Crisis Lead",
+                    email: extra?.email || u.email || "",
+                    alternateEmail: extra?.alternateEmail || "",
+                    primaryPhone: extra?.primaryPhone || "",
+                    secondaryPhone: extra?.secondaryPhone || "",
+                    address: extra?.address || "",
+                    socialMessaging: extra?.socialMessaging || "",
+                    backupContact: extra?.backupContact || "",
+                    notes: extra?.notes || "",
+                    source: "workspace_user" as const,
+                };
+            });
+
+            const internal = [...enrichedUsers, ...extraInternal];
+
+            // 3. External Contacts (vendor_contacts + saved external call tree entries)
+            const vendorRows = await dbConn
+                .select()
+                .from(schema.vendorContacts)
+                .where(eq(schema.vendorContacts.clientId, input.clientId));
+
+            const mappedVendors = vendorRows.map((v: any) => ({
+                id: `vendor-${v.id}`,
+                contactRecordId: null,
+                directoryType: "external" as const,
+                name: v.name || "Vendor Contact",
+                role: v.role || "Vendor Representative",
+                organization: v.department || "External Vendor",
+                escalationTier: "External / Vendor",
+                email: v.email || "",
+                alternateEmail: "",
+                primaryPhone: v.phone || "",
+                secondaryPhone: "",
+                address: "",
+                socialMessaging: "",
+                backupContact: "",
+                notes: "",
+                source: "vendor" as const,
+            }));
+
+            const external = [...savedExternal, ...mappedVendors];
 
             return { internal, external };
         }),
+
+        upsert: clientProcedure
+            .input(z.object({
+                clientId: z.number(),
+                contactRecordId: z.number().nullable().optional(),
+                userId: z.number().nullable().optional(),
+                directoryType: z.enum(["internal", "external"]).default("internal"),
+                name: z.string().min(1),
+                role: z.string().optional().default(""),
+                organization: z.string().optional().default(""),
+                escalationTier: z.string().optional().default("Tier 2 - Recovery Team"),
+                email: z.string().optional().default(""),
+                alternateEmail: z.string().optional().default(""),
+                primaryPhone: z.string().optional().default(""),
+                secondaryPhone: z.string().optional().default(""),
+                address: z.string().optional().default(""),
+                socialMessaging: z.string().optional().default(""),
+                backupContact: z.string().optional().default(""),
+                notes: z.string().optional().default(""),
+            }))
+            .mutation(async ({ input }: any) => {
+                const dbConn = await db.getDb();
+
+                await dbConn.execute(sql`
+                    CREATE TABLE IF NOT EXISTS bc_call_tree_contacts (
+                        id SERIAL PRIMARY KEY,
+                        client_id INTEGER NOT NULL,
+                        user_id INTEGER,
+                        directory_type VARCHAR(20) NOT NULL DEFAULT 'internal',
+                        name VARCHAR(255) NOT NULL,
+                        role VARCHAR(255),
+                        organization VARCHAR(255),
+                        escalation_tier VARCHAR(100) DEFAULT 'Tier 2 - Recovery Team',
+                        email VARCHAR(255),
+                        alternate_email VARCHAR(255),
+                        primary_phone VARCHAR(100),
+                        secondary_phone VARCHAR(100),
+                        address TEXT,
+                        social_messaging TEXT,
+                        backup_contact VARCHAR(255),
+                        notes TEXT,
+                        created_at TIMESTAMP DEFAULT NOW(),
+                        updated_at TIMESTAMP DEFAULT NOW()
+                    )
+                `);
+
+                if (input.contactRecordId) {
+                    await dbConn.execute(sql`
+                        UPDATE bc_call_tree_contacts
+                        SET
+                            directory_type = ${input.directoryType},
+                            name = ${input.name},
+                            role = ${input.role || null},
+                            organization = ${input.organization || null},
+                            escalation_tier = ${input.escalationTier || "Tier 2 - Recovery Team"},
+                            email = ${input.email || null},
+                            alternate_email = ${input.alternateEmail || null},
+                            primary_phone = ${input.primaryPhone || null},
+                            secondary_phone = ${input.secondaryPhone || null},
+                            address = ${input.address || null},
+                            social_messaging = ${input.socialMessaging || null},
+                            backup_contact = ${input.backupContact || null},
+                            notes = ${input.notes || null},
+                            updated_at = NOW()
+                        WHERE id = ${input.contactRecordId} AND client_id = ${input.clientId}
+                    `);
+                    return { success: true, id: input.contactRecordId };
+                }
+
+                // If linked to a workspace user, update existing row for that user if present
+                if (input.userId) {
+                    const existingRes: any = await dbConn.execute(sql`
+                        SELECT id FROM bc_call_tree_contacts
+                        WHERE client_id = ${input.clientId} AND user_id = ${input.userId}
+                        LIMIT 1
+                    `);
+                    const existingRows: any[] = Array.isArray(existingRes) ? existingRes : (existingRes?.rows ?? []);
+                    if (existingRows[0]?.id) {
+                        const existingId = Number(existingRows[0].id);
+                        await dbConn.execute(sql`
+                            UPDATE bc_call_tree_contacts
+                            SET
+                                name = ${input.name},
+                                role = ${input.role || null},
+                                organization = ${input.organization || null},
+                                escalation_tier = ${input.escalationTier || "Tier 1 - Crisis Lead"},
+                                email = ${input.email || null},
+                                alternate_email = ${input.alternateEmail || null},
+                                primary_phone = ${input.primaryPhone || null},
+                                secondary_phone = ${input.secondaryPhone || null},
+                                address = ${input.address || null},
+                                social_messaging = ${input.socialMessaging || null},
+                                backup_contact = ${input.backupContact || null},
+                                notes = ${input.notes || null},
+                                updated_at = NOW()
+                            WHERE id = ${existingId} AND client_id = ${input.clientId}
+                        `);
+                        return { success: true, id: existingId };
+                    }
+                }
+
+                const insertedRes: any = await dbConn.execute(sql`
+                    INSERT INTO bc_call_tree_contacts (
+                        client_id, user_id, directory_type, name, role, organization,
+                        escalation_tier, email, alternate_email, primary_phone, secondary_phone,
+                        address, social_messaging, backup_contact, notes
+                    ) VALUES (
+                        ${input.clientId}, ${input.userId ?? null}, ${input.directoryType}, ${input.name},
+                        ${input.role || null}, ${input.organization || null}, ${input.escalationTier || "Tier 2 - Recovery Team"},
+                        ${input.email || null}, ${input.alternateEmail || null}, ${input.primaryPhone || null},
+                        ${input.secondaryPhone || null}, ${input.address || null}, ${input.socialMessaging || null},
+                        ${input.backupContact || null}, ${input.notes || null}
+                    )
+                    RETURNING id
+                `);
+                const insertedRows: any[] = Array.isArray(insertedRes) ? insertedRes : (insertedRes?.rows ?? []);
+                return { success: true, id: insertedRows[0]?.id ?? null };
+            }),
+
+        delete: clientProcedure
+            .input(z.object({ clientId: z.number(), contactRecordId: z.number() }))
+            .mutation(async ({ input }: any) => {
+                const dbConn = await db.getDb();
+                await dbConn.execute(sql`
+                    DELETE FROM bc_call_tree_contacts
+                    WHERE id = ${input.contactRecordId} AND client_id = ${input.clientId}
+                `);
+                return { success: true };
+            }),
     }),
 
 
@@ -1251,7 +1547,8 @@ export const businessContinuitySubRouter = router({
                 status: z.string().optional(),
                 notes: z.string().optional()
             }))
-            .mutation(async ({ input }: any) => {
+            .mutation(async ({ input, ctx }: any) => {
+                await assertRowInWorkspace(ctx, schema.tasks, input.id);
                 const dbConn = await db.getDb();
                 const { id, ...data } = input;
                 return await dbConn.update(schema.tasks).set(data).where(eq(schema.tasks.id, id)).returning();
@@ -1299,7 +1596,8 @@ export const businessContinuitySubRouter = router({
                 status: z.enum(['approved', 'rejected']),
                 comments: z.string().optional()
             }))
-            .mutation(async ({ input }: any) => {
+            .mutation(async ({ input, ctx }: any) => {
+                await assertRowInWorkspace(ctx, schema.bcApprovals, input.id);
                 const dbConn = await db.getDb();
                 return await dbConn.update(schema.bcApprovals).set({
                     status: input.status,
@@ -1325,9 +1623,10 @@ export const businessContinuitySubRouter = router({
                 executiveSponsorId: z.number().optional(),
                 status: z.enum(['draft', 'approved', 'active']).optional()
             }))
-            .mutation(async ({ input }: any) => {
+            .mutation(async ({ input, ctx }: any) => {
                 const { id, ...data } = input;
                 if (id) {
+                    await assertRowInWorkspace(ctx, schema.bcPrograms, id);
                     return await db.updateBcProgram(id, data);
                 } else {
                     return await db.createBcProgram(data);
@@ -1347,12 +1646,14 @@ export const businessContinuitySubRouter = router({
                     role: z.string(),
                     responsibilities: z.string().optional()
                 }))
-                .mutation(async ({ input }: any) => {
+                .mutation(async ({ input, ctx }: any) => {
+                    await assertRowInWorkspace(ctx, schema.bcPrograms, input.programId);
                     return await db.addCommitteeMember(input);
                 }),
             remove: clientProcedure
                 .input(z.object({ id: z.number() }))
-                .mutation(async ({ input }: any) => {
+                .mutation(async ({ input, ctx }: any) => {
+                    await assertRowInWorkspace(ctx, schema.bcPrograms, await parentIdOf(schema.bcCommitteeMembers, schema.bcCommitteeMembers.programId, input.id));
                     return await db.removeCommitteeMember(input.id);
                 })
         }),
@@ -1380,5 +1681,603 @@ export const businessContinuitySubRouter = router({
         })
     }),
 
+    // =========================================================================
+    // CROSS-MODULE RESILIENCE ECOSYSTEM (Incident Response, Risk, TPRM, Audit)
+    // =========================================================================
+    ecosystem: router({
+        getOverview: clientProcedure
+            .input(z.object({ clientId: z.number() }))
+            .query(async ({ input }: any) => {
+                const dbConn = await db.getDb();
+                const [
+                    incidentRows,
+                    riskRows,
+                    vendorRows,
+                    processRows,
+                    planRows,
+                    scenarioRows,
+                    exerciseRows,
+                    evidenceRows,
+                ] = await Promise.all([
+                    dbConn.select()
+                        .from(schema.incidents)
+                        .where(eq(schema.incidents.clientId, input.clientId))
+                        .orderBy(desc(schema.incidents.id))
+                        .limit(50),
+                    dbConn.select()
+                        .from(schema.riskScenarios)
+                        .where(eq(schema.riskScenarios.clientId, input.clientId))
+                        .orderBy(desc(schema.riskScenarios.id))
+                        .limit(100),
+                    dbConn.select()
+                        .from(schema.vendors)
+                        .where(eq(schema.vendors.clientId, input.clientId))
+                        .orderBy(desc(schema.vendors.id))
+                        .limit(100),
+                    dbConn.select()
+                        .from(schema.businessProcesses)
+                        .where(eq(schema.businessProcesses.clientId, input.clientId))
+                        .orderBy(desc(schema.businessProcesses.id))
+                        .limit(100),
+                    dbConn.select()
+                        .from(schema.bcPlans)
+                        .where(eq(schema.bcPlans.clientId, input.clientId))
+                        .orderBy(desc(schema.bcPlans.id))
+                        .limit(50),
+                    dbConn.select()
+                        .from(schema.disruptiveScenarios)
+                        .where(eq(schema.disruptiveScenarios.clientId, input.clientId))
+                        .orderBy(desc(schema.disruptiveScenarios.id))
+                        .limit(50),
+                    dbConn.select()
+                        .from(schema.planExercises)
+                        .where(eq(schema.planExercises.clientId, input.clientId))
+                        .orderBy(desc(schema.planExercises.id))
+                        .limit(50),
+                    dbConn.select()
+                        .from(schema.evidence)
+                        .where(eq(schema.evidence.clientId, input.clientId))
+                        .orderBy(desc(schema.evidence.id))
+                        .limit(200),
+                ]);
 
+                const processIds = processRows.map((p: any) => p.id);
+                const depRows = processIds.length > 0
+                    ? await dbConn.select()
+                        .from(schema.processDependencies)
+                        .where(inArray(schema.processDependencies.processId, processIds))
+                    : [];
+
+                // 1. Active Incidents & NIS2/DORA clocks
+                const activeIncidents = incidentRows
+                    .filter((i: any) => !i.archivedAt && !["closed", "resolved"].includes(String(i.status || "").toLowerCase()))
+                    .map((i: any) => {
+                        const anchor = i.awareAt || i.detectedAt || i.createdAt;
+                        const elapsedHours = anchor
+                            ? Math.max(0, Math.round((Date.now() - new Date(anchor).getTime()) / 3600000))
+                            : 0;
+                        return {
+                            id: i.id,
+                            title: i.title,
+                            severity: i.severity || "low",
+                            status: i.status || "open",
+                            isContinuityTriggered: Boolean(i.isContinuityTriggered),
+                            isSignificant: Boolean(i.isSignificant),
+                            doraMajor: Boolean(i.doraMajor),
+                            elapsedHours,
+                            nis2EarlyWarningHoursLeft: i.isSignificant && !i.earlyWarningSentAt ? Math.max(0, 24 - elapsedHours) : null,
+                            doraInitialHoursLeft: i.doraMajor && !i.doraInitialReportSentAt ? Math.max(0, 4 - elapsedHours) : null,
+                        };
+                    });
+
+                // 2. Open Continuity / Availability Risks
+                const continuityRe = /\b(continuity|bcp|bia|outage|ransomware|availability|disaster|recovery|rto|rpo|downtime|disrupt|failover|backup|supplier|vendor|crisis)\b/i;
+                const closedRiskStatuses = new Set(["mitigated", "closed", "treated", "accepted", "transferred"]);
+                const continuityRisks = riskRows
+                    .filter((r: any) => {
+                        const blob = `${r.title || ""} ${r.description || ""} ${r.category || ""}`;
+                        return continuityRe.test(blob);
+                    })
+                    .map((r: any) => ({
+                        id: r.id,
+                        title: r.title,
+                        category: r.category || "Operational",
+                        inherentRisk: r.inherentRisk || "Medium",
+                        inherentScore: r.inherentScore || 9,
+                        status: r.status || "open",
+                        isOpen: !closedRiskStatuses.has(String(r.status || "").toLowerCase()),
+                    }));
+
+                // 3. Vendor SPOFs (Vendors linked to processes + Critical ICT vendors)
+                const processNameById = new Map<number, { name: string; tier: string; rto: string }>();
+                for (const p of processRows) {
+                    processNameById.set(p.id, {
+                        name: p.name,
+                        tier: p.criticalityTier || "Standard",
+                        rto: p.rto || "N/A",
+                    });
+                }
+
+                const vendorDepsMap = new Map<string, { vendorId?: number; vendorName: string; criticality: string; processes: Array<{ name: string; tier: string; rto: string }> }>();
+                for (const dep of depRows) {
+                    if (String(dep.dependencyType || "").toLowerCase() !== "vendor") continue;
+                    const key = String(dep.dependencyName || "").trim().toLowerCase();
+                    if (!key) continue;
+                    const matchedVendor = vendorRows.find(
+                        (v: any) => v.id === dep.dependencyId || String(v.name || "").trim().toLowerCase() === key
+                    );
+                    const entry = vendorDepsMap.get(key) || {
+                        vendorId: matchedVendor?.id || dep.dependencyId || undefined,
+                        vendorName: matchedVendor?.name || dep.dependencyName,
+                        criticality: matchedVendor?.criticality || dep.criticality || "High",
+                        processes: [],
+                    };
+                    const proc = processNameById.get(dep.processId);
+                    if (proc) entry.processes.push(proc);
+                    vendorDepsMap.set(key, entry);
+                }
+
+                // Also surface Critical/High vendors from TPRM that have no explicit BCP process link yet
+                for (const v of vendorRows) {
+                    const crit = String(v.criticality || "").toLowerCase();
+                    if (crit !== "critical" && crit !== "high") continue;
+                    const key = String(v.name || "").trim().toLowerCase();
+                    if (!key || vendorDepsMap.has(key)) continue;
+                    vendorDepsMap.set(key, {
+                        vendorId: v.id,
+                        vendorName: v.name,
+                        criticality: v.criticality || "High",
+                        processes: [],
+                    });
+                }
+
+                const vendorSpofs = Array.from(vendorDepsMap.values())
+                    .map((v) => ({
+                        ...v,
+                        isSpof: v.processes.length >= 2 || v.processes.some((p) => /tier 1|critical/i.test(p.tier)) || /critical/i.test(v.criticality),
+                    }))
+                    .sort((a, b) => b.processes.length - a.processes.length)
+                    .slice(0, 12);
+
+                // 4. Overdue BCP Plans (>365 days since last test or never tested)
+                const oneYearMs = 365 * 24 * 60 * 60 * 1000;
+                const overduePlans = planRows.filter((p: any) => {
+                    if (!p.lastTestedDate) return true;
+                    return Date.now() - new Date(p.lastTestedDate).getTime() > oneYearMs;
+                });
+
+                // 5. Published BCP Evidence Artifacts
+                const bcpEvidence = evidenceRows
+                    .filter((ev: any) =>
+                        /^BCP-/i.test(String(ev.evidenceId || "")) ||
+                        /ISO 22301|Business Continuity/i.test(String(ev.framework || ev.type || ""))
+                    )
+                    .slice(0, 20)
+                    .map((ev: any) => ({
+                        id: ev.id,
+                        evidenceId: ev.evidenceId,
+                        title: ev.title,
+                        status: ev.status,
+                        framework: ev.framework,
+                        lastVerified: ev.lastVerified || ev.updatedAt,
+                    }));
+
+                return {
+                    activeIncidents,
+                    continuityTriggeredIncidentsCount: activeIncidents.filter((i: any) => i.isContinuityTriggered).length,
+                    continuityRisks,
+                    openContinuityRisksCount: continuityRisks.filter((r: any) => r.isOpen).length,
+                    vendorSpofs,
+                    spofCount: vendorSpofs.filter((v) => v.isSpof).length,
+                    overduePlansCount: overduePlans.length,
+                    bcpEvidence,
+                    plans: planRows.map((p: any) => ({
+                        id: p.id,
+                        title: p.title,
+                        status: p.status,
+                        version: p.version,
+                        lastTestedDate: p.lastTestedDate,
+                    })),
+                    scenarios: scenarioRows.map((s: any) => ({
+                        id: s.id,
+                        title: s.title,
+                        likelihood: s.likelihood,
+                        potentialImpact: s.potentialImpact,
+                    })),
+                    exercises: exerciseRows.map((e: any) => ({
+                        id: e.id,
+                        planId: e.planId,
+                        title: e.title,
+                        type: e.type,
+                        status: e.status,
+                        outcome: e.outcome,
+                        startDate: e.startDate,
+                    })),
+                    vendors: vendorRows.map((v: any) => ({
+                        id: v.id,
+                        name: v.name,
+                        criticality: v.criticality || "Medium",
+                    })),
+                    processes: processRows.map((p: any) => ({
+                        id: p.id,
+                        name: p.name,
+                        criticalityTier: p.criticalityTier || "Standard",
+                        rto: p.rto || "N/A",
+                    })),
+                };
+            }),
+
+        activatePlanForIncident: clientProcedure
+            .use(checkClientEditor)
+            .input(z.object({
+                clientId: z.number(),
+                planId: z.number(),
+                incidentId: z.number().optional(),
+                newIncidentTitle: z.string().optional(),
+                severity: z.enum(["low", "medium", "high", "critical"]).default("critical"),
+                triggerNis2Clock: z.boolean().default(true),
+                triggerDoraClock: z.boolean().default(false),
+                notes: z.string().optional(),
+            }))
+            .mutation(async ({ input, ctx }: any) => {
+                const dbConn = await db.getDb();
+                const [plan] = await dbConn.select()
+                    .from(schema.bcPlans)
+                    .where(and(eq(schema.bcPlans.id, input.planId), eq(schema.bcPlans.clientId, input.clientId)))
+                    .limit(1);
+                if (!plan) throw new TRPCError({ code: "NOT_FOUND", message: "BCP Plan not found" });
+
+                const now = new Date();
+                const logEntry = {
+                    at: now.toISOString(),
+                    note: `BCP Plan Activated: "${plan.title}" (v${plan.version || "1.0"})${input.notes ? ` — ${input.notes}` : ""}`,
+                };
+
+                let targetIncidentId = input.incidentId;
+
+                if (targetIncidentId) {
+                    const [existing] = await dbConn.select()
+                        .from(schema.incidents)
+                        .where(and(eq(schema.incidents.id, targetIncidentId), eq(schema.incidents.clientId, input.clientId)))
+                        .limit(1);
+                    if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "Incident not found" });
+
+                    const existingLog = Array.isArray(existing.playbookLog) ? existing.playbookLog : [];
+                    await dbConn.update(schema.incidents)
+                        .set({
+                            isContinuityTriggered: true,
+                            ...(input.triggerNis2Clock ? { isSignificant: true, awareAt: existing.awareAt || now } : {}),
+                            ...(input.triggerDoraClock ? { doraMajor: true, doraAwareAt: existing.doraAwareAt || now, doraClassifiedAt: existing.doraClassifiedAt || now } : {}),
+                            recoveryActions: existing.recoveryActions
+                                ? `${existing.recoveryActions}\n[BCP Activated] ${plan.title}`
+                                : `[BCP Activated] ${plan.title}`,
+                            playbookLog: [...existingLog, logEntry],
+                            updatedAt: now,
+                        } as any)
+                        .where(and(eq(schema.incidents.id, targetIncidentId), eq(schema.incidents.clientId, input.clientId)));
+                } else {
+                    const [createdInc] = await dbConn.insert(schema.incidents).values({
+                        clientId: input.clientId,
+                        title: input.newIncidentTitle?.trim() || `Crisis Activation: ${plan.title}`,
+                        severity: input.severity,
+                        status: "open",
+                        detectedAt: now,
+                        isContinuityTriggered: true,
+                        isSignificant: input.triggerNis2Clock,
+                        awareAt: input.triggerNis2Clock ? now : null,
+                        doraMajor: input.triggerDoraClock,
+                        doraAwareAt: input.triggerDoraClock ? now : null,
+                        doraClassifiedAt: input.triggerDoraClock ? now : null,
+                        cause: "business_continuity_activation",
+                        description: input.notes?.trim() || `Crisis declared from Business Continuity Hub activating plan "${plan.title}".`,
+                        recoveryActions: `[BCP Activated] ${plan.title}`,
+                        playbookLog: [logEntry],
+                        reporterName: ctx.user?.name || "BCP Lead",
+                        createdAt: now,
+                        updatedAt: now,
+                    } as any).returning();
+                    targetIncidentId = createdInc.id;
+                }
+
+                await logActivity({
+                    userId: ctx.user?.id,
+                    clientId: input.clientId,
+                    action: "trigger",
+                    entityType: "bcp_plan",
+                    entityId: plan.id,
+                    details: {
+                        planTitle: plan.title,
+                        incidentId: targetIncidentId,
+                        triggerNis2Clock: input.triggerNis2Clock,
+                        triggerDoraClock: input.triggerDoraClock,
+                    },
+                });
+
+                return { success: true, incidentId: targetIncidentId, planId: plan.id, planTitle: plan.title };
+            }),
+
+        syncScenarioToRiskRegister: clientProcedure
+            .use(checkClientEditor)
+            .input(z.object({
+                clientId: z.number(),
+                scenarioId: z.number(),
+            }))
+            .mutation(async ({ input, ctx }: any) => {
+                const dbConn = await db.getDb();
+                const [scenario] = await dbConn.select()
+                    .from(schema.disruptiveScenarios)
+                    .where(and(eq(schema.disruptiveScenarios.id, input.scenarioId), eq(schema.disruptiveScenarios.clientId, input.clientId)))
+                    .limit(1);
+                if (!scenario) throw new TRPCError({ code: "NOT_FOUND", message: "Disruptive scenario not found" });
+
+                const riskTitle = `[BCP Scenario] ${scenario.title}`;
+                const [existing] = await dbConn.select()
+                    .from(schema.riskScenarios)
+                    .where(and(eq(schema.riskScenarios.clientId, input.clientId), eq(schema.riskScenarios.title, riskTitle)))
+                    .limit(1);
+
+                if (existing) {
+                    return { success: true, riskId: existing.id, alreadySynced: true, title: riskTitle };
+                }
+
+                const likelihoodStr = String(scenario.likelihood || "medium").toLowerCase();
+                const likelihoodNum = likelihoodStr.includes("high") ? 4 : likelihoodStr.includes("low") ? 2 : 3;
+                const impactNum = /critical|severe|catastrophic|high/i.test(String(scenario.potentialImpact || "")) ? 5 : 4;
+                const inherentScore = likelihoodNum * impactNum;
+                const inherentRisk = getMatrixScoreLevel(inherentScore);
+                const now = new Date();
+
+                const [savedScenario] = await dbConn.insert(schema.riskScenarios).values({
+                    clientId: input.clientId,
+                    assessmentType: "operational",
+                    title: riskTitle,
+                    description: `${scenario.description || ""}${scenario.potentialImpact ? `\nPotential Impact: ${scenario.potentialImpact}` : ""}`,
+                    likelihood: String(likelihoodNum),
+                    impact: String(impactNum),
+                    inherentScore,
+                    inherentRisk,
+                    category: "Business Continuity & Availability",
+                    customMitigationPlan: scenario.mitigationStrategies || undefined,
+                    status: "open",
+                    updatedAt: now,
+                } as any).returning();
+
+                await dbConn.insert(schema.riskAssessments).values({
+                    clientId: input.clientId,
+                    assessmentId: `BCP-SCEN-${scenario.id}-${Date.now()}`,
+                    title: riskTitle,
+                    threatDescription: scenario.description || scenario.title,
+                    likelihood: String(likelihoodNum),
+                    impact: String(impactNum),
+                    inherentScore,
+                    inherentRisk,
+                    riskId: savedScenario.id,
+                    category: "Business Continuity & Availability",
+                    status: "draft",
+                    contextSnapshot: { source: "BCP Disruptive Scenario", scenarioId: scenario.id },
+                    createdAt: now,
+                    updatedAt: now,
+                } as any);
+
+                await logActivity({
+                    userId: ctx.user?.id,
+                    clientId: input.clientId,
+                    action: "sync",
+                    entityType: "risk",
+                    entityId: savedScenario.id,
+                    details: { source: "bcp_disruptive_scenario", scenarioId: scenario.id, title: riskTitle },
+                });
+
+                return { success: true, riskId: savedScenario.id, alreadySynced: false, title: riskTitle };
+            }),
+
+        publishBcpEvidence: clientProcedure
+            .use(checkClientEditor)
+            .input(z.object({
+                clientId: z.number(),
+                artifactKind: z.enum(["plan", "exercise", "bia"]),
+                artifactId: z.number(),
+                notes: z.string().optional(),
+            }))
+            .mutation(async ({ input, ctx }: any) => {
+                const dbConn = await db.getDb();
+                const now = new Date();
+                let evidenceCode = "";
+                let title = "";
+                let description = "";
+
+                if (input.artifactKind === "plan") {
+                    const [plan] = await dbConn.select().from(schema.bcPlans)
+                        .where(and(eq(schema.bcPlans.id, input.artifactId), eq(schema.bcPlans.clientId, input.clientId))).limit(1);
+                    if (!plan) throw new TRPCError({ code: "NOT_FOUND", message: "BCP Plan not found" });
+                    evidenceCode = `BCP-PLAN-${plan.id}`;
+                    title = `Approved BCP Recovery Plan: ${plan.title} (v${plan.version || "1.0"})`;
+                    description = `ISO 22301 / ISO 27001 A.5.29 / NIS2 Art. 21(2)(c) Business Continuity Plan evidence.\nStatus: ${plan.status || "approved"}\nLast Tested: ${plan.lastTestedDate ? new Date(plan.lastTestedDate).toISOString().slice(0, 10) : "Scheduled"}${input.notes ? `\nNotes: ${input.notes}` : ""}`;
+                } else if (input.artifactKind === "exercise") {
+                    const [ex] = await dbConn.select().from(schema.planExercises)
+                        .where(and(eq(schema.planExercises.id, input.artifactId), eq(schema.planExercises.clientId, input.clientId))).limit(1);
+                    if (!ex) throw new TRPCError({ code: "NOT_FOUND", message: "BCP Exercise not found" });
+                    evidenceCode = `BCP-EX-${ex.id}`;
+                    title = `BCP Continuity Exercise Proof: ${ex.title} (${ex.type})`;
+                    description = `ISO 22301 Clause 8.5 / ISO 27001 A.5.30 / DORA Testing Evidence.\nExercise Type: ${ex.type}\nStatus: ${ex.status}\nOutcome: ${ex.outcome || "Completed"}${input.notes ? `\nNotes: ${input.notes}` : ""}`;
+                    if (ex.planId) {
+                        await dbConn.update(schema.bcPlans)
+                            .set({ lastTestedDate: now } as any)
+                            .where(and(eq(schema.bcPlans.id, ex.planId), eq(schema.bcPlans.clientId, input.clientId)));
+                    }
+                } else {
+                    const [bia] = await dbConn.select().from(schema.businessImpactAnalyses)
+                        .where(and(eq(schema.businessImpactAnalyses.id, input.artifactId), eq(schema.businessImpactAnalyses.clientId, input.clientId))).limit(1);
+                    if (!bia) throw new TRPCError({ code: "NOT_FOUND", message: "BIA record not found" });
+                    evidenceCode = `BCP-BIA-${bia.id}`;
+                    title = `Business Impact Analysis (BIA): ${bia.title}`;
+                    description = `ISO 22301 Clause 8.2.2 Business Impact Analysis evidence.\nStatus: ${bia.status || "approved"}${input.notes ? `\nNotes: ${input.notes}` : ""}`;
+                }
+
+                const [existingEv] = await dbConn.select()
+                    .from(schema.evidence)
+                    .where(and(eq(schema.evidence.clientId, input.clientId), eq(schema.evidence.evidenceId, evidenceCode)))
+                    .limit(1);
+
+                const [preferredControl] = await dbConn.select({ id: schema.clientControls.id })
+                    .from(schema.clientControls)
+                    .where(eq(schema.clientControls.clientId, input.clientId))
+                    .limit(1);
+
+                if (existingEv) {
+                    await dbConn.update(schema.evidence)
+                        .set({ title, description, status: "verified", lastVerified: now, updatedAt: now } as any)
+                        .where(eq(schema.evidence.id, existingEv.id));
+                } else if (preferredControl?.id) {
+                    await dbConn.insert(schema.evidence).values({
+                        clientId: input.clientId,
+                        clientControlId: preferredControl.id,
+                        evidenceId: evidenceCode,
+                        title,
+                        description,
+                        type: "BCP Assurance Artifact",
+                        framework: "ISO 22301",
+                        status: "verified",
+                        owner: ctx.user?.name || "BCP Lead",
+                        lastVerified: now,
+                        createdAt: now,
+                        updatedAt: now,
+                    } as any);
+                }
+
+                await logActivity({
+                    userId: ctx.user?.id,
+                    clientId: input.clientId,
+                    action: "publish",
+                    entityType: "evidence",
+                    entityId: input.artifactId,
+                    details: { evidenceCode, artifactKind: input.artifactKind },
+                });
+
+                return { success: true, evidenceCode, title };
+            }),
+
+        recordExerciseFailureActions: clientProcedure
+            .use(checkClientEditor)
+            .input(z.object({
+                clientId: z.number(),
+                exerciseId: z.number(),
+                createFinding: z.boolean().default(true),
+                createRisk: z.boolean().default(true),
+                createTask: z.boolean().default(true),
+                gapSummary: z.string().optional(),
+            }))
+            .mutation(async ({ input, ctx }: any) => {
+                const dbConn = await db.getDb();
+                const [ex] = await dbConn.select()
+                    .from(schema.planExercises)
+                    .where(and(eq(schema.planExercises.id, input.exerciseId), eq(schema.planExercises.clientId, input.clientId)))
+                    .limit(1);
+                if (!ex) throw new TRPCError({ code: "NOT_FOUND", message: "BCP Exercise not found" });
+
+                const now = new Date();
+                const gapText = input.gapSummary?.trim() || ex.outcome || `Recovery target or continuity objective not met during exercise "${ex.title}".`;
+                let findingId: number | null = null;
+                let riskId: number | null = null;
+                let taskId: number | null = null;
+
+                if (input.createFinding) {
+                    const [finding] = await dbConn.insert(schema.auditFindings).values({
+                        clientId: input.clientId,
+                        title: `[BCP Exercise Gap] ${ex.title}`,
+                        description: gapText,
+                        severity: "high",
+                        status: "open",
+                        authorId: ctx.user?.id || 1,
+                        findingType: "minor_nc",
+                        clauseRef: "ISO 22301 8.5 / ISO 27001 A.5.30",
+                        correctiveAction: `Update recovery runbook and re-test "${ex.title}" within 30 days.`,
+                        ownerName: ctx.user?.name || "BCP Lead",
+                        createdAt: now,
+                        updatedAt: now,
+                    } as any).returning();
+                    findingId = finding.id;
+                }
+
+                if (input.createRisk) {
+                    const title = `[BCP Test Failure] ${ex.title}`;
+                    const [savedScenario] = await dbConn.insert(schema.riskScenarios).values({
+                        clientId: input.clientId,
+                        assessmentType: "operational",
+                        title,
+                        description: gapText,
+                        likelihood: "4",
+                        impact: "4",
+                        inherentScore: 16,
+                        inherentRisk: "High",
+                        category: "Business Continuity & Availability",
+                        status: "open",
+                        updatedAt: now,
+                    } as any).returning();
+                    riskId = savedScenario.id;
+
+                    await dbConn.insert(schema.riskAssessments).values({
+                        clientId: input.clientId,
+                        assessmentId: `BCP-EX-RISK-${ex.id}-${Date.now()}`,
+                        title,
+                        threatDescription: gapText,
+                        likelihood: "4",
+                        impact: "4",
+                        inherentScore: 16,
+                        inherentRisk: "High",
+                        riskId: savedScenario.id,
+                        category: "Business Continuity & Availability",
+                        status: "draft",
+                        createdAt: now,
+                        updatedAt: now,
+                    } as any);
+                }
+
+                if (input.createTask) {
+                    const [task] = await dbConn.insert(schema.projectTasks).values({
+                        clientId: input.clientId,
+                        title: `Remediate BCP Exercise Gap: ${ex.title}`,
+                        description: gapText,
+                        status: "todo",
+                        priority: "high",
+                        sourceType: "bcp_exercise",
+                        sourceId: ex.id,
+                    } as any).returning();
+                    taskId = task.id;
+                }
+
+                return { success: true, findingId, riskId, taskId };
+            }),
+
+        linkVendorToProcess: clientProcedure
+            .use(checkClientEditor)
+            .input(z.object({
+                clientId: z.number(),
+                processId: z.number(),
+                vendorId: z.number(),
+                criticality: z.string().default("High"),
+                notes: z.string().optional(),
+            }))
+            .mutation(async ({ input }: any) => {
+                const dbConn = await db.getDb();
+                const [[proc], [vendor]] = await Promise.all([
+                    dbConn.select().from(schema.businessProcesses)
+                        .where(and(eq(schema.businessProcesses.id, input.processId), eq(schema.businessProcesses.clientId, input.clientId))).limit(1),
+                    dbConn.select().from(schema.vendors)
+                        .where(and(eq(schema.vendors.id, input.vendorId), eq(schema.vendors.clientId, input.clientId))).limit(1),
+                ]);
+                if (!proc || !vendor) throw new TRPCError({ code: "NOT_FOUND", message: "Process or Vendor not found" });
+
+                const [dep] = await dbConn.insert(schema.processDependencies).values({
+                    processId: proc.id,
+                    dependencyType: "vendor",
+                    dependencyName: vendor.name,
+                    dependencyId: vendor.id,
+                    criticality: input.criticality || vendor.criticality || "High",
+                    notes: input.notes || `Linked from TPRM Vendor Register (${vendor.criticality || "High"})`,
+                } as any).returning();
+
+                return { success: true, dependency: dep };
+            }),
+    }),
 });

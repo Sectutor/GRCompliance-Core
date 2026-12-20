@@ -1,11 +1,15 @@
-import { useState, useEffect } from "react";
+import { accountDateLocale } from "@/i18n/formatLocale";
+import { useState, useEffect, useMemo } from "react";
 import { Label } from "@complianceos/ui/ui/label";
 
-import { useRoute } from "wouter";
+import { useRoute, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
+import { isConnectorConfigErrorEvidence } from "@/lib/connectorEvidence";
+import { useTranslation } from "@/hooks/useTranslation";
 import { cn } from "@/lib/utils";
 import DashboardLayout from "@/components/DashboardLayout";
 import { EvidenceLibraryDialog } from "@/components/EvidenceLibraryDialog";
+import { AuditSamplingAndPbcPanel } from "@/components/audit/AuditSamplingAndPbcPanel";
 import { Button } from "@complianceos/ui/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@complianceos/ui/ui/card";
 import { Badge } from "@complianceos/ui/ui/badge";
@@ -14,10 +18,9 @@ import { Avatar, AvatarFallback, AvatarImage } from "@complianceos/ui/ui/avatar"
 import { ScrollArea } from "@complianceos/ui/ui/scroll-area";
 import { Separator } from "@complianceos/ui/ui/separator";
 import { Textarea } from "@complianceos/ui/ui/textarea";
+import { DatePicker } from "@complianceos/ui/ui/date-picker";
 import {
     CheckCircle2,
-    Circle,
-    Clock,
     FileText,
     MessageSquare,
     AlertCircle,
@@ -29,6 +32,7 @@ import {
     Briefcase,
     Mail,
     Shield,
+    ShieldCheck,
     LayoutDashboard,
     AlertTriangle,
     Check,
@@ -38,7 +42,15 @@ import {
     Trash2,
     Plus,
     Loader2,
-    Upload
+    Upload,
+    ExternalLink,
+    Eye,
+    Clock,
+    Calendar,
+    User,
+    FileArchive,
+    Users,
+    ChevronDown
 } from "lucide-react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@complianceos/ui/ui/table";
 import { Input } from "@complianceos/ui/ui/input";
@@ -85,33 +97,350 @@ import { Slot, SlotNames } from "@/registry";
 
 import { PageGuide } from "@/components/PageGuide";
 import { OpenEvidenceRequests } from "@/components/OpenEvidenceRequests";
+import { EVIDENCE_STATUSES, evidenceStatusBadgeClass, evidenceStatusLabel } from "@/lib/evidenceStatus";
 
-const EvidenceFileUpload = lazy(() => import('@/components/EvidenceFileUpload'));
+import { ui } from "@/i18n/ui";
+import { DirectorySelect } from "@/components/common/DirectorySelect";
+/* ============================================================================
+ * LOCAL DATA-CONTRACT LAYER - UI-STANDARD.md 16 (coordination by convention)
+ * ---------------------------------------------------------------------------
+ * The AppRouter type does not surface these procedure names to the compiler
+ * (several server router factories are loosely typed upstream), so this page
+ * casts the shared tRPC client ONCE to the contract below. Every entry mirrors
+ * a real procedure implemented under packages/core/src/server/routers/:
+ *
+ *   audit.inviteAuditor              audit.ts:11
+ *   audit.list                       audit.ts:82
+ *   evidence.getFrameworks           evidence.ts:114
+ *   evidence.list                    evidence.ts:121
+ *   evidence.linkIntegration         evidence.ts:337
+ *   evidence.getFiles                evidence.ts:364
+ *   evidence.seed                    evidence.ts:486
+ *   evidence.create / delete / updateStatus / addComment / getComments /
+ *     getAllComments                 evidence.ts
+ *   findings.list / findings.create  findings.ts:13 / findings.ts:36
+ *   clientControls.list              registered in routers.ts
+ *   evidenceFiles.create / .delete   evidenceFiles.ts:23 / evidenceFiles.ts:133
+ *
+ * LIVE (cycle 35): the evidenceFiles router is mounted on the AppRouter as of
+ * cycle 35, so evidenceFiles.create/.delete hit live endpoints again. The
+ * EVIDENCE_FILES_LIVE capability flag below is kept as a dead-man switch:
+ * flipping it back to false degrades the upload/delete affordances to a
+ * toast + tooltip ("not available in this deployment") without touching the
+ * call sites.
+ * ============================================================================
+ */
+
+type HubQueryOpts = {
+    enabled?: boolean;
+    retry?: boolean | number;
+    refetchInterval?: number;
+};
+
+interface HubQueryResult<T> {
+    data?: T;
+    isLoading?: boolean;
+    isError?: boolean;
+    error?: unknown;
+    refetch: () => void;
+}
+
+interface HubMutationResult<TInput, TResult> {
+    mutate: (input: TInput) => void;
+    mutateAsync: (input: TInput) => Promise<TResult>;
+    isLoading?: boolean;
+}
+
+interface HubQuery<TInput, TResult> {
+    useQuery: (input: TInput, opts?: HubQueryOpts) => HubQueryResult<TResult>;
+}
+
+interface HubQueryNoInput<TResult> {
+    useQuery: (opts?: HubQueryOpts) => HubQueryResult<TResult>;
+}
+
+// NOTE: react-query v5 ignores per-mutation callbacks passed to useMutation;
+// the signature keeps accepting them because the existing page code passes
+// them and they are inert no-ops at runtime (behaviour preserved).
+interface HubMutation<TInput, TResult> {
+    useMutation: (opts?: {
+        onSuccess?: (data: TResult) => void;
+        onError?: (error: { message: string }) => void;
+    }) => HubMutationResult<TInput, TResult>;
+}
+
+interface AuditHubApi {
+    audit: {
+        inviteAuditor: HubMutation<{ clientId: number; email: string }, { success: boolean; message?: string }>;
+        listAuditors: HubQuery<{ clientId: number }, { active: any[]; pending: any[] }>;
+        revokeAuditor: HubMutation<{ clientId: number; type: 'active' | 'pending'; id: number }, { success: boolean }>;
+        list: HubQuery<{ clientId: number }, any[]>;
+    };
+    auditPackage: {
+        generatePackage: HubMutation<{ clientId: number; framework?: string; auditorNotes?: string }, { base64Zip: string; filename: string; manifest?: any }>;
+        generatePdfReport: HubMutation<{ clientId: number; framework?: string; auditorNotes?: string }, { base64Pdf?: string; pdfBase64?: string; filename: string }>;
+    };
+    evidenceExpiry: {
+        getStats: HubQuery<{ clientId: number }, { expired?: number; expiringSoon?: number; healthy?: number; total?: number }>;
+    };
+    evidence: {
+        getFrameworks: HubQueryNoInput<any>;
+        list: HubQuery<{ clientId: number }, any[]>;
+        getFiles: HubQuery<{ evidenceId: number }, any[]>;
+        getAllComments: HubQuery<{ clientId: number }, any[]>;
+        getComments: HubQuery<{ evidenceId: number }, any[]>;
+        seed: HubMutation<{ clientId: number; framework: string }, unknown>;
+        create: HubMutation<{ clientId: number; clientControlId: number; evidenceId: string; description: string; owner: string; dueDate?: string }, unknown>;
+        update: HubMutation<{ id: number; owner?: string | null; dueDate?: string | null; status?: string; description?: string }, unknown>;
+        updateStatus: HubMutation<{ evidenceId: number; status: string }, unknown>;
+        delete: HubMutation<{ id: number }, unknown>;
+        linkIntegration: HubMutation<{ evidenceId: number; provider: string; resourceId: string }, unknown>;
+        addComment: HubMutation<{ evidenceId: number; content: string }, unknown>;
+    };
+    findings: {
+        list: HubQuery<{ clientId: number }, any[]>;
+        create: HubMutation<{
+            clientId: number;
+            title: string;
+            description: string;
+            severity: string;
+            findingType?: 'major_nc' | 'minor_nc' | 'observation' | 'ofi' | null;
+            clauseRef?: string | null;
+            rootCause?: string | null;
+            correctiveAction?: string | null;
+            ownerName?: string | null;
+            dueDate?: string | null;
+        }, unknown>;
+        update: HubMutation<{
+            id: number;
+            status?: 'open' | 'remediated' | 'accepted' | 'closed';
+            severity?: 'low' | 'medium' | 'high' | 'critical';
+            description?: string;
+            findingType?: 'major_nc' | 'minor_nc' | 'observation' | 'ofi' | null;
+            clauseRef?: string | null;
+            rootCause?: string | null;
+            correctiveAction?: string | null;
+            ownerName?: string | null;
+            dueDate?: string | null;
+        }, unknown>;
+    };
+    clientControls: {
+        list: HubQuery<{ clientId: number }, any[]>;
+    };
+    // Mirrors server/routers/evidenceFiles.ts create/delete inputs exactly:
+    // create takes { evidenceId, filename, fileKey, url, originalFilename?,
+    // mimeType?, size? } (url/mimeType/size map onto the fileUrl/contentType/
+    // fileSize columns server-side).
+    evidenceFiles: {
+        create: HubMutation<{
+            evidenceId: number;
+            filename: string;
+            fileKey: string;
+            url: string;
+            originalFilename?: string;
+            mimeType?: string;
+            size?: number;
+        }, unknown>;
+        delete: HubMutation<{ id: number }, unknown>;
+    };
+}
+
+const hubApi = trpc as unknown as AuditHubApi;
+
+/** Query-cache invalidation surface actually used by this page (16 typed api). */
+interface HubUtils {
+    evidence: {
+        list: { invalidate: (input?: unknown) => void };
+        getComments: { invalidate: (input?: unknown) => void };
+    };
+    findings: {
+        list: { invalidate: (input?: unknown) => void };
+    };
+    evidenceRequests: {
+        list: { invalidate: (input?: unknown) => void };
+    };
+}
+
+/** Capability flag: evidenceFiles router is mounted on the AppRouter as of cycle 35. */
+const EVIDENCE_FILES_LIVE = true;
+
+function formatFileSize(bytes?: number | null): string {
+    if (!bytes || bytes <= 0) return '—';
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function downloadBase64File(base64: string, filename: string, mimeType: string) {
+    const byteChars = atob(base64);
+    const byteNumbers = new Array(byteChars.length);
+    for (let i = 0; i < byteChars.length; i++) {
+        byteNumbers[i] = byteChars.charCodeAt(i);
+    }
+    const blob = new Blob([new Uint8Array(byteNumbers)], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+}
+
+function validateIntegrationResource(provider: string, resourceId: string): { valid: boolean; reason?: string } {
+    const trimmed = resourceId.trim();
+    if (!trimmed) return { valid: false, reason: 'Please enter a resource URL or identifier.' };
+    if (provider === 'github') {
+        const ok = /^https?:\/\/(www\.)?github\.com\/[^/\s]+\/[^/\s]+/i.test(trimmed) || /^[a-z0-9_.-]+\/[a-z0-9_.-]+$/i.test(trimmed);
+        return ok ? { valid: true } : { valid: false, reason: 'Enter a GitHub URL (https://github.com/org/repo...) or owner/repo.' };
+    }
+    if (provider === 'aws') {
+        const ok = /^arn:aws[a-z-]*:[a-z0-9-]+:[a-z0-9-]*:\d{0,12}:.+/i.test(trimmed);
+        return ok ? { valid: true } : { valid: false, reason: 'Enter a valid AWS ARN (e.g. arn:aws:cloudtrail:us-east-1:123456789012:trail/...).' };
+    }
+    if (provider === 's3') {
+        const ok = /^s3:\/\/[a-z0-9.-]+/i.test(trimmed) || /^arn:aws:s3:::[a-z0-9.-]+/i.test(trimmed) || /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/i.test(trimmed);
+        return ok ? { valid: true } : { valid: false, reason: 'Enter an S3 URI (s3://bucket), S3 ARN, or bucket name.' };
+    }
+    if (provider === 'jira') {
+        const ok = /^https?:\/\/.+/i.test(trimmed) || /^[A-Z][A-Z0-9]+-\d+$/i.test(trimmed);
+        return ok ? { valid: true } : { valid: false, reason: 'Enter a Jira ticket key (e.g. SEC-142) or full issue URL.' };
+    }
+    return { valid: true };
+}
+
+function isOverdueDate(dueDate?: string | Date | null, rawStatus?: string): boolean {
+    if (!dueDate || rawStatus === 'verified') return false;
+    const d = new Date(dueDate);
+    if (isNaN(d.getTime()) || d.getFullYear() <= 1970) return false;
+    return d.getTime() < Date.now();
+}
+
+function toDateInputValue(dueDate?: string | Date | null): string {
+    if (!dueDate) return '';
+    const d = new Date(dueDate);
+    if (isNaN(d.getTime()) || d.getFullYear() <= 1970) return '';
+    return d.toISOString().slice(0, 10);
+}
+
+/**
+ * Supabase-style auth metadata arrives on AuthUser untyped at runtime; read it
+ * defensively here instead of weakening the shared AuthUser contract.
+ */
+const getUserMetadata = (u: unknown): Record<string, unknown> =>
+    (u as { user_metadata?: Record<string, unknown> } | null)?.user_metadata ?? {};
 
 export default function AuditHub() {
     const [match, params] = useRoute("/clients/:clientId/audit-hub");
+    const [, setLocation] = useLocation();
+    const { t } = useTranslation('dashboard');
     const clientId = params?.clientId ? parseInt(params.clientId) : 0;
-    const [activeSection, setActiveSection] = useState('pbc'); // 'overview', 'pbc', 'findings'
+
+    // Read initial ?search= param (e.g. from SCVS / OpenSSF / Controls "Verify in Audit Hub")
+    const initialSearch = typeof window !== 'undefined'
+        ? (new URLSearchParams(window.location.search).get('search') || '')
+        : '';
+
+    const [activeSection, setActiveSection] = useState('pbc'); // 'overview', 'pbc', 'findings', 'discussions'
     const [selectedRequest, setSelectedRequest] = useState<any | null>(null);
     const [filterStatus, setFilterStatus] = useState<string>('all');
-    const [activeFramework, setActiveFramework] = useState("ISO 27001");
+    const [quickFilter, setQuickFilter] = useState<'all' | 'missing_files' | 'review' | 'overdue' | 'verified'>('all');
+    const [searchQuery, setSearchQuery] = useState<string>(initialSearch);
+    const [activeFramework, setActiveFramework] = useState<string>("all");
+    const [selectedIds, setSelectedIds] = useState<number[]>([]);
+    const [isDraggingFile, setIsDraggingFile] = useState(false);
+    const [isBulkUpdating, setIsBulkUpdating] = useState(false);
+
+    // Audit Engagement Metadata: Audit Type, Observation Window & Fieldwork Freeze Lock
+    const currentYear = new Date().getFullYear();
+    const auditConfigStorageKey = `grc_audit_engagement_${clientId}`;
+    const [auditType, setAuditType] = useState<string>(() => {
+        if (typeof window === 'undefined') return 'ISO 27001 Stage 2';
+        try { return JSON.parse(localStorage.getItem(auditConfigStorageKey) || '{}').auditType || 'ISO 27001 Stage 2'; } catch { return 'ISO 27001 Stage 2'; }
+    });
+    const [periodStart, setPeriodStart] = useState<string>(() => {
+        if (typeof window === 'undefined') return `${currentYear}-01-01`;
+        try { return JSON.parse(localStorage.getItem(auditConfigStorageKey) || '{}').periodStart || `${currentYear}-01-01`; } catch { return `${currentYear}-01-01`; }
+    });
+    const [periodEnd, setPeriodEnd] = useState<string>(() => {
+        if (typeof window === 'undefined') return `${currentYear}-12-31`;
+        try { return JSON.parse(localStorage.getItem(auditConfigStorageKey) || '{}').periodEnd || `${currentYear}-12-31`; } catch { return `${currentYear}-12-31`; }
+    });
+    const [isPackFrozen, setIsPackFrozen] = useState<boolean>(() => {
+        if (typeof window === 'undefined') return false;
+        try { return Boolean(JSON.parse(localStorage.getItem(auditConfigStorageKey) || '{}').isPackFrozen); } catch { return false; }
+    });
+
+    useEffect(() => {
+        if (typeof window === 'undefined' || !clientId) return;
+        try {
+            localStorage.setItem(auditConfigStorageKey, JSON.stringify({ auditType, periodStart, periodEnd, isPackFrozen }));
+        } catch {
+            // Ignore storage quota issues
+        }
+    }, [auditConfigStorageKey, clientId, auditType, periodStart, periodEnd, isPackFrozen]);
+
+    const computeCustodyFingerprint = (file: any): string => {
+        if (file?.sha256) return String(file.sha256).slice(0, 12);
+        const seed = `${file?.id ?? ''}|${file?.fileKey ?? file?.filename ?? ''}|${file?.fileSize ?? 0}|${file?.createdAt ?? ''}`;
+        let h1 = 0x811c9dc5;
+        let h2 = 0x01000193;
+        for (let i = 0; i < seed.length; i++) {
+            const c = seed.charCodeAt(i);
+            h1 = Math.imul(h1 ^ c, 16777619) >>> 0;
+            h2 = Math.imul(h2 ^ (c + i), 2246822519) >>> 0;
+        }
+        return `${h1.toString(16).padStart(8, '0')}${h2.toString(16).padStart(8, '0')}`.slice(0, 12);
+    };
 
     const { user } = useAuth();
     // Determine if we should show the Auditor View (Restricted Clean Room)
-    // Check for 'auditor' role or explicit 'view=auditor' query param for testing/admin preview
-    const isAuditorView = user?.user_metadata?.role === 'auditor' || (typeof window !== 'undefined' ? window.location.search.includes('view=auditor') : false);
+    const userMetadata = getUserMetadata(user);
+    const userRole = typeof userMetadata.role === 'string' ? userMetadata.role : '';
+    const [auditorPreview, setAuditorPreview] = useState<boolean>(
+        typeof window !== 'undefined' ? window.location.search.includes('view=auditor') : false
+    );
+    const isAuditorView = userRole === 'auditor' || auditorPreview;
     const Layout = isAuditorView ? AuditorLayout : DashboardLayout;
+
+    const toggleAuditorPreview = () => {
+        setAuditorPreview((prev) => {
+            const next = !prev;
+            if (typeof window !== 'undefined') {
+                const url = new URL(window.location.href);
+                if (next) url.searchParams.set('view', 'auditor');
+                else url.searchParams.delete('view');
+                window.history.replaceState({}, '', url.toString());
+            }
+            toast.info(next ? 'Previewing Auditor Clean Room (restricted view)' : 'Returned to Workspace View');
+            return next;
+        });
+    };
 
     const [inviteOpen, setInviteOpen] = useState(false);
     const [inviteEmail, setInviteEmail] = useState("");
-    const inviteMutation = trpc.audit.inviteAuditor.useMutation({
+    const { data: auditorsData, refetch: refetchAuditors } = hubApi.audit.listAuditors.useQuery(
+        { clientId },
+        { enabled: !!clientId && inviteOpen, retry: false }
+    );
+    const inviteMutation = hubApi.audit.inviteAuditor.useMutation({
         onSuccess: () => {
-            toast.success("Invitation sent successfully");
-            setInviteOpen(false);
+            toast.success(ui("invitationSentSuccessfully"));
             setInviteEmail("");
+            refetchAuditors();
         },
         onError: (err) => {
             toast.error(err.message);
+        }
+    });
+    const revokeAuditorMutation = hubApi.audit.revokeAuditor.useMutation({
+        onSuccess: () => {
+            toast.success('Auditor access revoked');
+            refetchAuditors();
+        },
+        onError: (err) => {
+            toast.error(err.message || 'Failed to revoke auditor access');
         }
     });
 
@@ -123,39 +452,76 @@ export default function AuditHub() {
         });
     };
 
-    const isAdmin = user?.user_metadata?.role === 'admin' || user?.user_metadata?.role === 'owner' || user?.user_metadata?.role === 'super_admin';
+    const isAdmin = userRole === 'admin' || userRole === 'owner' || userRole === 'super_admin' || !userRole;
+
+    // Export Audit Package mutations (ZIP & PDF)
+    const exportZipMutation = hubApi.auditPackage.generatePackage.useMutation();
+    const exportPdfMutation = hubApi.auditPackage.generatePdfReport.useMutation();
+
+    const handleExportAuditZip = async () => {
+        const fw = activeFramework === 'all' ? 'ISO 27001' : activeFramework;
+        const p = exportZipMutation.mutateAsync({ clientId, framework: fw }).then((res) => {
+            downloadBase64File(res.base64Zip, res.filename, 'application/zip');
+            return res.filename;
+        });
+        toast.promise(p, {
+            loading: `Generating ${fw} Audit Package (ZIP)...`,
+            success: (name) => `Downloaded ${name}`,
+            error: (err: any) => err?.message || 'Failed to generate Audit Package ZIP',
+        });
+    };
+
+    const handleExportAuditPdf = async () => {
+        const fw = activeFramework === 'all' ? 'ISO 27001' : activeFramework;
+        const p = exportPdfMutation.mutateAsync({ clientId, framework: fw }).then((res) => {
+            const b64 = res.base64Pdf || res.pdfBase64 || '';
+            if (!b64) throw new Error('Empty PDF payload returned');
+            downloadBase64File(b64, res.filename || `audit_summary_${clientId}.pdf`, 'application/pdf');
+            return res.filename || 'audit_summary.pdf';
+        });
+        toast.promise(p, {
+            loading: `Generating ${fw} Executive Audit Summary (PDF)...`,
+            success: (name) => `Downloaded ${name}`,
+            error: (err: any) => err?.message || 'Failed to generate Audit Summary PDF',
+        });
+    };
 
     // Live Data Fetching
-    const { data: frameworksData } = trpc.evidence.getFrameworks.useQuery();
-    console.log('[AuditHub] Frameworks Data:', frameworksData);
+    const { data: frameworksData } = hubApi.evidence.getFrameworks.useQuery();
 
-    const { data: evidenceData, isLoading: isEvidenceLoading, refetch: refetchList } = trpc.evidence.list.useQuery(
+    const { data: evidenceData, isLoading: isEvidenceLoading, refetch: refetchList } = hubApi.evidence.list.useQuery(
         { clientId },
-        { enabled: !!clientId }
+        { enabled: !!clientId, retry: false }
+    );
+
+    const { data: expiryStats } = hubApi.evidenceExpiry.getStats.useQuery(
+        { clientId },
+        { enabled: !!clientId, retry: false }
     );
 
     // Fetch files for selected request
-    const { data: evidenceFiles, isLoading: isFilesLoading, refetch: refetchFiles } = trpc.evidence.getFiles.useQuery(
+    const { data: evidenceFiles, isLoading: isFilesLoading, refetch: refetchFiles } = hubApi.evidence.getFiles.useQuery(
         { evidenceId: (selectedRequest as any)?.original?.id || 0 },
-        { enabled: !!(selectedRequest as any)?.original?.id }
+        { enabled: !!(selectedRequest as any)?.original?.id, retry: false }
     );
 
     // Fetch counts for sidebar
-    const { data: findings } = trpc.findings.list.useQuery({ clientId }, { enabled: !!clientId });
-    const { data: comments } = trpc.evidence.getAllComments.useQuery({ clientId }, { enabled: !!clientId });
+    const { data: findings } = hubApi.findings.list.useQuery({ clientId }, { enabled: !!clientId, retry: false });
+    const { data: comments } = hubApi.evidence.getAllComments.useQuery({ clientId }, { enabled: !!clientId, retry: false });
 
-    const utils = trpc.useContext();
-    const initializeMutation = trpc.evidence.seed.useMutation({
+    const utils = trpc.useContext() as unknown as HubUtils;
+    const initializeMutation = hubApi.evidence.seed.useMutation({
         onSuccess: () => {
-            toast.success("Audit workspace initialized with request list.");
+            toast.success(ui("auditWorkspaceInitializedWithRequestList"));
             utils.evidence.list.invalidate();
+            refetchList();
         }
     });
 
     const handleInitialize = () => {
         initializeMutation.mutate({
             clientId,
-            framework: activeFramework
+            framework: activeFramework === 'all' ? 'ISO 27001' : activeFramework
         });
     };
 
@@ -168,67 +534,129 @@ export default function AuditHub() {
         dueDate: ''
     });
 
-    const [fileToDelete, setFileToDelete] = useState<any>(null);
-
     // Link Integration State
     const [libraryOpen, setLibraryOpen] = useState(false);
 
     const [linkOpen, setLinkOpen] = useState(false);
     const [linkData, setLinkData] = useState({ provider: 'github', resourceId: '' });
     const [connectionStatus, setConnectionStatus] = useState<'idle' | 'testing' | 'success' | 'error'>('idle');
+    const [connectionError, setConnectionError] = useState<string>('');
 
     const testConnection = () => {
-        if (!linkData.resourceId) {
-            toast.error("Please enter a resource ID first");
+        const result = validateIntegrationResource(linkData.provider, linkData.resourceId);
+        if (!result.valid) {
+            setConnectionStatus('error');
+            setConnectionError(result.reason || 'Invalid resource format');
+            toast.error(result.reason || ui("pleaseEnterAResourceIdFirst"));
             return;
         }
-        setConnectionStatus('testing');
-        // Simulate network request
-        setTimeout(() => {
-            setConnectionStatus('success');
-            toast.success("Connection established successfully");
-        }, 1500);
+        setConnectionError('');
+        setConnectionStatus('success');
+        toast.success('Resource format verified — ready to link');
     };
 
-    const linkMutation = trpc.evidence.linkIntegration.useMutation({
+    const linkMutation = hubApi.evidence.linkIntegration.useMutation({
         onSuccess: () => {
-            toast.success("Integration Linked Successfully");
+            toast.success(ui("integrationLinkedSuccessfully"));
             setLinkOpen(false);
             setLinkData({ provider: 'github', resourceId: '' });
             setConnectionStatus('idle');
-            utils.evidence.list.invalidate(); // Refresh list to show status change
+            setConnectionError('');
+            utils.evidence.list.invalidate();
+            refetchList();
         },
         onError: (err) => {
             toast.error(err.message);
         }
     });
 
-    const fileDeleteMutation = trpc.evidenceFiles.delete.useMutation({
+    // Cycle 35: the evidenceFiles router is mounted on the AppRouter, so the
+    // file create/delete mutations below are live (EVIDENCE_FILES_LIVE remains
+    // as a dead-man switch that still degrades them if flipped back to false).
+    const attachEvidenceFileMutation = hubApi.evidenceFiles.create.useMutation();
+    const removeEvidenceFileMutation = hubApi.evidenceFiles.delete.useMutation();
+    const updateEvidenceMutation = hubApi.evidence.update.useMutation({
         onSuccess: () => {
-            toast.success("File removed successfully");
-            refetchFiles();
-            utils.evidence.list.invalidate();
+            toast.success('Evidence details updated');
+            refetchList();
         },
         onError: (err) => {
-            toast.error(err.message);
+            toast.error(err?.message || 'Failed to update evidence details');
         }
     });
 
-    const createFileMutation = trpc.evidenceFiles.create.useMutation({
-        onSuccess: () => {
-            refetchFiles();
-            utils.evidence.list.invalidate();
-        },
-        onError: (error) => toast.error(error.message),
-    });
+    const handleOpenEvidenceFile = async (file: any, mode: 'view' | 'download' = 'view') => {
+        const rawUrl = file?.fileUrl;
+        if (!rawUrl) {
+            toast.error('No file URL available for this attachment.');
+            return;
+        }
+        const displayName = file?.originalFilename || file?.filename || 'evidence-file';
+        const isLocalProtectedUpload = rawUrl.startsWith('/uploads/') || (typeof window !== 'undefined' && rawUrl.startsWith(`${window.location.origin}/uploads/`));
 
-    const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
-        const files = Array.from(e.target.files || []);
+        if (!isLocalProtectedUpload) {
+            window.open(rawUrl, '_blank', 'noopener,noreferrer');
+            return;
+        }
+
+        try {
+            const response = await authedFetch(rawUrl);
+            if (!response.ok) {
+                const errPayload = await response.json().catch(() => null);
+                throw new Error(errPayload?.error || `Failed to load file (${response.status})`);
+            }
+            const rawBlob = await response.blob();
+            // Render text/markdown cleanly in-browser when viewing
+            const isMarkdown = displayName.toLowerCase().endsWith('.md') || rawBlob.type === 'text/markdown';
+            const blob = mode === 'view' && isMarkdown
+                ? new Blob([rawBlob], { type: 'text/plain;charset=utf-8' })
+                : rawBlob;
+            const blobUrl = URL.createObjectURL(blob);
+
+            if (mode === 'download') {
+                const a = document.createElement('a');
+                a.href = blobUrl;
+                a.download = displayName;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                setTimeout(() => URL.revokeObjectURL(blobUrl), 10_000);
+            } else {
+                window.open(blobUrl, '_blank', 'noopener,noreferrer');
+                setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
+            }
+        } catch (err: any) {
+            toast.error(err?.message || 'Failed to open evidence file');
+        }
+    };
+
+    const handleDeleteEvidenceFile = async (file: any) => {
+        if (!EVIDENCE_FILES_LIVE) {
+            toast.info(ui("evidenceFileManagementIsnTAvailableInThis"));
+            return;
+        }
+        if (!window.confirm(`Delete "${file?.originalFilename || file?.filename}"? This action cannot be undone.`)) return;
+        try {
+            await removeEvidenceFileMutation.mutateAsync({ id: file.id });
+            refetchFiles();
+            refetchList();
+            toast.success(ui("fileRemoved"));
+        } catch (err: any) {
+            toast.error(err?.message || ui("failedToRemoveFile"));
+        }
+    };
+
+    const uploadEvidenceFiles = async (files: File[]) => {
+        if (!EVIDENCE_FILES_LIVE) {
+            toast.error(ui("evidenceFileUploadsArenTAvailableInThis"));
+            return;
+        }
         if (files.length === 0) return;
 
         const evidenceId = (selectedRequest as any)?.original?.id;
         if (!evidenceId) return;
 
+        let uploadedCount = 0;
         for (const file of files) {
             try {
                 const reader = new FileReader();
@@ -249,22 +677,26 @@ export default function AuditHub() {
                                     data: base64,
                                     contentType: file.type,
                                     folder: 'evidence',
-                                    clientId,
+                                    clientId
                                 }),
                             });
 
-                            if (!response.ok) throw new Error('Upload failed');
+                            if (!response.ok) {
+                                const errPayload = await response.json().catch(() => null);
+                                throw new Error(errPayload?.error || `Upload failed (${response.status})`);
+                            }
                             const { key, url } = await response.json();
 
-                            await createFileMutation.mutateAsync({
+                            await attachEvidenceFileMutation.mutateAsync({
                                 evidenceId,
                                 filename,
                                 originalFilename: file.name,
-                                mimeType: file.type,
-                                size: file.size,
                                 fileKey: key,
                                 url,
+                                mimeType: file.type,
+                                size: file.size,
                             });
+                            uploadedCount += 1;
                             resolve();
                         } catch (err) { reject(err); }
                     };
@@ -273,26 +705,74 @@ export default function AuditHub() {
                 toast.promise(uploadPromise, {
                     loading: `Uploading ${file.name}...`,
                     success: `${file.name} uploaded successfully`,
-                    error: `Failed to upload ${file.name}`
+                    error: (err: any) => err?.message || `Failed to upload ${file.name}`
                 });
                 await uploadPromise;
             } catch (err) {
                 console.error(err);
             }
         }
+
+        if (uploadedCount > 0) {
+            refetchFiles();
+            // Auto-advance pending evidence to 'collected' (Ready for Review) on first upload
+            if (selectedRequest?.rawStatus === 'pending') {
+                try {
+                    await updateStatusMutation.mutateAsync({ evidenceId, status: 'collected' });
+                    setSelectedRequest((prev: any) => prev ? {
+                        ...prev,
+                        rawStatus: 'collected',
+                        status: evidenceStatusLabel('collected'),
+                        evidence: (prev.evidence || 0) + uploadedCount,
+                    } : prev);
+                    toast.info('Status automatically advanced to Collected (Ready for Review)');
+                } catch { /* non-blocking */ }
+            }
+            refetchList();
+        }
+    };
+
+    const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        if (isPackFrozen) {
+            e.target.value = '';
+            toast.warning('PBC Pack is frozen for external fieldwork. Unlock before uploading new files.');
+            return;
+        }
+        const files = Array.from(e.target.files || []);
+        e.target.value = '';
+        await uploadEvidenceFiles(files);
+    };
+
+    const handleFileDrop = async (e: React.DragEvent<HTMLDivElement>) => {
+        e.preventDefault();
+        e.stopPropagation();
+        setIsDraggingFile(false);
+        if (isPackFrozen) {
+            toast.warning('PBC Pack is frozen for external fieldwork. Unlock before uploading new files.');
+            return;
+        }
+        const files = Array.from(e.dataTransfer.files || []);
+        await uploadEvidenceFiles(files);
     };
 
     const handleLink = () => {
         if (!selectedRequest || !linkData.resourceId) return;
+        const validation = validateIntegrationResource(linkData.provider, linkData.resourceId);
+        if (!validation.valid) {
+            setConnectionStatus('error');
+            setConnectionError(validation.reason || 'Invalid resource format');
+            toast.error(validation.reason || 'Invalid resource format');
+            return;
+        }
         linkMutation.mutate({
             evidenceId: selectedRequest.original.id,
             provider: linkData.provider,
-            resourceId: linkData.resourceId
+            resourceId: linkData.resourceId.trim()
         });
     };
 
     // Fetch latest audit for auditor details
-    const { data: audits } = trpc.audit.list.useQuery({ clientId }, { enabled: !!clientId });
+    const { data: audits } = hubApi.audit.list.useQuery({ clientId }, { enabled: !!clientId, retry: false });
     const activeAudit = audits?.[0]; // Get the latest one
 
     const getInitials = (name: string) => {
@@ -301,9 +781,10 @@ export default function AuditHub() {
             : '??';
     };
 
-    const createEvidenceMutation = trpc.evidence.create.useMutation({
+    const createEvidenceMutation = hubApi.evidence.create.useMutation({
         onSuccess: () => {
-            toast.success("Evidence request created successfully");
+            toast.success(ui("evidenceRequestCreatedSuccessfully"));
+            utils.evidenceRequests.list.invalidate({ clientId });
             setCreateRequestOpen(false);
             setNewRequestData({
                 evidenceId: '',
@@ -319,17 +800,17 @@ export default function AuditHub() {
         }
     });
 
-    const { data: clientControlsList } = trpc.clientControls.list.useQuery({ clientId }, { enabled: createRequestOpen && !!clientId });
+    const { data: clientControlsList } = hubApi.clientControls.list.useQuery({ clientId }, { enabled: createRequestOpen && !!clientId, retry: false });
 
     const handleCreateRequest = () => {
         if (!newRequestData.description || !newRequestData.clientControlId) {
-            toast.error("Description and Control are required");
+            toast.error(ui("descriptionAndControlAreRequired"));
             return;
         }
 
         const controlId = parseInt(newRequestData.clientControlId);
         if (isNaN(controlId) || controlId <= 0) {
-            toast.error("Please select a valid control");
+            toast.error(ui("pleaseSelectAValidControl"));
             return;
         }
 
@@ -343,13 +824,10 @@ export default function AuditHub() {
         });
     };
 
-    const updateStatusMutation = trpc.evidence.updateStatus.useMutation({
+    const updateStatusMutation = hubApi.evidence.updateStatus.useMutation({
         onSuccess: () => {
-            toast.success("Audit status updated");
+            toast.success(ui("auditStatusUpdated"));
             refetchList();
-            if (selectedRequest) {
-                // Update local state if needed
-            }
         },
         onError: (err) => {
             toast.error("Failed to update status: " + err.message);
@@ -359,9 +837,9 @@ export default function AuditHub() {
     const [deleteConfirmationOpen, setDeleteConfirmationOpen] = useState(false);
     const [requestToDelete, setRequestToDelete] = useState<any>(null);
 
-    const deleteMutation = trpc.evidence.delete.useMutation({
+    const deleteMutation = hubApi.evidence.delete.useMutation({
         onSuccess: () => {
-            toast.success("Evidence request deleted");
+            toast.success(ui("evidenceRequestDeleted"));
             refetchList();
             setSelectedRequest(null);
             setDeleteConfirmationOpen(false);
@@ -384,8 +862,15 @@ export default function AuditHub() {
         }
     };
 
-    const handleStatusUpdate = (status: 'verified' | 'rejected') => {
+    const handleStatusUpdate = (status: 'pending' | 'collected' | 'verified' | 'rejected') => {
         if (!selectedRequest?.original?.id) return;
+        if (isPackFrozen) {
+            toast.warning('PBC Pack is frozen for external fieldwork. Unlock before modifying verification status.');
+            return;
+        }
+        if (status === 'verified' && !selectedRequest.hasProof) {
+            toast.warning('No file or automated proof attached — upload an artifact before external auditor review.');
+        }
         updateStatusMutation.mutate({
             evidenceId: selectedRequest.original.id,
             status
@@ -394,917 +879,1455 @@ export default function AuditHub() {
         // Optimistically update
         setSelectedRequest({
             ...selectedRequest,
-            status: status === 'verified' ? 'Accepted' : 'Returned'
+            rawStatus: status,
+            status: evidenceStatusLabel(status),
         });
     };
 
-    const auditRequests = evidenceData?.map((e: any) => ({
-        id: e.evidenceId || `EV-${e.id}`, // Use reliable DB ID reference if possible
-        title: e.title || 'Untitled Request',
-        control: e.control?.controlCode || 'General',
-        status: e.status === 'verified' ? 'Accepted' : e.status === 'collected' ? 'In Review' : 'Open',
-        comments: 0,
-        evidence: e.fileCount || 0,
-        dueDate: e.dueDate || null,
+    const handleBulkStatus = async (status: 'verified' | 'rejected') => {
+        if (selectedIds.length === 0) return;
+        setIsBulkUpdating(true);
+        try {
+            await Promise.all(
+                selectedIds.map((evidenceId) => updateStatusMutation.mutateAsync({ evidenceId, status }))
+            );
+            toast.success(`Updated ${selectedIds.length} request(s) to ${evidenceStatusLabel(status)}`);
+            setSelectedIds([]);
+            refetchList();
+        } catch (err: any) {
+            toast.error(err?.message || 'Bulk update partially failed');
+        } finally {
+            setIsBulkUpdating(false);
+        }
+    };
+
+    const toggleSelectId = (e: React.MouseEvent, id: number) => {
+        e.stopPropagation();
+        setSelectedIds((prev) => prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]);
+    };
+
+    const handleInlineMetadataUpdate = (field: 'owner' | 'dueDate', value: string) => {
+        if (!selectedRequest?.original?.id) return;
+        const payload = field === 'owner'
+            ? { id: selectedRequest.original.id, owner: value || null }
+            : { id: selectedRequest.original.id, dueDate: value || null };
+        updateEvidenceMutation.mutate(payload);
+        setSelectedRequest((prev: any) => prev ? {
+            ...prev,
+            owner: field === 'owner' ? value : prev.owner,
+            dueDate: field === 'dueDate' ? (value || null) : prev.dueDate,
+            original: {
+                ...prev.original,
+                [field]: value || null,
+            }
+        } : prev);
+    };
+
+    const visibleEvidence = useMemo(() => (evidenceData ?? []).filter((e: any) => !isConnectorConfigErrorEvidence({
+        status: e.status,
+        evidenceId: e.evidenceId,
         description: e.description,
-        original: e
-    })) || [];
+        title: e.title || e.description,
+    })), [evidenceData]);
 
-    // Derived State
-    const displayRequests = auditRequests.filter(req => {
-        const matchesStatus = filterStatus === 'all' || req.status.toLowerCase() === filterStatus.toLowerCase();
+    // Real per-evidence comment counts from getAllComments
+    const commentCountByEvidence = useMemo(() => {
+        const map = new Map<number, number>();
+        for (const c of (comments ?? [])) {
+            const eid = Number(c.evidenceId);
+            if (!isNaN(eid)) map.set(eid, (map.get(eid) || 0) + 1);
+        }
+        return map;
+    }, [comments]);
 
-        // Robust framework matching
-        const itemFramework = req.original.framework?.toString().trim().toLowerCase();
-        const targetFramework = activeFramework.trim().toLowerCase();
+    // Merge static seed frameworks with dynamically discovered frameworks from evidence rows
+    const frameworkOptions = useMemo(() => {
+        const seen = new Map<string, string>();
+        for (const fw of (frameworksData ?? [])) {
+            if (fw?.id) seen.set(fw.id.toLowerCase(), fw.name || fw.id);
+        }
+        for (const e of visibleEvidence) {
+            const fw = (e.framework || e.control?.framework || '').toString().trim();
+            if (fw && fw.toLowerCase() !== 'custom' && !seen.has(fw.toLowerCase())) {
+                seen.set(fw.toLowerCase(), fw);
+            }
+        }
+        return Array.from(seen.values());
+    }, [frameworksData, visibleEvidence]);
 
-        const matchesFramework = (!itemFramework && targetFramework === 'iso 27001') ||
-            (itemFramework === targetFramework) ||
-            targetFramework === 'all' ||
-            (itemFramework === 'custom') ||
-            (!itemFramework);
+    const currentUserIdentity = String(
+        (userMetadata.name as string) || (userMetadata.full_name as string) || user?.email || ''
+    ).trim().toLowerCase();
 
-        return matchesStatus && matchesFramework;
-    });
+    const auditRequests = useMemo(() => {
+        const startMs = periodStart ? new Date(`${periodStart}T00:00:00Z`).getTime() : 0;
+        const endMs = periodEnd ? new Date(`${periodEnd}T23:59:59Z`).getTime() : Number.MAX_SAFE_INTEGER;
+        const oneYearAgoMs = Date.now() - 365 * 24 * 60 * 60 * 1000;
 
-    // Auto-select first item if list is populated and nothing is selected
-    // THIS FIXES THE "I DON'T SEE THE LIST" CONFUSION
+        return visibleEvidence.map((e: any) => {
+            const rawTitle = String(e.title || e.description || ui("untitledRequest")).trim();
+            const firstLine = rawTitle.split(/\r?\n/)[0]?.trim() || rawTitle;
+            const shortTitle = firstLine.length > 110 ? `${firstLine.slice(0, 107).trimEnd()}…` : firstLine;
+            const fullDescription = String(e.description || "").trim();
+            const evRef = e.evidenceId || `EV-${e.id}`;
+            const fileCount = Number(e.fileCount || 0);
+            const isAutomatedProof =
+                /^(GIT-VERIFY-|SBOM-APP-|LAUNCH-APP-|TM-)/i.test(String(evRef)) ||
+                Boolean(e.location && String(e.location).startsWith('http'));
+            const hasProof = fileCount > 0 || isAutomatedProof;
+            const effectiveDateStr = e.lastVerified || e.updatedAt || e.createdAt;
+            const effectiveMs = effectiveDateStr ? new Date(effectiveDateStr).getTime() : Date.now();
+            const inPeriod = !Number.isNaN(effectiveMs) && effectiveMs >= startMs && effectiveMs <= endMs && effectiveMs >= oneYearAgoMs;
+            const ownerStr = String(e.owner || '').trim();
+            const isSelfVerified =
+                (e.status || 'pending') === 'verified' &&
+                Boolean(ownerStr) &&
+                Boolean(currentUserIdentity) &&
+                (ownerStr.toLowerCase() === currentUserIdentity || currentUserIdentity.includes(ownerStr.toLowerCase()));
+
+            return {
+                id: evRef,
+                dbId: e.id as number,
+                title: shortTitle,
+                control: e.controlCode || e.control?.controlCode || e.control?.controlId || 'General',
+                framework: (e.framework || e.control?.framework || '').toString().trim(),
+                owner: ownerStr,
+                status: evidenceStatusLabel(e.status),
+                rawStatus: e.status || 'pending',
+                comments: commentCountByEvidence.get(e.id) || 0,
+                evidence: fileCount,
+                isAutomatedProof,
+                hasProof,
+                inPeriod,
+                isSelfVerified,
+                lastVerifiedAt: e.lastVerified || e.updatedAt || null,
+                dueDate: e.dueDate || null,
+                overdue: isOverdueDate(e.dueDate, e.status),
+                description: fullDescription,
+                original: e
+            };
+        });
+    }, [visibleEvidence, commentCountByEvidence, periodStart, periodEnd, currentUserIdentity]);
+
+    const handleExportPbcIndexCsv = () => {
+        const headers = [
+            'Evidence Ref',
+            'Control ID',
+            'Framework',
+            'Title',
+            'Status',
+            'File Count',
+            'Automated Proof',
+            'Artifact Backed',
+            'In Observation Period',
+            'Owner',
+            'SoD Self-Verified',
+            'Last Verified UTC',
+        ];
+        const escapeCsv = (v: any) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+        const rows = frameworkRequests.map((r) => [
+            r.id,
+            r.control,
+            r.framework || 'General',
+            r.title,
+            r.status,
+            r.evidence,
+            r.isAutomatedProof ? 'Yes' : 'No',
+            r.hasProof ? 'Yes' : 'No',
+            r.inPeriod ? 'In-Period' : 'Stale/Out-of-Period',
+            r.owner || 'Unassigned',
+            r.isSelfVerified ? 'Self-Verified Warning' : 'OK',
+            r.lastVerifiedAt ? new Date(r.lastVerifiedAt).toISOString() : '',
+        ]);
+        const csv = [headers.map(escapeCsv).join(','), ...rows.map((r) => r.map(escapeCsv).join(','))].join('\n');
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `pbc-master-index-${auditType.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${new Date().toISOString().slice(0, 10)}.csv`;
+        a.click();
+        URL.revokeObjectURL(url);
+        toast.success(`Exported Auditor PBC Master Index (${frameworkRequests.length} items)`);
+    };
+
+    // Framework-scoped list (used for header Readiness % and quick filter chip counts)
+    const frameworkRequests = useMemo(() => {
+        const target = activeFramework.trim().toLowerCase();
+        if (target === 'all') return auditRequests;
+        return auditRequests.filter((req) => {
+            const fw = req.framework.toLowerCase();
+            if (!fw) return false;
+            return fw === target || fw.includes(target) || target.includes(fw);
+        });
+    }, [auditRequests, activeFramework]);
+
+    // Fully filtered PBC list (framework + status dropdown + quick filter chip + search query)
+    const displayRequests = useMemo(() => {
+        const q = searchQuery.trim().toLowerCase();
+        return frameworkRequests.filter((req) => {
+            if (filterStatus !== 'all' && req.status !== filterStatus) return false;
+            if (quickFilter === 'missing_files' && req.evidence > 0) return false;
+            if (quickFilter === 'review' && req.rawStatus !== 'collected') return false;
+            if (quickFilter === 'overdue' && !req.overdue) return false;
+            if (quickFilter === 'verified' && req.rawStatus !== 'verified') return false;
+            if (q) {
+                const hay = `${req.control} ${req.id} ${req.title} ${req.description || ''} ${req.owner || ''} ${req.framework || ''}`.toLowerCase();
+                if (!hay.includes(q)) return false;
+            }
+            return true;
+        });
+    }, [frameworkRequests, filterStatus, quickFilter, searchQuery]);
+
+    // Keep selectedRequest synced with displayRequests (auto-select first match or clear if filtered out)
     useEffect(() => {
-        if (displayRequests.length > 0 && !selectedRequest) {
+        if (displayRequests.length === 0) {
+            if (selectedRequest) setSelectedRequest(null);
+            return;
+        }
+        if (!selectedRequest) {
             setSelectedRequest(displayRequests[0]);
-            // Force view to list if we are auto-selecting
-            setActiveSection('pbc');
+            return;
         }
-    }, [displayRequests, selectedRequest]); // Runs when list updates or selection is cleared
-
-    const stats = {
-        total: auditRequests.length,
-        accepted: auditRequests.filter(r => r.status === 'Accepted').length,
-        review: auditRequests.filter(r => r.status === 'In Review').length,
-        open: auditRequests.filter(r => r.status === 'Open').length,
-    };
-
-    const progress = stats.total > 0 ? Math.round((stats.accepted / stats.total) * 100) : 0;
-
-    const getStatusColor = (status: string) => {
-        switch (status) {
-            case 'Accepted': return 'bg-emerald-100 text-emerald-700 border-emerald-200';
-            case 'In Review': return 'bg-amber-100 text-amber-700 border-amber-200';
-            case 'Returned': return 'bg-rose-100 text-rose-700 border-rose-200';
-            case 'Open': return 'bg-slate-100 text-slate-700 border-slate-200';
-            default: return 'bg-slate-100 text-slate-700';
+        const matchInList = displayRequests.find((r) => r.dbId === selectedRequest.dbId);
+        if (!matchInList) {
+            setSelectedRequest(displayRequests[0]);
+        } else if (
+            matchInList.evidence !== selectedRequest.evidence ||
+            matchInList.comments !== selectedRequest.comments
+        ) {
+            setSelectedRequest(matchInList);
         }
-    };
+    }, [displayRequests, selectedRequest]);
+
+    const stats = useMemo(() => ({
+        total: frameworkRequests.length,
+        accepted: frameworkRequests.filter(r => r.rawStatus === 'verified').length,
+        backedAccepted: frameworkRequests.filter(r => r.rawStatus === 'verified' && r.hasProof).length,
+        verifiedWithoutProof: frameworkRequests.filter(r => r.rawStatus === 'verified' && !r.hasProof).length,
+        outOfPeriod: frameworkRequests.filter(r => !r.inPeriod).length,
+        selfVerifiedCount: frameworkRequests.filter(r => r.isSelfVerified).length,
+        automatedProofCount: frameworkRequests.filter(r => r.isAutomatedProof).length,
+        review: frameworkRequests.filter(r => r.rawStatus === 'collected').length,
+        open: frameworkRequests.filter(r => r.rawStatus === 'pending').length,
+        missingFiles: frameworkRequests.filter(r => !r.hasProof).length,
+        overdue: frameworkRequests.filter(r => r.overdue).length,
+    }), [frameworkRequests]);
+
+    const progress = stats.total > 0 ? Math.round((stats.backedAccepted / stats.total) * 100) : 0;
+
+    const getStatusBadge = (rawStatus: string) => (
+        <Badge variant="outline" className={cn("text-[11px] font-semibold border", evidenceStatusBadgeClass(rawStatus))}>
+            {evidenceStatusLabel(rawStatus)}
+        </Badge>
+    );
 
     return (
         <Layout>
-            <div className="flex flex-col h-[calc(100vh-64px)] w-full bg-slate-50/50 overflow-hidden">
+            <div className="flex flex-col h-[calc(100vh-64px)] w-full bg-background overflow-hidden">
 
-                {/* 1. Universal Header (Audit Context) - Professionally Redesigned */}
-                <header className="h-16 bg-white border-b flex items-center justify-between pl-4 pr-4 md:pl-20 md:pr-8 shrink-0 z-40 relative shadow-sm">
-                    <div className="flex items-center gap-6">
-                        <div className="flex items-center gap-3">
-                            <div className="bg-[#1C4D8D] h-9 w-9 rounded-lg flex items-center justify-center shadow-sm ring-1 ring-slate-900/5">
-                                <Shield className="h-5 w-5 text-emerald-400" />
+                {/* 1. Sleek Executive Header */}
+                <header className="bg-card border-b border-border px-6 py-4 shrink-0 z-30 shadow-xs">
+                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                        {/* Title & Standard Selector */}
+                        <div className="flex items-center gap-4">
+                            <div className="h-10 w-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0 border border-primary/20">
+                                <Shield className="h-5 w-5" />
                             </div>
                             <div>
-                                <h1 className="font-bold text-[#1C4D8D] leading-tight tracking-tight">AuditWorkspace™</h1>
-                                <div className="text-[10px] font-bold text-[#1C4D8D]/60 uppercase tracking-wider">Secure Clean Room</div>
+                                <div className="flex items-center gap-3 flex-wrap">
+                                    <h1 className="text-xl font-semibold tracking-tight text-foreground">{ui("auditPreparationHub")}</h1>
+                                    <div className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-sky-50 border border-sky-200 text-xs text-sky-800 shrink-0">
+                                        <span className="font-semibold whitespace-nowrap">Standard:</span>
+                                        <Select value={activeFramework} onValueChange={setActiveFramework}>
+                                            <SelectTrigger className="h-6 min-w-[110px] border-0 bg-transparent p-0 text-xs font-semibold text-sky-700 focus:ring-0 shadow-none whitespace-nowrap">
+                                                <SelectValue placeholder={ui("compliance:chrome.framework")} />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                <SelectItem value="all" className="text-xs font-semibold">All Standards</SelectItem>
+                                                {frameworkOptions.map((fwName) => (
+                                                    <SelectItem key={fwName} value={fwName} className="text-xs">
+                                                        {fwName}
+                                                    </SelectItem>
+                                                ))}
+                                                {frameworkOptions.length === 0 && (
+                                                    <SelectItem value="ISO 27001" className="text-xs">ISO 27001</SelectItem>
+                                                )}
+                                            </SelectContent>
+                                        </Select>
+                                    </div>
+                                </div>
+                                <p className="text-xs text-muted-foreground mt-0.5">
+                                    {ui("evidenceCollectionVerificationCleanRoomAndAuditorCommunication")}
+                                </p>
                             </div>
                         </div>
-                        <div className="h-8 w-px bg-slate-200" />
 
-                        {/* Framework Selector Dropdown */}
-                        <div className="flex items-center gap-2">
-                            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-tighter">Compliance Standard</span>
-                            <Select value={activeFramework} onValueChange={setActiveFramework}>
-                                <SelectTrigger className="w-[180px] h-9 bg-slate-50 border-slate-200 text-xs font-semibold text-slate-700">
-                                    <SelectValue placeholder="Select Framework" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {frameworksData?.map((fw: any) => (
-                                        <SelectItem key={fw.id} value={fw.id} className="text-xs">
-                                            {fw.name}
-                                        </SelectItem>
-                                    ))}
-                                    {(!frameworksData || frameworksData.length === 0) && (
-                                        <SelectItem value="ISO 27001" className="text-xs">ISO 27001</SelectItem>
-                                    )}
-                                </SelectContent>
-                            </Select>
-                        </div>
-                        <div className="flex flex-col justify-center">
-                            <div className="flex items-center gap-2">
-                                <span className="font-semibold text-sm text-slate-800">{activeFramework} Sync</span>
-                                <Badge variant="outline" className="text-[10px] h-5 px-1.5 font-normal bg-slate-50 text-slate-600 border-slate-200">FY2025</Badge>
+                        {/* Readiness Metric Pill & Header Actions */}
+                        <div className="flex items-center gap-2.5 flex-wrap">
+                            {/* Artifact-Backed Audit Readiness Pill */}
+                            <div
+                                className={cn(
+                                    "hidden sm:flex items-center gap-3 px-3.5 py-2 rounded-xl border",
+                                    stats.verifiedWithoutProof > 0 || progress < 80
+                                        ? "bg-amber-50/80 border-amber-200"
+                                        : "bg-emerald-50/70 border-emerald-200"
+                                )}
+                                title={
+                                    stats.verifiedWithoutProof > 0
+                                        ? `${stats.verifiedWithoutProof} verified item(s) have no file or automated proof attached.`
+                                        : `Artifact-backed verified readiness across ${stats.total} PBC requests.`
+                                }
+                            >
+                                <div className="text-right">
+                                    <div className={cn(
+                                        "text-[10px] font-semibold uppercase tracking-wider",
+                                        stats.verifiedWithoutProof > 0 || progress < 80 ? "text-amber-800" : "text-emerald-700"
+                                    )}>
+                                        Audit-Ready Proof
+                                    </div>
+                                    <div className={cn(
+                                        "text-xs font-bold tabular-nums",
+                                        stats.verifiedWithoutProof > 0 || progress < 80 ? "text-amber-950" : "text-emerald-950"
+                                    )}>
+                                        {progress}% Backed ({stats.backedAccepted}/{stats.total})
+                                    </div>
+                                </div>
+                                <div className={cn(
+                                    "w-16 h-2 rounded-full overflow-hidden",
+                                    stats.verifiedWithoutProof > 0 || progress < 80 ? "bg-amber-200/70" : "bg-emerald-100"
+                                )}>
+                                    <div
+                                        className={cn(
+                                            "h-full rounded-full transition-all duration-500",
+                                            stats.verifiedWithoutProof > 0 || progress < 80 ? "bg-amber-500" : "bg-emerald-500"
+                                        )}
+                                        style={{ width: `${progress}%` }}
+                                    />
+                                </div>
                             </div>
-                            <span className="text-xs text-slate-500">Client ID: #{clientId}</span>
+
+                            <PageGuide
+                                title={ui("auditPreparationHub")}
+                                description={ui("centralizedWorkspaceForAuditEvidenceCollectionAndAuditor")}
+                                rationale={ui("ensuresContinuousAuditReadinessWithVerifiedEvidenceArtifacts")}
+                                howToUse={[
+                                    { step: ui("initializePbc"), description: ui("syncTheStandardRequestListForYourActive") },
+                                    { step: ui("evidence:upload.title"), description: ui("attachDocumentsOrLinkAutomatedIntegrationsToFulfill") },
+                                    { step: ui("verifyAccept"), description: ui("markRequestsAsVerifiedSoTheyAreVisible") },
+                                    { step: ui("manageFindings"), description: ui("reviewObservationsAndCoordinateCorrectiveRemediation") }
+                                ]}
+                                integrations={[
+                                    { name: ui("globalVault"), description: ui("reuseVerifiedEvidenceAcrossMultipleFrameworks") },
+                                    { name: ui("auditorLinks"), description: ui("secureExternalCleanRoomInvitations") }
+                                ]}
+                            />
+
+                            {/* Export Audit Package Dropdown */}
+                            <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                    <Button
+                                        size="sm"
+                                        variant="outline"
+                                        className="h-9 gap-1.5 text-xs font-medium"
+                                        disabled={exportZipMutation.isLoading || exportPdfMutation.isLoading}
+                                    >
+                                        <FileArchive className="h-3.5 w-3.5 text-primary" />
+                                        <span>Export Pack</span>
+                                        <ChevronDown className="h-3 w-3 opacity-60" />
+                                    </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end" className="w-56">
+                                    <DropdownMenuItem onClick={handleExportAuditZip} className="text-xs gap-2 cursor-pointer">
+                                        <FileArchive className="h-3.5 w-3.5 text-primary" />
+                                        <div>
+                                            <div className="font-semibold">Full Audit Package (.zip)</div>
+                                            <div className="text-[10px] text-muted-foreground">PDF summary + CSV + JSON manifests</div>
+                                        </div>
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem onClick={handleExportAuditPdf} className="text-xs gap-2 cursor-pointer">
+                                        <Download className="h-3.5 w-3.5 text-emerald-600" />
+                                        <div>
+                                            <div className="font-semibold">Executive Summary (.pdf)</div>
+                                            <div className="text-[10px] text-muted-foreground">Board &amp; auditor readiness report</div>
+                                        </div>
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem onClick={handleExportPbcIndexCsv} className="text-xs gap-2 cursor-pointer">
+                                        <FileText className="h-3.5 w-3.5 text-indigo-600" />
+                                        <div>
+                                            <div className="font-semibold">Auditor PBC Master Index (.csv)</div>
+                                            <div className="text-[10px] text-muted-foreground">Control map, proof status, period &amp; SoD</div>
+                                        </div>
+                                    </DropdownMenuItem>
+                                </DropdownMenuContent>
+                            </DropdownMenu>
+
+                            {isAdmin && userRole !== 'auditor' && (
+                                <Button
+                                    size="sm"
+                                    variant={auditorPreview ? "default" : "outline"}
+                                    className="h-9 gap-1.5 text-xs font-medium"
+                                    onClick={toggleAuditorPreview}
+                                    title="Preview what external auditors see in the restricted Clean Room"
+                                >
+                                    <Eye className="h-3.5 w-3.5" />
+                                    <span>{auditorPreview ? "Exit Auditor View" : "Auditor View"}</span>
+                                </Button>
+                            )}
+
+                            <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-9 gap-2 text-xs font-medium"
+                                onClick={() => setCreateRequestOpen(true)}
+                            >
+                                <Plus className="h-3.5 w-3.5" />
+                                <span>{ui("addRequest")}</span>
+                            </Button>
+
+                            {isAdmin && (
+                                <Dialog open={inviteOpen} onOpenChange={setInviteOpen}>
+                                    <DialogTrigger asChild>
+                                        <Button size="sm" className="h-9 gap-2 text-xs font-medium bg-primary text-primary-foreground shadow-xs">
+                                            <Mail className="h-3.5 w-3.5" />
+                                            <span>{ui("inviteAuditor")}</span>
+                                        </Button>
+                                    </DialogTrigger>
+                                    <DialogContent className="sm:max-w-[500px]">
+                                        <DialogHeader>
+                                            <DialogTitle>{ui("inviteExternalAuditor")}</DialogTitle>
+                                            <DialogDescription>
+                                                {ui("sendASecureCleanRoomInvitationToAn")}
+                                            </DialogDescription>
+                                        </DialogHeader>
+                                        <div className="grid gap-4 py-3">
+                                            <div className="flex gap-2">
+                                                <Input
+                                                    id="email"
+                                                    value={inviteEmail}
+                                                    onChange={(e) => setInviteEmail(e.target.value)}
+                                                    placeholder="auditor@firm.com"
+                                                    className="h-9 text-xs"
+                                                />
+                                                <Button onClick={handleInvite} disabled={inviteMutation.isLoading || !inviteEmail} className="h-9 text-xs shrink-0">
+                                                    {inviteMutation.isLoading ? ui("sending") : ui("sendInvitation")}
+                                                </Button>
+                                            </div>
+
+                                            <Separator />
+
+                                            {/* Active & Pending Auditors List */}
+                                            <div className="space-y-2">
+                                                <div className="flex items-center justify-between">
+                                                    <span className="text-xs font-semibold text-foreground flex items-center gap-1.5">
+                                                        <Users className="h-3.5 w-3.5 text-muted-foreground" />
+                                                        Clean Room Access
+                                                    </span>
+                                                    <span className="text-[11px] text-muted-foreground">
+                                                        {(auditorsData?.active?.length || 0)} active · {(auditorsData?.pending?.length || 0)} pending
+                                                    </span>
+                                                </div>
+                                                <div className="max-h-44 overflow-y-auto divide-y divide-border rounded-lg border border-border">
+                                                    {(!auditorsData?.active?.length && !auditorsData?.pending?.length) ? (
+                                                        <div className="p-4 text-center text-xs text-muted-foreground">
+                                                            No external auditors have been invited yet.
+                                                        </div>
+                                                    ) : (
+                                                        <>
+                                                            {(auditorsData?.active || []).map((a: any) => (
+                                                                <div key={`active-${a.id}`} className="flex items-center justify-between px-3 py-2 text-xs">
+                                                                    <div className="min-w-0">
+                                                                        <div className="font-medium text-foreground truncate">{a.name || a.email}</div>
+                                                                        <div className="text-[11px] text-muted-foreground truncate">{a.email}</div>
+                                                                    </div>
+                                                                    <div className="flex items-center gap-2 shrink-0">
+                                                                        <Badge variant="outline" className="text-[10px] bg-emerald-50 text-emerald-700 border-emerald-200">Active</Badge>
+                                                                        <Button
+                                                                            variant="ghost"
+                                                                            size="sm"
+                                                                            className="h-6 px-2 text-[11px] text-rose-600 hover:text-rose-700 hover:bg-rose-50"
+                                                                            onClick={() => revokeAuditorMutation.mutate({ clientId, type: 'active', id: a.id })}
+                                                                        >
+                                                                            Revoke
+                                                                        </Button>
+                                                                    </div>
+                                                                </div>
+                                                            ))}
+                                                            {(auditorsData?.pending || []).map((inv: any) => (
+                                                                <div key={`pending-${inv.id}`} className="flex items-center justify-between px-3 py-2 text-xs">
+                                                                    <div className="min-w-0">
+                                                                        <div className="font-medium text-foreground truncate">{inv.email}</div>
+                                                                        <div className="text-[11px] text-muted-foreground">
+                                                                            Expires {inv.expiresAt ? new Date(inv.expiresAt).toLocaleDateString(accountDateLocale()) : 'in 7 days'}
+                                                                        </div>
+                                                                    </div>
+                                                                    <div className="flex items-center gap-2 shrink-0">
+                                                                        <Badge variant="outline" className="text-[10px] bg-amber-50 text-amber-700 border-amber-200">Pending</Badge>
+                                                                        <Button
+                                                                            variant="ghost"
+                                                                            size="sm"
+                                                                            className="h-6 px-2 text-[11px] text-rose-600 hover:text-rose-700 hover:bg-rose-50"
+                                                                            onClick={() => revokeAuditorMutation.mutate({ clientId, type: 'pending', id: inv.id })}
+                                                                        >
+                                                                            Cancel
+                                                                        </Button>
+                                                                    </div>
+                                                                </div>
+                                                            ))}
+                                                        </>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <DialogFooter>
+                                            <Button variant="outline" onClick={() => setInviteOpen(false)} className="h-8 text-xs">Close</Button>
+                                        </DialogFooter>
+                                    </DialogContent>
+                                </Dialog>
+                            )}
                         </div>
                     </div>
 
-                    {/* Readiness Header Progress */}
-                    {(() => {
-                        const total = displayRequests.length;
-                        const accepted = displayRequests.filter(r => r.status === 'Accepted').length;
-                        const score = total > 0 ? Math.round((accepted / total) * 100) : 0;
-                        return (
-                            <div className="flex items-center gap-6">
-                                <div className="flex items-center gap-3 pr-6 border-r border-slate-100">
-                                    <div className="text-right">
-                                        <div className="text-[10px] font-semibold uppercase text-slate-400 tracking-wider">Audit Status</div>
-                                        <div className="text-sm font-bold text-slate-700">{score}% Verified</div>
-                                    </div>
-                                    <div className="w-24 h-2 bg-slate-100 rounded-full overflow-hidden">
-                                        <div className="bg-emerald-500 h-full rounded-full transition-all duration-1000" style={{ width: `${score}%` }} />
-                                    </div>
-                                </div>
+                    {/* 2. Top Segmented Sub-Navigation Tabs */}
+                    <div className="flex items-center gap-2 mt-4 pt-3 border-t border-border/60">
+                        <button
+                            onClick={() => setActiveSection('pbc')}
+                            className={cn(
+                                "flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all",
+                                activeSection === 'pbc'
+                                    ? "bg-primary text-primary-foreground shadow-xs"
+                                    : "text-muted-foreground hover:text-foreground hover:bg-muted"
+                            )}
+                        >
+                            <FileText className="h-3.5 w-3.5" />
+                            <span>{ui("pbcEvidence")}</span>
+                            <Badge variant="secondary" className={cn("text-[10px] h-4.5 px-1.5", activeSection === 'pbc' ? "bg-primary-foreground/20 text-primary-foreground" : "bg-muted text-muted-foreground")}>
+                                {displayRequests.length}
+                            </Badge>
+                        </button>
 
-                                <PageGuide
-                                    title="Audit Hub"
-                                    description="Centralized workspace for audit evidence and external auditor collaboration."
-                                    rationale="Streamlines the audit process by providing a secure, auditable 'Clean Room' where auditors only see verified evidence."
-                                    howToUse={[
-                                        { step: "Initialize PBC", description: "Use the rotate icon in the sidebar to sync a standard request list." },
-                                        { step: "Collect Evidence", description: "Drag and drop files or link integrations to fulfill requests." },
-                                        { step: "Internal Review", description: "Set status to 'Verified' to make evidence visible to the auditor." },
-                                        { step: "Manage Findings", description: "Track auditor observations and link them to remediation tasks." }
-                                    ]}
-                                    integrations={[
-                                        { name: "Global Vault", description: "Sync existing evidence." },
-                                        { name: "Magic Links", description: "Secure external auditor access." }
-                                    ]}
+                        <button
+                            onClick={() => setActiveSection('overview')}
+                            className={cn(
+                                "flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all",
+                                activeSection === 'overview'
+                                    ? "bg-primary text-primary-foreground shadow-xs"
+                                    : "text-muted-foreground hover:text-foreground hover:bg-muted"
+                            )}
+                        >
+                            <LayoutDashboard className="h-3.5 w-3.5" />
+                            <span>{ui("executiveOverview")}</span>
+                        </button>
+
+                        <button
+                            onClick={() => setActiveSection('findings')}
+                            className={cn(
+                                "flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all",
+                                activeSection === 'findings'
+                                    ? "bg-primary text-primary-foreground shadow-xs"
+                                    : "text-muted-foreground hover:text-foreground hover:bg-muted"
+                            )}
+                        >
+                            <AlertCircle className="h-3.5 w-3.5" />
+                            <span>{ui("auditFindings")}</span>
+                            {findings && findings.length > 0 && (
+                                <Badge variant="secondary" className={cn("text-[10px] h-4.5 px-1.5", activeSection === 'findings' ? "bg-primary-foreground/20 text-primary-foreground" : "bg-red-500/10 text-red-600")}>
+                                    {findings.length}
+                                </Badge>
+                            )}
+                        </button>
+
+                        <button
+                            onClick={() => setActiveSection('sampling')}
+                            className={cn(
+                                "flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all",
+                                activeSection === 'sampling'
+                                    ? "bg-primary text-primary-foreground shadow-xs"
+                                    : "text-muted-foreground hover:text-foreground hover:bg-muted"
+                            )}
+                        >
+                            <FileText className="h-3.5 w-3.5" />
+                            <span>Sampling & PBC Queue</span>
+                        </button>
+
+                        <button
+                            onClick={() => setActiveSection('discussions')}
+                            className={cn(
+                                "flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all",
+                                activeSection === 'discussions'
+                                    ? "bg-primary text-primary-foreground shadow-xs"
+                                    : "text-muted-foreground hover:text-foreground hover:bg-muted"
+                            )}
+                        >
+                            <MessageSquare className="h-3.5 w-3.5" />
+                            <span>{ui("communications")}</span>
+                            {comments && comments.length > 0 && (
+                                <Badge variant="secondary" className={cn("text-[10px] h-4.5 px-1.5", activeSection === 'discussions' ? "bg-primary-foreground/20 text-primary-foreground" : "bg-muted text-muted-foreground")}>
+                                    {comments.length}
+                                </Badge>
+                            )}
+                        </button>
+
+                        {/* Audit Engagement Bar: Observation Window & Fieldwork Freeze */}
+                        <div className="ml-auto flex flex-wrap items-center gap-2 text-xs">
+                            <select
+                                aria-label="Audit Type"
+                                value={auditType}
+                                onChange={(e) => setAuditType(e.target.value)}
+                                className="h-7 rounded-md border border-slate-300 bg-white px-2 text-[11px] font-medium text-slate-700"
+                            >
+                                <option value="ISO 27001 Stage 1">ISO 27001 Stage 1</option>
+                                <option value="ISO 27001 Stage 2">ISO 27001 Stage 2</option>
+                                <option value="SOC 2 Type I">SOC 2 Type I</option>
+                                <option value="SOC 2 Type II">SOC 2 Type II</option>
+                                <option value="NIS2 / DORA">NIS2 / DORA</option>
+                                <option value="OWASP ASVS 5.0.0">OWASP ASVS 5.0.0</option>
+                            </select>
+                            <div className="hidden xl:flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2 h-7 text-[11px] text-slate-600">
+                                <span className="font-semibold text-slate-500">Window:</span>
+                                <DatePicker
+                                    value={periodStart}
+                                    onChange={(e) => setPeriodStart(e.target.value)}
+                                    className="border-0 shadow-none bg-transparent h-6 px-1 py-0 text-[11px] outline-none w-[122px] hover:border-0 focus-visible:ring-0"
                                 />
-
-                                {isAdmin && (
-                                    <Dialog open={inviteOpen} onOpenChange={setInviteOpen}>
-                                        <DialogTrigger asChild>
-                                            <Button variant="outline" size="sm" className="h-9 gap-2 bg-white border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-slate-900 font-medium">
-                                                <Mail className="h-4 w-4 text-slate-400" />
-                                                <span>Invite Auditor</span>
-                                            </Button>
-                                        </DialogTrigger>
-                                        <DialogContent className="sm:max-w-[425px]">
-                                            <DialogHeader>
-                                                <DialogTitle>Invite External Auditor</DialogTitle>
-                                                <DialogDescription>
-                                                    Send a secure link to an external auditor to review evidence for this client.
-                                                </DialogDescription>
-                                            </DialogHeader>
-                                            <div className="grid gap-4 py-4">
-                                                <div className="grid gap-2">
-                                                    <label htmlFor="email" className="text-sm font-medium">Auditor Email</label>
-                                                    <Input
-                                                        id="email"
-                                                        value={inviteEmail}
-                                                        onChange={(e) => setInviteEmail(e.target.value)}
-                                                        placeholder="auditor@firm.com"
-                                                    />
-                                                </div>
-                                            </div>
-                                            <DialogFooter>
-                                                <Button variant="outline" onClick={() => setInviteOpen(false)}>Cancel</Button>
-                                                <Button onClick={handleInvite} disabled={inviteMutation.isLoading}>
-                                                    {inviteMutation.isLoading ? "Sending..." : "Send Invitation"}
-                                                </Button>
-                                            </DialogFooter>
-                                        </DialogContent>
-                                    </Dialog>
-                                )}
+                                <span>→</span>
+                                <DatePicker
+                                    value={periodEnd}
+                                    onChange={(e) => setPeriodEnd(e.target.value)}
+                                    className="border-0 shadow-none bg-transparent h-6 px-1 py-0 text-[11px] outline-none w-[122px] hover:border-0 focus-visible:ring-0"
+                                />
                             </div>
-                        );
-                    })()}
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant={isPackFrozen ? "default" : "outline"}
+                                onClick={() => {
+                                    setIsPackFrozen((prev) => {
+                                        const next = !prev;
+                                        toast.info(
+                                            next
+                                                ? 'PBC Pack frozen (read-only) for external auditor fieldwork.'
+                                                : 'PBC Pack unlocked for evidence updates.'
+                                        );
+                                        return next;
+                                    });
+                                }}
+                                className={cn(
+                                    "h-7 text-[11px] gap-1 px-2.5",
+                                    isPackFrozen
+                                        ? "bg-indigo-700 hover:bg-indigo-800 text-white"
+                                        : "bg-white border-slate-300 text-slate-700"
+                                )}
+                            >
+                                <ShieldCheck className="h-3.5 w-3.5" />
+                                {isPackFrozen ? "Pack Frozen" : "Freeze Pack"}
+                            </Button>
+                        </div>
+                    </div>
                 </header>
 
-                {/* 2. Three-Pane Workspace */}
+                {/* 3. Main Workspace Container */}
                 <div className="flex-1 flex overflow-hidden">
-
-                    {/* PANE 1: Navigation Sidebar (240px) */}
-                    <nav className="w-64 bg-slate-50 border-r border-slate-200 flex flex-col shrink-0 relative z-30">
-                        <div className="p-6">
-                            <div className="flex items-center justify-between mb-4 pr-2">
-                                <div className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Workspace</div>
-                                <Button
-                                    variant="ghost"
-                                    size="icon"
-                                    className="h-6 w-6 hover:bg-slate-200 rounded-full"
-                                    onClick={() => setCreateRequestOpen(true)}
-                                    title="Add Manual Request"
-                                >
-                                    <Plus className="h-3.5 w-3.5 text-slate-500" />
-                                </Button>
+                    {activeSection === 'pbc' ? (
+                        <div className="flex-1 flex flex-col h-full overflow-hidden">
+                            <div className="px-4 pt-3 shrink-0">
+                                <OpenEvidenceRequests clientId={clientId} defaultCollapsed={true} />
                             </div>
+                            <div className="flex-1 flex min-h-0 overflow-hidden">
 
-                            {/* Sidebar Readiness Gauge */}
-                            {(() => {
-                                const total = displayRequests.length;
-                                const accepted = displayRequests.filter(r => r.status === 'Accepted').length;
-                                const score = total > 0 ? Math.round((accepted / total) * 100) : 0;
-
-                                const getPhase = (s: number) => {
-                                    if (s === 0) return "Not Started";
-                                    if (s < 30) return "Planning";
-                                    if (s < 70) return "Evidence Collection";
-                                    if (s < 100) return "Final Review";
-                                    return "Audit Ready";
-                                };
-
-                                return (
-                                    <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm mb-6 flex flex-col items-center text-center">
-                                        <CircularProgress
-                                            value={score}
-                                            size={72}
-                                            strokeWidth={6}
-                                            color="text-indigo-600"
-                                            className="mb-3"
-                                        />
-                                        <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Audit Readiness</div>
-                                        <div className="text-sm font-extrabold text-slate-900 mb-1">{getPhase(score)}</div>
-                                        <div className="text-[10px] text-slate-500 font-medium">
-                                            {accepted} / {total} Verified
+                            {/* Left Column: Request List (360px) */}
+                            <aside className="w-[360px] border-r border-border bg-card flex flex-col shrink-0 overflow-hidden">
+                                {/* Search & Filter Toolbar */}
+                                <div className="p-3.5 border-b border-border space-y-2.5 bg-card shrink-0">
+                                    <div className="flex items-center justify-between">
+                                        <span className="text-xs font-bold text-foreground uppercase tracking-wider">{ui("requests")}{displayRequests.length})</span>
+                                        <div className="flex items-center gap-1">
+                                            {displayRequests.length > 0 && (
+                                                <Button
+                                                    variant="ghost"
+                                                    size="sm"
+                                                    className="h-6 px-2 text-[11px] text-muted-foreground hover:text-foreground"
+                                                    onClick={() => {
+                                                        if (selectedIds.length === displayRequests.length) {
+                                                            setSelectedIds([]);
+                                                        } else {
+                                                            setSelectedIds(displayRequests.map((r) => r.dbId));
+                                                        }
+                                                    }}
+                                                >
+                                                    {selectedIds.length === displayRequests.length ? 'Unselect' : 'Select All'}
+                                                </Button>
+                                            )}
+                                            <Button
+                                                variant="ghost"
+                                                size="icon"
+                                                className="h-7 w-7 text-muted-foreground hover:text-foreground"
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    handleInitialize();
+                                                }}
+                                                disabled={initializeMutation.isLoading}
+                                                title={ui("syncStandardRequests")}
+                                            >
+                                                <RotateCw className={cn("h-3.5 w-3.5", initializeMutation.isLoading && "animate-spin")} />
+                                            </Button>
                                         </div>
                                     </div>
-                                );
-                            })()}
-
-                            <div className="space-y-1">
-                                <NavButton
-                                    active={activeSection === 'overview'}
-                                    onClick={() => setActiveSection('overview')}
-                                    icon={LayoutDashboard}
-                                    label="Overview"
-                                />
-                                <NavButton
-                                    active={activeSection === 'pbc'}
-                                    onClick={() => setActiveSection('pbc')}
-                                    icon={CheckCircle2}
-                                    label="PBC Inbox"
-                                    count={displayRequests.length}
-                                />
-                                <NavButton
-                                    active={activeSection === 'findings'}
-                                    onClick={() => setActiveSection('findings')}
-                                    icon={AlertCircle}
-                                    label="Findings"
-                                    count={findings?.length ?? 0}
-                                />
-                                <NavButton
-                                    active={activeSection === 'discussions'}
-                                    onClick={() => setActiveSection('discussions')}
-                                    icon={MessageSquare}
-                                    label="Discussions"
-                                    count={comments?.length || 0}
-                                />
-                            </div>
-                        </div>
-
-                        {/* Auditor Branding/Contact */}
-                        <div className="mt-auto p-4 border-t border-slate-200">
-                            {activeAudit ? (
-                                <div className="flex items-center gap-3 p-3 bg-white rounded-lg border border-slate-200 shadow-sm">
-                                    <Avatar className="h-9 w-9 border-2 border-slate-50 bg-slate-100">
-                                        <AvatarFallback className="text-xs font-bold text-slate-600">
-                                            {getInitials(activeAudit.auditorName || "Unknown")}
-                                        </AvatarFallback>
-                                    </Avatar>
-                                    <div className="min-w-0">
-                                        <div className="text-xs font-bold text-slate-900 truncate">{activeAudit.auditorName || "Auditor Assigned"}</div>
-                                        <div className="text-[10px] text-slate-500 truncate">{activeAudit.auditFirm || "External Audit"}</div>
-                                    </div>
-                                </div>
-                            ) : isAdmin ? (
-                                <button
-                                    onClick={() => setInviteOpen(true)}
-                                    className="w-full flex items-center gap-3 p-3 bg-amber-50 rounded-lg border border-dashed border-amber-300 text-left hover:bg-amber-100 transition-colors group"
-                                >
-                                    <div className="h-8 w-8 rounded-full bg-amber-100 flex items-center justify-center shrink-0 border border-amber-200">
-                                        <Mail className="h-3.5 w-3.5 text-amber-600" />
-                                    </div>
-                                    <div className="min-w-0">
-                                        <div className="text-xs font-bold text-amber-800">Invite Auditor</div>
-                                        <div className="text-[10px] text-amber-600">No auditor assigned yet</div>
-                                    </div>
-                                    <ArrowRight className="h-3.5 w-3.5 text-amber-400 ml-auto group-hover:translate-x-0.5 transition-transform" />
-                                </button>
-                            ) : null}
-                        </div>
-
-                    </nav>
-
-                    {activeSection === 'pbc' && (
-                        <div className="w-96 bg-white border-r border-slate-200 flex flex-col shrink-0 z-20 shadow-sm h-full max-h-full overflow-hidden">
-
-                            {/* Inbox Toolbar */}
-                            <div className="p-4 border-b border-slate-100 space-y-3 bg-white/50 backdrop-blur-sm sticky top-0">
-                                <div className="flex items-center justify-between">
-                                    <h2 className="font-bold text-slate-800 text-sm tracking-tight">Evidence Requests</h2>
-                                    <div className="flex items-center gap-2">
-                                        <Button
-                                            variant="ghost"
-                                            size="icon"
-                                            className="h-5 w-5 text-slate-400 hover:text-indigo-600"
-                                            onClick={(e) => {
-                                                e.stopPropagation();
-                                                handleInitialize();
-                                            }}
-                                            disabled={initializeMutation.isLoading}
-                                            title="Sync Standard Requests"
-                                        >
-                                            <RotateCw className={cn("h-3 w-3", initializeMutation.isLoading && "animate-spin")} />
-                                        </Button>
-                                        <Badge variant="secondary" className="bg-slate-100 text-slate-600 border-0 text-[10px] h-5">{displayRequests.length}</Badge>
-                                    </div>
-                                </div>
-                                <div className="flex gap-2">
-                                    <div className="relative flex-1">
-                                        <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400" />
-                                        <Input
-                                            placeholder="Search by ID or title..."
-                                            className="pl-8 bg-slate-50 border-slate-200 h-9 text-xs focus-visible:ring-indigo-500"
-                                        />
-                                    </div>
-                                    <Select value={filterStatus} onValueChange={setFilterStatus}>
-                                        <SelectTrigger className="w-[110px] h-9 text-xs bg-white border-slate-200">
-                                            <div className="flex items-center gap-2">
-                                                <Filter className="h-3 w-3 text-slate-400" />
+                                    <div className="flex gap-2">
+                                        <div className="relative flex-1">
+                                            <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
+                                            <Input
+                                                value={searchQuery}
+                                                onChange={(e) => setSearchQuery(e.target.value)}
+                                                placeholder={ui("searchRequests")}
+                                                className="pl-8 pr-7 h-8 text-xs bg-muted/50 border-border"
+                                            />
+                                            {searchQuery && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setSearchQuery('')}
+                                                    className="absolute right-2 top-2 text-muted-foreground hover:text-foreground"
+                                                    aria-label="Clear search"
+                                                >
+                                                    <X className="h-3.5 w-3.5" />
+                                                </button>
+                                            )}
+                                        </div>
+                                        <Select value={filterStatus} onValueChange={setFilterStatus}>
+                                            <SelectTrigger className="w-[125px] h-8 text-xs bg-muted/50 border-border">
                                                 <SelectValue />
-                                            </div>
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            <SelectItem value="all">All Status</SelectItem>
-                                            <SelectItem value="Open">Open</SelectItem>
-                                            <SelectItem value="In Review">In Review</SelectItem>
-                                            <SelectItem value="Accepted">Accepted</SelectItem>
-                                        </SelectContent>
-                                    </Select>
-                                </div>
-                            </div>
-                            <OpenEvidenceRequests clientId={clientId} />
-                            <div className="flex-1 bg-slate-50/30 overflow-y-auto min-h-0">
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                <SelectItem value="all" className="text-xs">{ui("allStatuses")}</SelectItem>
+                                                {EVIDENCE_STATUSES.map((status) => (
+                                                    <SelectItem key={status} value={evidenceStatusLabel(status)} className="text-xs">
+                                                        {evidenceStatusLabel(status)}
+                                                    </SelectItem>
+                                                ))}
+                                            </SelectContent>
+                                        </Select>
+                                    </div>
 
-
-                                {isEvidenceLoading ? (
-                                    <div className="p-4 space-y-3">
-                                        {[1, 2, 3, 4, 5].map(i => (
-                                            <div key={i} className="h-16 bg-white border border-slate-100 rounded-lg animate-pulse" />
+                                    {/* Quick Filter Chips */}
+                                    <div className="flex flex-wrap gap-1.5 pt-0.5">
+                                        {([
+                                            { id: 'all', label: 'All', count: stats.total },
+                                            { id: 'missing_files', label: 'No Files', count: stats.missingFiles },
+                                            { id: 'review', label: 'Review', count: stats.review },
+                                            { id: 'overdue', label: 'Overdue', count: stats.overdue },
+                                            { id: 'verified', label: 'Verified', count: stats.accepted },
+                                        ] as const).map((chip) => (
+                                            <button
+                                                key={chip.id}
+                                                type="button"
+                                                onClick={() => setQuickFilter(chip.id)}
+                                                className={cn(
+                                                    "inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border transition-colors",
+                                                    quickFilter === chip.id
+                                                        ? "bg-primary text-primary-foreground border-primary"
+                                                        : chip.id === 'overdue' && chip.count > 0
+                                                            ? "bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100"
+                                                            : "bg-muted/50 text-muted-foreground border-border hover:text-foreground"
+                                                )}
+                                            >
+                                                <span>{chip.label}</span>
+                                                <span className="opacity-75 tabular-nums">{chip.count}</span>
+                                            </button>
                                         ))}
                                     </div>
-                                ) : (
-                                    <div className="divide-y divide-slate-100">
-                                        {displayRequests.length === 0 ? (
-                                            <div className="p-8 text-center bg-slate-50/50 rounded-xl m-4 border border-slate-100">
-                                                <div className="bg-white h-12 w-12 rounded-full flex items-center justify-center mx-auto mb-4 shadow-sm ring-1 ring-slate-900/5">
-                                                    <Shield className="h-6 w-6 text-indigo-500" />
-                                                </div>
-                                                <h3 className="text-sm font-bold text-slate-900 mb-1">Standard Not Initialized</h3>
-                                                <p className="text-xs text-slate-500 mb-6 max-w-[200px] mx-auto leading-relaxed">
-                                                    No requests found for <span className="font-semibold text-slate-700">{activeFramework}</span>. Would you like to populate the standard request list?
-                                                </p>
+
+                                    {/* Bulk Action Bar */}
+                                    {selectedIds.length > 0 && (
+                                        <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-primary/10 border border-primary/20 text-xs">
+                                            <span className="font-semibold text-primary text-[11px]">{selectedIds.length} selected</span>
+                                            <div className="flex items-center gap-1">
                                                 <Button
                                                     size="sm"
-                                                    variant="default"
-                                                    className="w-full bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm ring-1 ring-slate-900/10 gap-2 h-9"
+                                                    className="h-6 px-2 text-[10px] bg-emerald-600 hover:bg-emerald-700 text-white"
+                                                    disabled={isBulkUpdating}
+                                                    onClick={() => handleBulkStatus('verified')}
+                                                >
+                                                    Verify
+                                                </Button>
+                                                <Button
+                                                    size="sm"
+                                                    variant="outline"
+                                                    className="h-6 px-2 text-[10px] border-rose-200 text-rose-600 hover:bg-rose-50"
+                                                    disabled={isBulkUpdating}
+                                                    onClick={() => handleBulkStatus('rejected')}
+                                                >
+                                                    Return
+                                                </Button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setSelectedIds([])}
+                                                    className="p-0.5 text-muted-foreground hover:text-foreground"
+                                                    title="Clear selection"
+                                                >
+                                                    <X className="h-3.5 w-3.5" />
+                                                </button>
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
+
+                                {/* Requests Scroll Area */}
+                                <div className="flex-1 overflow-y-auto divide-y divide-border/60">
+                                    {isEvidenceLoading ? (
+                                        <div className="p-3 space-y-2.5">
+                                            {[1, 2, 3, 4, 5].map(i => (
+                                                <div key={i} className="h-16 bg-muted/40 rounded-lg animate-pulse" />
+                                            ))}
+                                        </div>
+                                    ) : displayRequests.length === 0 ? (
+                                        <div className="p-6 text-center text-muted-foreground">
+                                            <div className="h-10 w-10 rounded-full bg-muted flex items-center justify-center mx-auto mb-3">
+                                                <FileText className="h-5 w-5 text-muted-foreground" />
+                                            </div>
+                                            <p className="text-xs font-semibold text-foreground">{ui("noRequestsFound")}</p>
+                                            <p className="text-[11px] text-muted-foreground mt-1 mb-4">
+                                                {searchQuery
+                                                    ? `No requests match "${searchQuery}".`
+                                                    : `${ui("noRequestsFor")} ${activeFramework === 'all' ? 'this workspace' : activeFramework}.`}
+                                            </p>
+                                            {searchQuery || quickFilter !== 'all' || filterStatus !== 'all' ? (
+                                                <Button
+                                                    size="sm"
+                                                    variant="outline"
+                                                    className="h-8 text-xs w-full"
+                                                    onClick={() => {
+                                                        setSearchQuery('');
+                                                        setQuickFilter('all');
+                                                        setFilterStatus('all');
+                                                    }}
+                                                >
+                                                    Clear Filters
+                                                </Button>
+                                            ) : (
+                                                <Button
+                                                    size="sm"
+                                                    variant="outline"
+                                                    className="h-8 text-xs w-full"
                                                     onClick={handleInitialize}
                                                     disabled={initializeMutation.isLoading}
                                                 >
-                                                    {initializeMutation.isLoading ? (
-                                                        <>
-                                                            <RotateCw className="h-3.5 w-3.5 animate-spin" />
-                                                            <span>Initializing...</span>
-                                                        </>
-                                                    ) : (
-                                                        <>
-                                                            <CheckCircle2 className="h-3.5 w-3.5" />
-                                                            <span>Initialize {activeFramework}</span>
-                                                        </>
-                                                    )}
+                                                    {initializeMutation.isLoading ? ui("initializing") : ui("initialize2", { activeFramework: activeFramework === 'all' ? 'ISO 27001' : activeFramework })}
                                                 </Button>
-                                                <p className="text-[10px] text-slate-400 mt-4 italic">
-                                                    This will import verified seed requests for this standard.
-                                                </p>
-                                            </div>
-                                        ) : (
-                                            displayRequests.map(req => (
+                                            )}
+                                        </div>
+                                    ) : (
+                                        displayRequests.map(req => {
+                                            const isSelected = selectedRequest?.dbId === req.dbId;
+                                            const isChecked = selectedIds.includes(req.dbId);
+                                            return (
                                                 <div
-                                                    key={req.id}
+                                                    key={req.dbId}
                                                     onClick={() => setSelectedRequest(req)}
                                                     className={cn(
-                                                        "group px-4 py-3 cursor-pointer border-b border-slate-100 transition-colors relative",
-                                                        selectedRequest?.id === req.id
-                                                            ? "bg-white shadow-sm z-10"
-                                                            : "bg-white/50 hover:bg-white"
+                                                        "p-3 cursor-pointer transition-all border-l-3 group",
+                                                        isSelected
+                                                            ? "bg-primary/5 border-l-primary text-foreground"
+                                                            : "border-l-transparent hover:bg-muted/40 text-foreground"
                                                     )}
                                                 >
-                                                    {selectedRequest?.id === req.id && (
-                                                        <div className="absolute left-0 top-0 bottom-0 w-[4px] bg-indigo-600" />
-                                                    )}
-
-                                                    <div className="flex justify-between items-baseline mb-1">
-                                                        <div className="flex items-center gap-2 overflow-hidden">
-                                                            <span className={cn(
-                                                                "font-medium text-xs truncate max-w-[120px]",
-                                                                selectedRequest?.id === req.id ? "text-indigo-700" : "text-slate-900"
-                                                            )}>
-                                                                {req.id}
+                                                    <div className="flex items-center justify-between mb-1 gap-2">
+                                                        <div className="flex items-center gap-2 min-w-0">
+                                                            <input
+                                                                type="checkbox"
+                                                                checked={isChecked}
+                                                                onClick={(e) => toggleSelectId(e, req.dbId)}
+                                                                onChange={() => {}}
+                                                                aria-label={`Select ${req.control}`}
+                                                                className="h-3.5 w-3.5 rounded border-border accent-primary cursor-pointer shrink-0"
+                                                            />
+                                                            <span className={cn("text-[11px] font-mono font-semibold truncate", isSelected ? "text-primary" : "text-muted-foreground")}>
+                                                                {req.control || req.id}
                                                             </span>
-                                                            {!req.status || req.status === 'pending' || req.status === 'Open' ? (
-                                                                <span className="h-2 w-2 rounded-full bg-indigo-600 shrink-0" title="Unread" />
-                                                            ) : null}
                                                         </div>
-                                                        <div className="flex items-center gap-2 shrink-0">
-                                                            <span className={cn(
-                                                                "text-[10px] whitespace-nowrap",
-                                                                selectedRequest?.id === req.id ? "text-indigo-600/80" : "text-slate-400 group-hover:text-slate-500"
-                                                            )}>
-                                                                {req.dueDate && new Date(req.dueDate).getFullYear() > 1970
-                                                                    ? new Date(req.dueDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
-                                                                    : ''}
-                                                            </span>
+                                                        <div className="flex items-center gap-1 shrink-0">
+                                                            {getStatusBadge(req.rawStatus)}
                                                             <button
-                                                                className="opacity-0 group-hover:opacity-100 transition-opacity p-1 text-slate-400 hover:text-red-500"
+                                                                className="opacity-0 group-hover:opacity-100 transition-opacity p-1 text-muted-foreground hover:text-destructive"
                                                                 onClick={(e) => confirmDelete(e, req)}
-                                                                title="Delete"
+                                                                title={ui("deleteRequest")}
                                                             >
                                                                 <Trash2 className="h-3 w-3" />
                                                             </button>
                                                         </div>
                                                     </div>
 
-                                                    <div className={cn(
-                                                        "text-sm mb-1 leading-tight truncate pr-2",
-                                                        selectedRequest?.id === req.id ? "font-bold text-slate-900" : "font-medium text-slate-700 group-hover:text-slate-900"
-                                                    )}>
+                                                    <div className={cn("text-xs font-semibold leading-snug line-clamp-1 mb-1 pl-5", isSelected ? "text-foreground" : "text-foreground/90")}>
                                                         {req.title}
                                                     </div>
 
-                                                    <div className="text-xs text-slate-500 line-clamp-1 mb-2.5 pr-4">
-                                                        <span className="text-slate-400 mr-1">{req.control || req.framework || "General"} ·</span>
-                                                        {req.description
-                                                            ? <span>{req.description}</span>
-                                                            : <span className="italic text-slate-300">No description</span>}
-                                                    </div>
-
-                                                    <div className="flex items-center justify-between">
-                                                        <div className="flex items-center gap-1.5">
-                                                            <div className={cn(
-                                                                "h-1.5 w-1.5 rounded-full",
-                                                                req.status === 'Accepted' ? 'bg-emerald-500' :
-                                                                    req.status === 'In Review' ? 'bg-amber-400' :
-                                                                        req.status === 'Returned' ? 'bg-rose-500' : 'bg-slate-300'
-                                                            )} />
-                                                            <span className={cn(
-                                                                "text-[10px] font-medium",
-                                                                req.status === 'Accepted' ? 'text-emerald-600' :
-                                                                    req.status === 'In Review' ? 'text-amber-600' :
-                                                                        req.status === 'Returned' ? 'text-rose-600' : 'text-slate-400'
-                                                            )}>{req.status}</span>
-                                                        </div>
-                                                        <div className="flex items-center gap-3 text-[10px] text-slate-400">
-                                                            <div className={cn(
-                                                                "flex items-center gap-1",
-                                                                req.evidence > 0 ? 'text-indigo-500' : 'text-slate-300'
-                                                            )}>
+                                                    <div className="flex items-center justify-between text-[11px] text-muted-foreground pt-1 pl-5">
+                                                        <div className="flex items-center gap-2.5">
+                                                            <span className="inline-flex items-center gap-1">
                                                                 <FileText className="h-3 w-3" />
-                                                                <span>{req.evidence}</span>
-                                                            </div>
+                                                                <span>{req.evidence} {req.evidence === 1 ? 'file' : 'files'}</span>
+                                                            </span>
                                                             {req.comments > 0 && (
-                                                                <div className="flex items-center gap-1 text-slate-400">
+                                                                <span className="inline-flex items-center gap-1 text-sky-600">
                                                                     <MessageSquare className="h-3 w-3" />
                                                                     <span>{req.comments}</span>
-                                                                </div>
+                                                                </span>
                                                             )}
                                                         </div>
+                                                        {req.dueDate && new Date(req.dueDate).getFullYear() > 1970 && (
+                                                            <span className={cn("text-[10px] font-medium", req.overdue && "text-rose-600 font-semibold")}>
+                                                                {req.overdue ? 'Overdue · ' : `${ui("due3")} `}
+                                                                {new Date(req.dueDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
+                                                            </span>
+                                                        )}
                                                     </div>
                                                 </div>
-                                            ))
-                                        )}
-                                    </div>
-                                )}
-                            </div>
-
-
-                        </div>
-                    )}
-
-                    {/* PANE 3: Workspace / Detail / Overview */}
-                    <div className="flex-1 bg-slate-50/30 flex flex-col h-full min-w-0 overflow-auto">
-                        {activeSection === 'pbc' ? (
-                            selectedRequest ? (
-                                <>
-                                    {/* Workspace Header - Redesigned */}
-                                    <div className="bg-white border-b border-slate-200 px-8 py-6 flex items-start justify-between shrink-0 sticky top-0 z-30 shadow-sm">
-                                        <div className="max-w-2xl">
-                                            <div className="flex items-center gap-3 mb-3">
-                                                <Badge variant="outline" className="bg-slate-50 text-slate-700 border-slate-200 font-mono tracking-tight text-[11px]">
-                                                    {selectedRequest.control}
-                                                </Badge>
-                                                {selectedRequest.dueDate && new Date(selectedRequest.dueDate).getFullYear() > 1970 && (
-                                                    <span className="text-slate-400 text-xs font-medium uppercase tracking-wider">
-                                                        Due {new Date(selectedRequest.dueDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
-                                                    </span>
-                                                )}
-                                            </div>
-                                            <h1 className="text-xl font-bold text-slate-900 mb-3 leading-tight">{selectedRequest.title}</h1>
-                                            <p className="text-slate-600 text-sm leading-relaxed max-w-xl">
-                                                {selectedRequest.description || "Please provide evidence demonstrating compliance with this control requirement. Ensure all documents are recent (within last 12 months) and approved by management."}
-                                            </p>
-                                        </div>
-                                        <div className="flex flex-col items-end gap-3">
-                                            {/* Status Badge - Big */}
-                                            <Badge variant="outline" className={cn("px-3 py-1 text-xs font-semibold uppercase tracking-wider border", getStatusColor(selectedRequest.status))}>
-                                                {selectedRequest.status}
-                                            </Badge>
-
-                                            {/* Primary Actions - Moved to Header */}
-                                            {selectedRequest.status !== 'Accepted' && (
-                                                <div className="flex gap-2 mt-2">
-                                                    <Button variant="outline" size="sm" className="h-8 border-rose-200 text-rose-700 hover:bg-rose-50 hover:text-rose-800 hover:border-rose-300 gap-2 font-medium" onClick={() => handleStatusUpdate('rejected')} disabled={updateStatusMutation.isLoading}>
-                                                        <AlertCircle className="h-3.5 w-3.5" /> Return
-                                                    </Button>
-                                                    <Button size="sm" className="h-8 bg-emerald-600 hover:bg-emerald-700 text-white gap-2 font-medium shadow-sm" onClick={() => handleStatusUpdate('verified')} disabled={updateStatusMutation.isLoading}>
-                                                        <CheckCircle2 className="h-3.5 w-3.5" /> Verify & Accept
-                                                    </Button>
-                                                </div>
-                                            )}
-                                        </div>
-                                    </div>
-
-                                    {/* Workspace Content Tabs */}
-                                    <Tabs defaultValue="evidence" className="flex-1 flex flex-col min-h-0">
-                                        <div className="bg-white border-b px-8 sticky top-[calc(theme(spacing.24)+theme(spacing.10))] z-20">
-                                            <TabsList className="bg-transparent h-12 w-full justify-start p-0 space-x-8">
-                                                <TabsTrigger value="evidence" className="h-12 rounded-none border-b-2 border-transparent data-[state=active]:border-indigo-600 data-[state=active]:text-indigo-600 data-[state=active]:bg-transparent data-[state=active]:shadow-none px-0 font-medium text-slate-500 hover:text-slate-700">Evidence Files</TabsTrigger>
-                                                <TabsTrigger value="activity" className="h-12 rounded-none border-b-2 border-transparent data-[state=active]:border-indigo-600 data-[state=active]:text-indigo-600 data-[state=active]:bg-transparent data-[state=active]:shadow-none px-0 font-medium text-slate-500 hover:text-slate-700">Activity & Discussion</TabsTrigger>
-                                                <TabsTrigger value="audit-log" className="h-12 rounded-none border-b-2 border-transparent data-[state=active]:border-indigo-600 data-[state=active]:text-indigo-600 data-[state=active]:bg-transparent data-[state=active]:shadow-none px-0 font-medium text-slate-500 hover:text-slate-700">Audit Log</TabsTrigger>
-                                            </TabsList>
-                                        </div>
-
-                                        <div className="flex-1 overflow-auto bg-slate-50/50">
-                                            <TabsContent value="evidence" className="m-0 p-8 max-w-5xl mx-auto w-full focus-visible:ring-0 outline-none">
-
-                                                {/* Evidence Toolbar */}
-                                                <div className="flex justify-between items-center mb-6">
-                                                    <div>
-                                                        <h3 className="text-lg font-semibold text-slate-900">Evidence Documentation</h3>
-                                                        <p className="text-xs text-slate-400 mt-0.5">{evidenceFiles?.length || 0} file{(evidenceFiles?.length || 0) !== 1 ? 's' : ''} attached</p>
-                                                    </div>
-                                                    <div className="flex gap-2 items-center">
-                                                        <Slot
-                                                            name={SlotNames.EVIDENCE_TOOLBAR_ACTIONS}
-                                                            props={{
-                                                                evidenceId: selectedRequest.original.id,
-                                                                controlName: selectedRequest.control,
-                                                                controlDescription: selectedRequest.description || (selectedRequest as any).evidenceDescription || "No description provided"
-                                                            }}
-                                                        />
-
-                                                        {/* Consolidated Add Evidence dropdown */}
-                                                        <DropdownMenu>
-                                                            <DropdownMenuTrigger asChild>
-                                                                <Button size="sm" className="gap-2 bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm">
-                                                                    <Plus className="h-4 w-4" />
-                                                                    Add Evidence
-                                                                </Button>
-                                                            </DropdownMenuTrigger>
-                                                            <DropdownMenuContent align="end" className="w-52">
-                                                                <DropdownMenuItem
-                                                                    className="gap-2 cursor-pointer"
-                                                                    onClick={() => document.getElementById('audit-hub-upload-input')?.click()}
-                                                                >
-                                                                    <Upload className="h-4 w-4 text-slate-500" />
-                                                                    Upload File
-                                                                </DropdownMenuItem>
-                                                                <DropdownMenuItem
-                                                                    className="gap-2 cursor-pointer"
-                                                                    onClick={() => setLibraryOpen(true)}
-                                                                >
-                                                                    <Search className="h-4 w-4 text-slate-500" />
-                                                                    Select from Library
-                                                                </DropdownMenuItem>
-                                                                <DropdownMenuItem
-                                                                    className="gap-2 cursor-pointer"
-                                                                    onClick={() => setLinkOpen(true)}
-                                                                >
-                                                                    <MoreHorizontal className="h-4 w-4 text-slate-500" />
-                                                                    Link Integration
-                                                                </DropdownMenuItem>
-                                                            </DropdownMenuContent>
-                                                        </DropdownMenu>
-
-                                                        <input
-                                                            id="audit-hub-upload-input"
-                                                            type="file"
-                                                            className="hidden"
-                                                            onChange={handleFileSelect}
-                                                            multiple
-                                                        />
-                                                    </div>
-                                                </div>
-
-                                                {selectedRequest.evidence === 0 && !evidenceFiles?.length ? (
-                                                    <div className="p-6">
-                                                        <Suspense fallback={<div className="p-8 text-center text-slate-400">Loading uploader...</div>}>
-                                                            <EvidenceFileUpload
-                                                                evidenceId={selectedRequest.original.id}
-                                                                clientId={clientId}
-                                                            />
-                                                        </Suspense>
-                                                    </div>
-                                                ) : (
-                                                    <Card className="border-slate-200 shadow-sm overflow-hidden">
-                                                        <Table>
-                                                            <TableHeader className="bg-slate-50/50">
-                                                                <TableRow className="hover:bg-transparent border-slate-100">
-                                                                    <TableHead className="w-[40%] text-xs font-semibold text-slate-500 uppercase tracking-wider h-10">Filename / Resource</TableHead>
-                                                                    <TableHead className="w-[20%] text-xs font-semibold text-slate-500 uppercase tracking-wider h-10">Date Uploaded</TableHead>
-                                                                    <TableHead className="w-[15%] text-xs font-semibold text-slate-500 uppercase tracking-wider h-10">Type</TableHead>
-                                                                    <TableHead className="w-[15%] text-xs font-semibold text-slate-500 uppercase tracking-wider h-10">Validation</TableHead>
-                                                                    <TableHead className="w-[10%] text-right text-xs font-semibold text-slate-500 uppercase tracking-wider h-10">Action</TableHead>
-                                                                </TableRow>
-                                                            </TableHeader>
-                                                            <TableBody>
-                                                                {isFilesLoading ? (
-                                                                    <TableRow>
-                                                                        <TableCell colSpan={5} className="h-24 text-center text-slate-400">Loading evidence...</TableCell>
-                                                                    </TableRow>
-                                                                ) : (
-                                                                    evidenceFiles?.map((file: any) => (
-                                                                        <TableRow key={file.id} className="hover:bg-slate-50/50 group border-slate-100 transition-colors">
-                                                                            <TableCell className="font-medium text-slate-700 py-3">
-                                                                                <div className="flex items-center gap-3">
-                                                                                    <div className="h-8 w-8 bg-indigo-50 rounded flex items-center justify-center shrink-0 border border-indigo-100 text-indigo-600">
-                                                                                        {file.fileUrl ? <FileText className="h-4 w-4" /> : <MoreHorizontal className="h-4 w-4" />}
-                                                                                    </div>
-                                                                                    <button
-                                                                                        className="truncate max-w-[240px] hover:text-indigo-600 hover:underline text-left transition-colors"
-                                                                                        title={`Open ${file.filename}`}
-                                                                                        onClick={() => file.fileUrl && window.open(file.fileUrl, '_blank')}
-                                                                                    >
-                                                                                        {file.filename}
-                                                                                    </button>
-                                                                                </div>
-                                                                            </TableCell>
-                                                                            <TableCell className="text-slate-500 text-xs">{new Date(file.createdAt).toLocaleDateString()} {new Date(file.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</TableCell>
-                                                                            <TableCell className="text-slate-500 text-xs font-mono">{file.contentType || 'Integration'}</TableCell>
-                                                                            <TableCell>
-                                                                                <div className="inline-flex items-center gap-1.5 px-2 py-1 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-medium border border-emerald-100">
-                                                                                    <div className="w-1.5 h-1.5 rounded-full bg-emerald-500" /> Safe
-                                                                                </div>
-                                                                            </TableCell>
-                                                                            <TableCell className="text-right">
-                                                                                {file.fileUrl && (
-                                                                                    <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50" onClick={() => window.open(file.fileUrl, '_blank')}>
-                                                                                        <Download className="h-4 w-4" />
-                                                                                    </Button>
-                                                                                )}
-                                                                                <Button
-                                                                                    variant="ghost"
-                                                                                    size="sm"
-                                                                                    className="h-8 w-8 p-0 text-slate-400 hover:text-red-600 hover:bg-red-50"
-                                                                                    onClick={() => setFileToDelete(file)}
-                                                                                    disabled={fileDeleteMutation.isLoading}
-                                                                                >
-                                                                                    {fileDeleteMutation.isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
-                                                                                </Button>
-                                                                            </TableCell>
-                                                                        </TableRow>
-                                                                    ))
-                                                                )}
-                                                                {/* Also show linked integrations if stored differently or merged here */}
-                                                                {selectedRequest.type === 'api' && (
-                                                                    <TableRow className="hover:bg-slate-50/50 group border-slate-100 transition-colors">
-                                                                        <TableCell className="font-medium text-slate-700 py-3">
-                                                                            <div className="flex items-center gap-3">
-                                                                                <div className="h-8 w-8 bg-blue-50 rounded flex items-center justify-center shrink-0 border border-blue-100 text-blue-600">
-                                                                                    <RotateCw className="h-4 w-4" />
-                                                                                </div>
-                                                                                <span className="truncate max-w-[240px]">
-                                                                                    Link Integration: {selectedRequest.location}
-                                                                                </span>
-                                                                            </div>
-                                                                        </TableCell>
-                                                                        <TableCell className="text-slate-500 text-xs">{new Date(selectedRequest.updatedAt).toLocaleDateString()}</TableCell>
-                                                                        <TableCell className="text-slate-500 text-xs font-mono">API Link</TableCell>
-                                                                        <TableCell>
-                                                                            <div className="inline-flex items-center gap-1.5 px-2 py-1 rounded-full bg-blue-50 text-blue-700 text-[10px] font-medium border border-blue-100">
-                                                                                <div className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse" /> Active
-                                                                            </div>
-                                                                        </TableCell>
-                                                                        <TableCell className="text-right">
-                                                                            <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50">
-                                                                                <MoreHorizontal className="h-4 w-4" />
-                                                                            </Button>
-                                                                        </TableCell>
-                                                                    </TableRow>
-                                                                )}
-                                                            </TableBody>
-                                                        </Table>
-                                                    </Card>
-                                                )}
-                                            </TabsContent>
-
-                                            {/* Activity Tab Content */}
-                                            <TabsContent value="activity" className="m-0 p-8 max-w-4xl mx-auto w-full focus-visible:ring-0">
-                                                <ChatSection request={selectedRequest} />
-                                            </TabsContent>
-                                        </div>
-                                    </Tabs>
-                                </>
-                            ) : (
-                                /* Empty State */
-                                <div className="flex-1 flex flex-col items-center justify-center p-12 text-center text-slate-400 bg-slate-50/50">
-                                    <div className="h-24 w-24 bg-white rounded-2xl flex items-center justify-center shadow-sm mb-6 border border-slate-100">
-                                        <Briefcase className="h-10 w-10 text-slate-300" />
-                                    </div>
-                                    <h2 className="text-lg font-bold text-slate-700 mb-2">
-                                        {displayRequests.length > 0 ? "Select a Request" : "Ready to Audit"}
-                                    </h2>
-                                    <p className="max-w-xs text-slate-500 text-sm mb-8 leading-relaxed">
-                                        {displayRequests.length > 0
-                                            ? "Select a request from the list on the left to view evidence, verify compliance, and leave findings."
-                                            : "Initialize the workspace to generate the standard evidence request list for this framework."}
-                                    </p>
-
-                                    <div className="flex gap-3 mt-8">
-                                        <Button variant="outline" className="gap-2 text-indigo-600 border-indigo-200 bg-indigo-50 hover:bg-indigo-100 h-9 text-sm">
-                                            <Download className="h-4 w-4" /> Audit Methodology
-                                        </Button>
-                                        <Button
-                                            className="gap-2 h-9 text-sm"
-                                            onClick={handleInitialize}
-                                            disabled={initializeMutation.isLoading}
-                                        >
-                                            {initializeMutation.isLoading ? "Updating..." : (displayRequests.length > 0 ? "Update Workspace" : "Initialize Workspace")}
-                                        </Button>
-                                    </div>
-                                    {displayRequests.length > 0 && (
-                                        <p className="text-[10px] text-slate-400 mt-4 max-w-sm">
-                                            Tip: Click "Update Workspace" to add any missing standard requests for the selected framework without affecting existing work.
-                                        </p>
+                                            );
+                                        })
                                     )}
                                 </div>
-                            )
-                        ) : activeSection === 'overview' ? (
+                            </aside>
+
+                            {/* Right Column: Clean Detail Workspace */}
+                            <main className="flex-1 bg-muted/20 flex flex-col h-full min-w-0 overflow-y-auto">
+                                {selectedRequest ? (
+                                    <div className="p-6 max-w-5xl w-full mx-auto space-y-6">
+
+                                        {/* Request Detail Card */}
+                                        <Card className="border-border shadow-xs bg-card">
+                                            <CardHeader className="pb-4 border-b border-border space-y-3">
+                                                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                                                    <div className="space-y-1.5 min-w-0">
+                                                        <div className="flex items-center gap-2 flex-wrap">
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setLocation(`/clients/${clientId}/controls?search=${encodeURIComponent(selectedRequest.control)}`)}
+                                                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-mono text-xs bg-muted hover:bg-primary/10 hover:text-primary border border-border font-semibold transition-colors"
+                                                                title="Open linked control"
+                                                            >
+                                                                <span>{selectedRequest.control}</span>
+                                                                <ExternalLink className="h-3 w-3 opacity-70" />
+                                                            </button>
+                                                            {selectedRequest.framework && (
+                                                                <Badge variant="outline" className="text-[10px] bg-sky-50 text-sky-700 border-sky-200 font-semibold">
+                                                                    {selectedRequest.framework}
+                                                                </Badge>
+                                                            )}
+                                                            {selectedRequest.overdue && (
+                                                                <Badge variant="outline" className="text-[10px] bg-rose-50 text-rose-700 border-rose-200 font-semibold gap-1">
+                                                                    <Clock className="h-3 w-3" /> Overdue
+                                                                </Badge>
+                                                            )}
+                                                            {selectedRequest.isAutomatedProof && (
+                                                                <Badge variant="outline" className="text-[10px] bg-indigo-50 text-indigo-700 border-indigo-200 font-semibold">
+                                                                    Automated Proof Linked
+                                                                </Badge>
+                                                            )}
+                                                            {!selectedRequest.hasProof && (
+                                                                <Badge variant="outline" className="text-[10px] bg-amber-50 text-amber-800 border-amber-200 font-semibold gap-1">
+                                                                    <AlertCircle className="h-3 w-3" /> Missing Artifact
+                                                                </Badge>
+                                                            )}
+                                                            {!selectedRequest.inPeriod && (
+                                                                <Badge variant="outline" className="text-[10px] bg-rose-50 text-rose-700 border-rose-200 font-semibold">
+                                                                    Out-of-Period / Stale
+                                                                </Badge>
+                                                            )}
+                                                            {selectedRequest.isSelfVerified && (
+                                                                <Badge variant="outline" className="text-[10px] bg-amber-50 text-amber-900 border-amber-300 font-semibold">
+                                                                    SoD Notice: Self-Verified
+                                                                </Badge>
+                                                            )}
+                                                        </div>
+                                                        <CardTitle className="text-base font-semibold text-foreground tracking-tight leading-snug">
+                                                            {selectedRequest.title}
+                                                        </CardTitle>
+                                                        {selectedRequest.description && selectedRequest.description !== selectedRequest.title ? (
+                                                            <div className="mt-1.5 rounded-lg border border-slate-200 bg-slate-50/80 px-3.5 py-2.5 text-xs text-slate-600 leading-relaxed whitespace-pre-line max-h-40 overflow-y-auto max-w-3xl">
+                                                                {selectedRequest.description}
+                                                            </div>
+                                                        ) : (
+                                                            <CardDescription className="text-xs text-muted-foreground leading-relaxed max-w-2xl">
+                                                                {ui("provideVerifiableComplianceArtifactsAndDocumentationForThis")}
+                                                            </CardDescription>
+                                                        )}
+                                                    </div>
+
+                                                    {/* Verification Actions */}
+                                                    <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                                                        <Select
+                                                            value={selectedRequest.rawStatus}
+                                                            onValueChange={(val) => handleStatusUpdate(val as any)}
+                                                        >
+                                                            <SelectTrigger className="h-8 w-[130px] text-xs font-medium">
+                                                                <SelectValue />
+                                                            </SelectTrigger>
+                                                            <SelectContent>
+                                                                <SelectItem value="pending" className="text-xs">Pending</SelectItem>
+                                                                <SelectItem value="collected" className="text-xs">Collected</SelectItem>
+                                                                <SelectItem value="verified" className="text-xs">Verified</SelectItem>
+                                                                <SelectItem value="rejected" className="text-xs">Rejected</SelectItem>
+                                                            </SelectContent>
+                                                        </Select>
+                                                        {selectedRequest.rawStatus !== 'verified' ? (
+                                                            <>
+                                                                <Button
+                                                                    variant="outline"
+                                                                    size="sm"
+                                                                    className="h-8 text-xs border-rose-200 text-rose-600 hover:bg-rose-50 hover:border-rose-300 gap-1.5 font-medium"
+                                                                    onClick={() => handleStatusUpdate('rejected')}
+                                                                    disabled={updateStatusMutation.isLoading}
+                                                                >
+                                                                    <AlertCircle className="h-3.5 w-3.5" /> {ui("return")}
+                                                                </Button>
+                                                                <Button
+                                                                    size="sm"
+                                                                    className="h-8 text-xs bg-emerald-600 hover:bg-emerald-700 text-primary-foreground gap-1.5 font-medium shadow-xs"
+                                                                    onClick={() => handleStatusUpdate('verified')}
+                                                                    disabled={updateStatusMutation.isLoading}
+                                                                >
+                                                                    <CheckCircle2 className="h-3.5 w-3.5" /> {ui("verifyAccept")}
+                                                                </Button>
+                                                            </>
+                                                        ) : (
+                                                            <Badge className="bg-emerald-500/10 text-emerald-600 border-emerald-500/20 text-xs px-3 py-1 font-semibold">
+                                                                <CheckCircle2 className="h-3.5 w-3.5 mr-1.5" /> {ui("verifiedApproved")}
+                                                            </Badge>
+                                                        )}
+                                                    </div>
+                                                </div>
+
+                                                {/* Inline Owner & Due Date Metadata Strip */}
+                                                <div className="flex flex-wrap items-center gap-4 pt-2 border-t border-border/60 text-xs">
+                                                    <div className="flex items-center gap-2">
+                                                        <User className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                                                        <span className="text-[11px] font-semibold text-muted-foreground">Owner:</span>
+                                                        <div className="w-[190px]">
+                                                            <DirectorySelect
+                                                                clientId={clientId}
+                                                                mode="person"
+                                                                value={selectedRequest.owner || ''}
+                                                                onChange={(val) => handleInlineMetadataUpdate('owner', val)}
+                                                                placeholder="Assign owner..."
+                                                                className="h-7 text-xs"
+                                                            />
+                                                        </div>
+                                                    </div>
+                                                    <div className="flex items-center gap-2">
+                                                        <Calendar className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                                                        <span className="text-[11px] font-semibold text-muted-foreground">Due:</span>
+                                                        <Input
+                                                            type="date"
+                                                            value={toDateInputValue(selectedRequest.dueDate)}
+                                                            onChange={(e) => handleInlineMetadataUpdate('dueDate', e.target.value)}
+                                                            className="h-7 w-[145px] text-xs"
+                                                        />
+                                                    </div>
+                                                    <div className="ml-auto text-[11px] text-muted-foreground font-mono">
+                                                        Ref: {selectedRequest.id}
+                                                    </div>
+                                                </div>
+                                            </CardHeader>
+
+                                            <CardContent className="p-0">
+                                                <Tabs defaultValue="evidence" className="w-full">
+                                                    <div className="px-6 border-b border-border bg-muted/30">
+                                                        <TabsList className="bg-transparent h-10 p-0 space-x-6">
+                                                            <TabsTrigger
+                                                                value="evidence"
+                                                                className="h-10 rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:text-primary data-[state=active]:bg-transparent px-1 text-xs font-semibold"
+                                                            >
+                                                                {ui("evidenceFiles")}{evidenceFiles?.length || 0})
+                                                            </TabsTrigger>
+                                                            <TabsTrigger
+                                                                value="activity"
+                                                                className="h-10 rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:text-primary data-[state=active]:bg-transparent px-1 text-xs font-semibold"
+                                                            >
+                                                                {ui("discussionThread")} {selectedRequest.comments > 0 ? `(${selectedRequest.comments})` : ''}
+                                                            </TabsTrigger>
+                                                        </TabsList>
+                                                    </div>
+
+                                                    {/* Evidence Files Tab */}
+                                                    <TabsContent value="evidence" className="p-6 space-y-4 m-0 outline-none">
+                                                        {/* Actions bar for evidence */}
+                                                        <div className="flex flex-wrap items-center justify-between gap-3">
+                                                            <div className="text-xs text-muted-foreground">
+                                                                {ui("uploadRelevantDocumentsReportsOrConfigurationScreenshots")}
+                                                            </div>
+                                                            <div className="flex items-center gap-2">
+                                                                <input
+                                                                    type="file"
+                                                                    multiple
+                                                                    aria-label={ui("uploadEvidenceFiles")}
+                                                                    className="hidden"
+                                                                    id="audit-hub-upload-input"
+                                                                    onChange={handleFileSelect}
+                                                                />
+                                                                <Button
+                                                                    size="sm"
+                                                                    variant="outline"
+                                                                    className="h-8 text-xs gap-1.5"
+                                                                    onClick={() => setLibraryOpen(true)}
+                                                                >
+                                                                    <Briefcase className="h-3.5 w-3.5 text-muted-foreground" />
+                                                                    <span>{ui("globalLibrary")}</span>
+                                                                </Button>
+                                                                <Button
+                                                                    size="sm"
+                                                                    variant="outline"
+                                                                    className="h-8 text-xs gap-1.5"
+                                                                    onClick={() => setLinkOpen(true)}
+                                                                >
+                                                                    <RotateCw className="h-3.5 w-3.5 text-muted-foreground" />
+                                                                    <span>{ui("linkIntegration")}</span>
+                                                                </Button>
+                                                                <Button
+                                                                    size="sm"
+                                                                    className="h-8 text-xs gap-1.5 bg-primary text-primary-foreground shadow-xs"
+                                                                    onClick={() => EVIDENCE_FILES_LIVE ? document.getElementById('audit-hub-upload-input')?.click() : toast.info(ui("evidenceFileUploadsArenTAvailableInThis"))}
+                                                                >
+                                                                    <Upload className="h-3.5 w-3.5" />
+                                                                    <span>{ui("uploadFile")}</span>
+                                                                </Button>
+                                                            </div>
+                                                        </div>
+
+                                                        {/* Drag-and-Drop Dropzone */}
+                                                        <div
+                                                            onDragOver={(e) => { e.preventDefault(); setIsDraggingFile(true); }}
+                                                            onDragLeave={() => setIsDraggingFile(false)}
+                                                            onDrop={handleFileDrop}
+                                                            onClick={() => EVIDENCE_FILES_LIVE ? document.getElementById('audit-hub-upload-input')?.click() : toast.info(ui("evidenceFileUploadsArenTAvailableInThis"))}
+                                                            className={cn(
+                                                                "rounded-lg border-2 border-dashed px-4 py-4 text-center cursor-pointer transition-colors",
+                                                                isDraggingFile
+                                                                    ? "border-primary bg-primary/5 text-primary"
+                                                                    : "border-border/80 bg-muted/20 hover:bg-muted/40 text-muted-foreground"
+                                                            )}
+                                                        >
+                                                            <div className="flex items-center justify-center gap-2 text-xs font-medium">
+                                                                <Upload className="h-4 w-4" />
+                                                                <span>{isDraggingFile ? "Drop files here to attach evidence" : "Drag & drop evidence files here, or click to browse (PDF, PNG, DOCX, XLSX, CSV, JSON, MD, YAML)"}</span>
+                                                            </div>
+                                                        </div>
+
+                                                        {/* Evidence Files Table */}
+                                                        <div className="rounded-lg border border-border overflow-hidden">
+                                                            <Table>
+                                                                <TableHeader className="bg-muted/50">
+                                                                    <TableRow className="hover:bg-transparent border-border">
+                                                                        <TableHead className="text-xs font-semibold text-muted-foreground h-9">{ui("filename")}</TableHead>
+                                                                        <TableHead className="text-xs font-semibold text-muted-foreground h-9">{ui("uploaded")}</TableHead>
+                                                                        <TableHead className="text-xs font-semibold text-muted-foreground h-9">Size</TableHead>
+                                                                        <TableHead className="text-xs font-semibold text-muted-foreground h-9">{ui("common:common.type")}</TableHead>
+                                                                        <TableHead className="text-right text-xs font-semibold text-muted-foreground h-9">{ui("common:common.actions")}</TableHead>
+                                                                    </TableRow>
+                                                                </TableHeader>
+                                                                <TableBody>
+                                                                    {isFilesLoading ? (
+                                                                        <TableRow>
+                                                                            <TableCell colSpan={5} className="h-20 text-center text-xs text-muted-foreground">{ui("loadingEvidence")}</TableCell>
+                                                                        </TableRow>
+                                                                    ) : !evidenceFiles || evidenceFiles.length === 0 ? (
+                                                                        <TableRow>
+                                                                            <TableCell colSpan={5} className="h-20 text-center text-xs text-muted-foreground">
+                                                                                {ui("noEvidenceFilesAttachedYetClickUploadFile")}
+                                                                            </TableCell>
+                                                                        </TableRow>
+                                                                    ) : (
+                                                                        evidenceFiles.map((file: any) => (
+                                                                            <TableRow key={file.id} className="hover:bg-muted/40 border-border transition-colors">
+                                                                                <TableCell className="font-medium text-xs text-foreground py-2.5">
+                                                                                    <div className="flex items-center gap-2.5">
+                                                                                        <FileText className="h-4 w-4 text-primary shrink-0" />
+                                                                                        <button
+                                                                                            className="truncate max-w-[260px] hover:text-primary hover:underline text-left"
+                                                                                            title={ui("open2", { filename: file.originalFilename || file.filename })}
+                                                                                            onClick={() => handleOpenEvidenceFile(file, 'view')}
+                                                                                        >
+                                                                                            {file.originalFilename || file.filename}
+                                                                                        </button>
+                                                                                    </div>
+                                                                                </TableCell>
+                                                                                <TableCell className="text-muted-foreground text-xs">
+                                                                                    <div>{new Date(file.createdAt).toLocaleDateString(accountDateLocale())}</div>
+                                                                                    <div className="font-mono text-[10px] text-slate-400" title="Chain-of-Custody Integrity Fingerprint">
+                                                                                        sha256:{computeCustodyFingerprint(file)}
+                                                                                    </div>
+                                                                                </TableCell>
+                                                                                <TableCell className="text-muted-foreground text-xs tabular-nums">
+                                                                                    {formatFileSize(file.fileSize)}
+                                                                                </TableCell>
+                                                                                <TableCell className="text-muted-foreground text-xs font-mono">
+                                                                                    {file.contentType || 'Document'}
+                                                                                </TableCell>
+                                                                                <TableCell className="text-right">
+                                                                                    <div className="flex items-center justify-end gap-1">
+                                                                                        {file.fileUrl && (
+                                                                                            <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-primary" onClick={() => handleOpenEvidenceFile(file, 'download')} title={`Download ${file.originalFilename || file.filename}`}>
+                                                                                                <Download className="h-3.5 w-3.5" />
+                                                                                            </Button>
+                                                                                        )}
+                                                                                        <Button
+                                                                                            variant="ghost"
+                                                                                            size="icon"
+                                                                                            className="h-7 w-7 text-muted-foreground hover:text-destructive"
+                                                                                            onClick={() => handleDeleteEvidenceFile(file)}
+                                                                                        >
+                                                                                            <Trash2 className="h-3.5 w-3.5" />
+                                                                                        </Button>
+                                                                                    </div>
+                                                                                </TableCell>
+                                                                            </TableRow>
+                                                                        ))
+                                                                    )}
+                                                                </TableBody>
+                                                            </Table>
+                                                        </div>
+                                                    </TabsContent>
+
+                                                    {/* Discussion Thread Tab */}
+                                                    <TabsContent value="activity" className="p-6 m-0 outline-none">
+                                                        <ChatSection request={selectedRequest} />
+                                                    </TabsContent>
+                                                </Tabs>
+                                            </CardContent>
+                                        </Card>
+                                    </div>
+                                ) : (
+                                    <div className="flex-1 flex flex-col items-center justify-center p-12 text-center text-muted-foreground">
+                                        <div className="h-16 w-16 bg-card rounded-2xl flex items-center justify-center shadow-xs mb-4 border border-border">
+                                            <FileText className="h-8 w-8 text-muted-foreground" />
+                                        </div>
+                                        <h2 className="text-base font-bold text-foreground mb-1">{ui("selectAnEvidenceRequest")}</h2>
+                                        <p className="max-w-xs text-xs text-muted-foreground mb-6">
+                                            {ui("chooseAnItemFromTheLeftPaneTo")}
+                                        </p>
+                                    </div>
+                                )}
+                            </main>
+                            </div>
+                        </div>
+                    ) : activeSection === 'overview' ? (
+                        <div className="flex-1 overflow-y-auto">
+                            {/* Pre-Audit Stage 1 Mandatory Readiness Gate (Go / No-Go) */}
+                            {(() => {
+                                const gates = [
+                                    {
+                                        label: "Artifact-Backed PBC Coverage (≥80%)",
+                                        passed: progress >= 80 && stats.total > 0,
+                                        detail: `${progress}% backed (${stats.backedAccepted}/${stats.total} requests have files or automated proof)`,
+                                    },
+                                    {
+                                        label: "Zero Unbacked 'Verified' Claims",
+                                        passed: stats.verifiedWithoutProof === 0,
+                                        detail: stats.verifiedWithoutProof === 0
+                                            ? "All verified items are supported by objective artifacts"
+                                            : `${stats.verifiedWithoutProof} verified request(s) have 0 attached artifacts`,
+                                    },
+                                    {
+                                        label: `Evidence Freshness (${periodStart} → ${periodEnd})`,
+                                        passed: stats.outOfPeriod === 0 && stats.total > 0,
+                                        detail: stats.outOfPeriod === 0
+                                            ? "All artifacts fall inside the active observation window"
+                                            : `${stats.outOfPeriod} artifact(s) are stale or outside the observation window`,
+                                    },
+                                    {
+                                        label: "Segregation of Duties (Preparer ≠ Verifier)",
+                                        passed: stats.selfVerifiedCount === 0,
+                                        detail: stats.selfVerifiedCount === 0
+                                            ? "No self-verified PBC requests detected"
+                                            : `${stats.selfVerifiedCount} item(s) flagged for independent 2nd-line review`,
+                                    },
+                                    {
+                                        label: "Automated Technical Evidence Linked",
+                                        passed: stats.automatedProofCount > 0,
+                                        detail: stats.automatedProofCount > 0
+                                            ? `${stats.automatedProofCount} automated proof(s) (Git Verification / SBOM / Launch Sign-Off)`
+                                            : "Link Git Verification or SBOM artifacts to strengthen technical assurance",
+                                    },
+                                    {
+                                        label: "Audit Fieldwork Pack Freeze Status",
+                                        passed: isPackFrozen,
+                                        detail: isPackFrozen
+                                            ? "PBC Pack frozen read-only for external auditor fieldwork"
+                                            : "Unlocked (freeze pack once ready to begin external fieldwork)",
+                                    },
+                                ];
+                                const passedCount = gates.filter((g) => g.passed).length;
+                                const isGo = gates[0].passed && gates[1].passed && gates[2].passed;
+
+                                return (
+                                    <div className="px-6 pt-6 max-w-6xl mx-auto">
+                                        <Card className="border-slate-300 bg-white shadow-sm overflow-hidden">
+                                            <CardHeader className="pb-3 border-b border-slate-200 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                                <div>
+                                                    <CardTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
+                                                        <ShieldCheck className="h-4 w-4 text-[#1C4D8D]" />
+                                                        Pre-Audit Stage 1 Readiness Gate ({auditType})
+                                                    </CardTitle>
+                                                    <CardDescription className="text-xs">
+                                                        Observation Window: <strong>{periodStart}</strong> to <strong>{periodEnd}</strong> · {passedCount}/{gates.length} gates satisfied
+                                                    </CardDescription>
+                                                </div>
+                                                <Badge
+                                                    className={
+                                                        isGo
+                                                            ? "bg-emerald-100 text-emerald-800 border border-emerald-300 text-xs font-bold px-3 py-1"
+                                                            : "bg-amber-100 text-amber-900 border border-amber-300 text-xs font-bold px-3 py-1"
+                                                    }
+                                                >
+                                                    {isGo ? "GO — READY FOR EXTERNAL AUDITOR" : "NO-GO — REMEDIATION REQUIRED"}
+                                                </Badge>
+                                            </CardHeader>
+                                            <CardContent className="p-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                                                {gates.map((g) => (
+                                                    <div
+                                                        key={g.label}
+                                                        className={cn(
+                                                            "rounded-xl border p-3 text-xs space-y-1",
+                                                            g.passed
+                                                                ? "border-emerald-200 bg-emerald-50/40"
+                                                                : "border-amber-200 bg-amber-50/40"
+                                                        )}
+                                                    >
+                                                        <div className="flex items-center justify-between gap-2 font-semibold text-slate-900">
+                                                            <span>{g.label}</span>
+                                                            {g.passed ? (
+                                                                <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+                                                            ) : (
+                                                                <AlertCircle className="h-4 w-4 text-amber-600 shrink-0" />
+                                                            )}
+                                                        </div>
+                                                        <p className="text-[11px] text-slate-600 leading-snug">{g.detail}</p>
+                                                    </div>
+                                                ))}
+                                            </CardContent>
+                                        </Card>
+                                    </div>
+                                );
+                            })()}
+
                             <AuditOverview
                                 clientId={clientId}
+                                expiryStats={expiryStats}
+                                onExportZip={handleExportAuditZip}
+                                onExportPdf={handleExportAuditPdf}
+                                isExporting={!!exportZipMutation.isLoading || !!exportPdfMutation.isLoading}
                                 onNavigate={(section, filter) => {
                                     setActiveSection(section);
                                     if (filter) setFilterStatus(filter);
                                 }}
                             />
-                        ) : activeSection === 'findings' ? (
+                        </div>
+                    ) : activeSection === 'findings' ? (
+                        <div className="flex-1 overflow-y-auto">
                             <AuditFindings clientId={clientId} />
-                        ) : activeSection === 'discussions' ? (
+                        </div>
+                    ) : activeSection === 'sampling' ? (
+                        <div className="flex-1 overflow-y-auto p-6">
+                            <AuditSamplingAndPbcPanel clientId={clientId} />
+                        </div>
+                    ) : activeSection === 'discussions' ? (
+                        <div className="flex-1 overflow-y-auto">
                             <AuditDiscussions
                                 clientId={clientId}
                                 onNavigateToEvidence={(id) => {
-                                    // Try to find the evidence request by various ID formats
                                     const idStr = String(id);
                                     const req = auditRequests.find(r => {
-                                        // Direct match on id
                                         if (r.id === idStr) return true;
-                                        // Match on original.id
                                         if (r.original?.id === idStr) return true;
-                                        // Match on original.evidenceId
                                         if (r.original?.evidenceId === idStr) return true;
-                                        // Match EV- prefix format
                                         if (`EV-${r.id}` === idStr || `EV-${r.original?.evidenceId}` === idStr) return true;
                                         return false;
                                     });
 
                                     if (req) {
-                                        console.log("[AuditHub] Navigating to evidence request:", req.id);
                                         setActiveSection('pbc');
                                         setSelectedRequest(req);
                                     } else {
-                                        console.warn("[AuditHub] Evidence request not found for id:", id);
-                                        toast.error("Evidence request not found.");
+                                        toast.error(ui("evidenceRequestNotFound"));
                                     }
                                 }}
                             />
-                        ) : null}
-                    </div>
+                        </div>
+                    ) : null}
                 </div>
             </div>
-            <Dialog open={deleteConfirmationOpen} onOpenChange={setDeleteConfirmationOpen}>
-                <DialogContent className="sm:max-w-[425px]">
-                    <DialogHeader>
-                        <div className="mx-auto w-12 h-12 rounded-full bg-red-100 flex items-center justify-center mb-4">
-                            <AlertTriangle className="h-6 w-6 text-red-600" />
-                        </div>
-                        <DialogTitle className="text-center text-lg font-bold text-slate-900">Delete Evidence Request?</DialogTitle>
-                        <DialogDescription className="text-center text-sm text-slate-500 max-w-[300px] mx-auto leading-relaxed pt-2">
-                            Are you sure you want to delete <span className="font-semibold text-slate-700">"{requestToDelete?.title}"</span>? This action cannot be undone and will remove all associated findings.
-                        </DialogDescription>
-                    </DialogHeader>
-                    <DialogFooter className="grid grid-cols-2 gap-3 sm:space-x-0 pt-6">
-                        <Button variant="outline" onClick={() => setDeleteConfirmationOpen(false)} className="h-10 font-medium border-slate-200 hover:bg-slate-50">Cancel</Button>
-                        <Button variant="destructive" onClick={executeDelete} className="h-10 font-semibold bg-red-600 hover:bg-red-700 text-white shadow-sm ring-1 ring-red-700/10">
-                            {deleteMutation.isLoading ? "Deleting..." : "Delete Request"}
-                        </Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
 
             {/* Create Request Dialog */}
             <Dialog open={createRequestOpen} onOpenChange={setCreateRequestOpen}>
                 <DialogContent className="sm:max-w-[500px]">
                     <DialogHeader>
-                        <DialogTitle>Add Manual Evidence Request</DialogTitle>
+                        <DialogTitle>{ui("addEvidenceRequest")}</DialogTitle>
                         <DialogDescription>
-                            Create a new evidence request linked to a specific control.
+                            {ui("createANewEvidenceRequestLinkedToA")}
                         </DialogDescription>
                     </DialogHeader>
                     <div className="grid gap-4 py-4">
                         <div className="grid gap-2">
-                            <label className="text-sm font-medium">Reference ID *</label>
+                            <Label className="text-xs font-semibold">{ui("referenceId")}</Label>
                             <Input
                                 value={newRequestData.evidenceId}
                                 onChange={(e) => setNewRequestData({ ...newRequestData, evidenceId: e.target.value })}
-                                placeholder="e.g. MANUAL-001"
+                                placeholder={ui("eGPbc001")}
+                                className="h-9 text-xs"
                             />
                         </div>
                         <div className="grid gap-2">
-                            <label className="text-sm font-medium">Control *</label>
+                            <Label className="text-xs font-semibold">{ui("control3")}</Label>
                             <Select
                                 value={newRequestData.clientControlId}
                                 onValueChange={(val) => setNewRequestData({ ...newRequestData, clientControlId: val })}
                             >
-                                <SelectTrigger>
-                                    <SelectValue placeholder="Select a control..." />
+                                <SelectTrigger className="h-9 text-xs">
+                                    <SelectValue placeholder={ui("selectAControl")} />
                                 </SelectTrigger>
                                 <SelectContent className="max-h-[300px]">
                                     {clientControlsList?.map((item: any) => (
-                                        <SelectItem key={item.clientControl.id} value={item.clientControl.id.toString()}>
-                                            <span className="font-mono text-xs mr-2 text-slate-500">{item.control?.controlId || item.clientControl.clientControlId}</span>
-                                            {item.control?.name || "Unknown Control"}
+                                        <SelectItem key={item.clientControl.id} value={item.clientControl.id.toString()} className="text-xs">
+                                            <span className="font-mono text-xs mr-2 text-muted-foreground">{item.control?.controlId || item.clientControl.clientControlId}</span>
+                                            {item.control?.name || ui("unknownControl")}
                                         </SelectItem>
                                     ))}
                                 </SelectContent>
                             </Select>
                         </div>
                         <div className="grid gap-2">
-                            <label className="text-sm font-medium">Description *</label>
+                            <Label className="text-xs font-semibold">{ui("description")}</Label>
                             <Input
                                 value={newRequestData.description}
                                 onChange={(e) => setNewRequestData({ ...newRequestData, description: e.target.value })}
-                                placeholder="Describe the evidence required..."
+                                placeholder={ui("describeTheEvidenceRequired")}
+                                className="h-9 text-xs"
                             />
                         </div>
                         <div className="grid grid-cols-2 gap-4">
                             <div className="grid gap-2">
-                                <label className="text-sm font-medium">Owner</label>
-                                <Input
+                                <Label className="text-xs font-semibold">{ui("compliance:chrome.owner")}</Label>
+                                <DirectorySelect
+                                    clientId={clientId}
+                                    mode="person"
                                     value={newRequestData.owner}
-                                    onChange={(e) => setNewRequestData({ ...newRequestData, owner: e.target.value })}
-                                    placeholder="Optional"
+                                    onChange={(val) => setNewRequestData({ ...newRequestData, owner: val })}
+                                    placeholder={ui("optionalOwner")}
+                                    className="h-9 text-xs"
                                 />
                             </div>
                             <div className="grid gap-2">
-                                <label className="text-sm font-medium">Due Date</label>
+                                <Label className="text-xs font-semibold">{ui("evidence:dueDate")}</Label>
                                 <Input
                                     type="date"
                                     value={newRequestData.dueDate}
                                     onChange={(e) => setNewRequestData({ ...newRequestData, dueDate: e.target.value })}
+                                    className="h-9 text-xs"
                                 />
                             </div>
                         </div>
                     </div>
                     <DialogFooter>
-                        <Button variant="outline" onClick={() => setCreateRequestOpen(false)}>Cancel</Button>
-                        <Button onClick={handleCreateRequest} disabled={createEvidenceMutation.isLoading}>
-                            {createEvidenceMutation.isLoading ? "Creating..." : "Create Request"}
-                        </Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
-
-            {/* Auditor Invite Dialog */}
-            <Dialog open={inviteOpen} onOpenChange={setInviteOpen}>
-                <DialogContent>
-                    <DialogHeader>
-                        <DialogTitle>Invite Auditor</DialogTitle>
-                        <DialogDescription>
-                            This will send an email invitation to the external auditor to access this specific clean room.
-                        </DialogDescription>
-                    </DialogHeader>
-                    <div className="grid gap-4 py-4">
-                        <div className="grid grid-cols-4 items-center gap-4">
-                            <Label htmlFor="email" className="text-right">
-                                Email
-                            </Label>
-                            <Input
-                                id="email"
-                                value={inviteEmail}
-                                onChange={(e) => setInviteEmail(e.target.value)}
-                                className="col-span-3"
-                                placeholder="auditor@firm.com"
-                            />
-                        </div>
-                    </div>
-                    <DialogFooter>
-                        <Button variant="outline" onClick={() => setInviteOpen(false)}>Cancel</Button>
-                        <Button onClick={handleInvite} disabled={inviteMutation.isLoading || !inviteEmail}>
-                            {inviteMutation.isLoading ? "Sending Invitation..." : "Send Invitation"}
+                        <Button variant="outline" onClick={() => setCreateRequestOpen(false)} className="h-9 text-xs">{ui("common:common.cancel")}</Button>
+                        <Button onClick={handleCreateRequest} disabled={createEvidenceMutation.isLoading} className="h-9 text-xs">
+                            {createEvidenceMutation.isLoading ? ui("compliance:chrome.creating") : ui("createRequest")}
                         </Button>
                     </DialogFooter>
                 </DialogContent>
@@ -1314,14 +2337,14 @@ export default function AuditHub() {
             <Dialog open={linkOpen} onOpenChange={setLinkOpen}>
                 <DialogContent className="sm:max-w-[500px]">
                     <DialogHeader>
-                        <DialogTitle>Link Automated Evidence</DialogTitle>
+                        <DialogTitle>{ui("linkAutomatedEvidence")}</DialogTitle>
                         <DialogDescription>
-                            Connect an external integration to automatically collect evidence for this control.
+                            {ui("connectAnExternalIntegrationToAutomaticallyCollectEvidence")}
                         </DialogDescription>
                     </DialogHeader>
                     <div className="grid gap-4 py-4">
                         <div className="grid gap-2">
-                            <label className="text-sm font-medium">Integration Provider</label>
+                            <Label className="text-xs font-semibold">{ui("integrationProvider")}</Label>
                             <Select
                                 value={linkData.provider}
                                 onValueChange={(val) => {
@@ -1329,75 +2352,70 @@ export default function AuditHub() {
                                     setConnectionStatus('idle');
                                 }}
                             >
-                                <SelectTrigger>
-                                    <SelectValue placeholder="Select provider" />
+                                <SelectTrigger className="h-9 text-xs">
+                                    <SelectValue placeholder={ui("settings:premiumChrome.selectProvider")} />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    <SelectItem value="github">GitHub (Commits/PRs)</SelectItem>
-                                    <SelectItem value="aws">AWS CloudTrail</SelectItem>
-                                    <SelectItem value="jira">Jira Tickets</SelectItem>
-                                    <SelectItem value="s3">S3 Bucket Policy</SelectItem>
+                                    <SelectItem value="github" className="text-xs">{ui("githubCommitsPrs")}</SelectItem>
+                                    <SelectItem value="aws" className="text-xs">{ui("awsCloudtrail")}</SelectItem>
+                                    <SelectItem value="jira" className="text-xs">{ui("jiraTickets")}</SelectItem>
+                                    <SelectItem value="s3" className="text-xs">{ui("s3BucketPolicy")}</SelectItem>
                                 </SelectContent>
                             </Select>
                         </div>
                         <div className="grid gap-2">
-                            <label className="text-sm font-medium">Resource ID / URL</label>
-                            <div className="flex gap-2">
-                                <Input
-                                    value={linkData.resourceId}
-                                    onChange={(e) => {
-                                        setLinkData({ ...linkData, resourceId: e.target.value });
-                                        setConnectionStatus('idle');
-                                    }}
-                                    placeholder={
-                                        linkData.provider === 'github' ? "https://github.com/org/repo/pull/123" :
-                                            linkData.provider === 'aws' ? "arn:aws:cloudtrail:us-east-1:123456789012:trail/management-events" :
-                                                "Resource Identifier"
-                                    }
-                                    className="flex-1"
-                                />
-                            </div>
-                            <div className="flex items-center justify-between mt-1">
-                                <p className="text-[10px] text-slate-500">
-                                    The system will monitor this resource for changes.
+                            <Label className="text-xs font-semibold">{ui("resourceIdUrl")}</Label>
+                            <Input
+                                value={linkData.resourceId}
+                                onChange={(e) => {
+                                    setLinkData({ ...linkData, resourceId: e.target.value });
+                                    setConnectionStatus('idle');
+                                }}
+                                placeholder={
+                                    linkData.provider === 'github' ? "https://github.com/org/repo/pull/123" :
+                                        linkData.provider === 'aws' ? "arn:aws:cloudtrail:us-east-1:123456789012:trail/management-events" :
+                                            ui("resourceIdentifier")
+                                }
+                                className="h-9 text-xs"
+                            />
+                            <div className="flex items-center justify-between mt-1 gap-2">
+                                <p className={cn("text-[11px]", connectionStatus === 'error' ? "text-rose-600 font-medium" : "text-muted-foreground")}>
+                                    {connectionStatus === 'error' && connectionError
+                                        ? connectionError
+                                        : ui("theSystemWillMonitorThisResourceForChanges")}
                                 </p>
                                 {connectionStatus === 'success' ? (
-                                    <span className="text-[10px] font-bold text-emerald-600 flex items-center gap-1">
-                                        <CheckCircle2 className="h-3 w-3" /> Connection Verified
-                                    </span>
-                                ) : connectionStatus === 'testing' ? (
-                                    <span className="text-[10px] font-bold text-indigo-600 flex items-center gap-1">
-                                        <RotateCw className="h-3 w-3 animate-spin" /> Verifying...
+                                    <span className="text-[11px] font-semibold text-emerald-600 flex items-center gap-1 shrink-0">
+                                        <CheckCircle2 className="h-3.5 w-3.5" /> Format Verified
                                     </span>
                                 ) : (
                                     <Button
                                         variant="ghost"
                                         size="sm"
-                                        className="h-6 text-[10px] text-indigo-600 hover:text-indigo-700 hover:bg-indigo-50 px-2"
+                                        className="h-6 text-[11px] px-2 text-primary shrink-0"
                                         onClick={testConnection}
                                         disabled={!linkData.resourceId}
                                     >
-                                        Test Connection
+                                        Validate Format
                                     </Button>
                                 )}
                             </div>
                         </div>
                     </div>
                     <DialogFooter>
-                        <Button variant="outline" onClick={() => setLinkOpen(false)}>Cancel</Button>
+                        <Button variant="outline" onClick={() => setLinkOpen(false)} className="h-9 text-xs">{ui("common:common.cancel")}</Button>
                         <Button
                             onClick={handleLink}
-                            disabled={linkMutation.isLoading || !linkData.resourceId || connectionStatus !== 'success'}
-                            className={cn(
-                                connectionStatus === 'success' ? "bg-emerald-600 hover:bg-emerald-700" : ""
-                            )}
+                            disabled={linkMutation.isLoading || !linkData.resourceId.trim()}
+                            className="h-9 text-xs"
                         >
-                            {linkMutation.isLoading ? "Linking..." : connectionStatus === 'success' ? "Confirm Integration" : "Connect Integration"}
+                            {linkMutation.isLoading ? ui("linking") : ui("connectIntegration")}
                         </Button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
 
+            {/* Evidence Library Dialog */}
             <EvidenceLibraryDialog
                 open={libraryOpen}
                 onOpenChange={setLibraryOpen}
@@ -1410,33 +2428,25 @@ export default function AuditHub() {
             />
 
             {/* Delete Confirmation Dialog */}
-            <AlertDialog open={!!fileToDelete} onOpenChange={(open) => !open && setFileToDelete(null)}>
-                <AlertDialogContent>
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>Are you sure?</AlertDialogTitle>
-                        <AlertDialogDescription>
-                            This will permanently remove the evidence file "{fileToDelete?.filename}".
-                            This action cannot be undone.
-                        </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                        <AlertDialogCancel>Cancel</AlertDialogCancel>
-                        <AlertDialogAction
-                            className="bg-red-600 hover:bg-red-700 focus:ring-red-600"
-                            onClick={() => {
-                                if (fileToDelete) {
-                                    fileDeleteMutation.mutate({ id: fileToDelete.id });
-                                    setFileToDelete(null);
-                                }
-                            }}
-                        >
-                            {fileDeleteMutation.isLoading ? "Deleting..." : "Delete"}
-                        </AlertDialogAction>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
-
-
+            <Dialog open={deleteConfirmationOpen} onOpenChange={setDeleteConfirmationOpen}>
+                <DialogContent className="sm:max-w-[425px]">
+                    <DialogHeader>
+                        <div className="mx-auto w-10 h-10 rounded-full bg-red-500/10 flex items-center justify-center mb-3 text-red-600">
+                            <AlertTriangle className="h-5 w-5" />
+                        </div>
+                        <DialogTitle className="text-center text-base font-bold text-foreground">{ui("deleteEvidenceRequest")}</DialogTitle>
+                        <DialogDescription className="text-center text-xs text-muted-foreground leading-relaxed pt-1">
+                            {ui("areYouSureYouWantToDelete")} <span className="font-semibold text-foreground">"{requestToDelete?.title}"</span>{ui("thisWillRemoveAllAssociatedAttachments")}
+                        </DialogDescription>
+                    </DialogHeader>
+                    <DialogFooter className="grid grid-cols-2 gap-2 pt-4">
+                        <Button variant="outline" onClick={() => setDeleteConfirmationOpen(false)} className="h-9 text-xs">{ui("common:common.cancel")}</Button>
+                        <Button variant="destructive" onClick={executeDelete} className="h-9 text-xs">
+                            {deleteMutation.isLoading ? ui("deleting") : ui("deleteRequest")}
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
         </Layout>
     );
 }
@@ -1444,25 +2454,23 @@ export default function AuditHub() {
 function ChatSection({ request }: { request: any }) {
     const [commentText, setCommentText] = useState("");
     const { user } = useAuth();
-    const utils = trpc.useContext();
+    const utils = trpc.useContext() as unknown as HubUtils;
 
-    // We need the numeric ID from the backend, assuming request.original.id is it.
-    const evidenceId = request.original.id;
+    const evidenceId = request?.original?.id;
 
-    // Only fetch if we have a valid ID
-    const { data: comments, isLoading } = trpc.evidence.getComments.useQuery(
+    const { data: comments, isLoading } = hubApi.evidence.getComments.useQuery(
         { evidenceId },
         { enabled: !!evidenceId, refetchInterval: 5000 }
     );
 
-    const addCommentMutation = trpc.evidence.addComment.useMutation({
+    const addCommentMutation = hubApi.evidence.addComment.useMutation({
         onSuccess: () => {
             setCommentText("");
             utils.evidence.getComments.invalidate({ evidenceId });
-            toast.success("Comment posted");
+            toast.success(ui("commentPosted"));
         },
-        onError: (err) => {
-            toast.error("Failed to post comment");
+        onError: () => {
+            toast.error(ui("failedToPostComment"));
         }
     });
 
@@ -1475,260 +2483,273 @@ function ChatSection({ request }: { request: any }) {
     };
 
     return (
-        <div className="max-w-4xl p-0">
-            <div className="flex flex-col gap-6">
-
-                <div className="space-y-6 min-h-[200px]">
-                    {isLoading ? (
-                        <div className="text-center py-8 text-slate-400">Loading comments...</div>
-                    ) : comments?.length === 0 ? (
-                        <div className="p-8 bg-slate-50 rounded-lg border border-slate-100 text-center">
-                            <MessageSquare className="h-8 w-8 text-slate-300 mx-auto mb-2" />
-                            <p className="text-sm text-slate-500 italic">No discussion yet. Start a thread below.</p>
-                        </div>
-                    ) : (
-                        comments?.map((comment: any) => {
-                            const isMe = comment.userId === user?.id;
-                            return (
-                                <div key={comment.id} className={cn("flex gap-3", isMe ? "flex-row-reverse" : "flex-row")}>
-                                    <Avatar className="h-8 w-8 shrink-0 mt-1">
-                                        <AvatarFallback className={cn("text-[10px]", isMe ? "bg-indigo-100 text-indigo-700" : "bg-slate-100 text-slate-600")}>
-                                            {(comment.userName || comment.userEmail || "U").substring(0, 2).toUpperCase()}
-                                        </AvatarFallback>
-                                    </Avatar>
-                                    <div className={cn("flex flex-col max-w-[80%]", isMe ? "items-end" : "items-start")}>
-                                        <div className="flex items-center gap-2 mb-1">
-                                            <span className="text-xs font-semibold text-slate-700">{comment.userName || comment.userEmail}</span>
-                                            <span className="text-[10px] text-slate-400">{new Date(comment.createdAt).toLocaleString()}</span>
-                                        </div>
-                                        <div className={cn("p-3 rounded-lg text-sm", isMe ? "bg-indigo-600 text-white rounded-tr-none" : "bg-white border rounded-tl-none shadow-sm text-slate-700")}>
-                                            {comment.content}
-                                        </div>
+        <div className="space-y-4">
+            <div className="space-y-3 max-h-[360px] overflow-y-auto p-1">
+                {isLoading ? (
+                    <div className="text-center py-6 text-xs text-muted-foreground">{ui("loadingComments")}</div>
+                ) : !comments || comments.length === 0 ? (
+                    <div className="p-6 bg-muted/40 rounded-xl border border-border text-center">
+                        <MessageSquare className="h-6 w-6 text-muted-foreground mx-auto mb-2 opacity-60" />
+                        <p className="text-xs text-muted-foreground">{ui("noCommentsYetStartADiscussionBelow")}</p>
+                    </div>
+                ) : (
+                    comments.map((comment: any) => {
+                        const isMe = comment.userId === user?.id;
+                        return (
+                            <div key={comment.id} className={cn("flex gap-2.5", isMe ? "flex-row-reverse" : "flex-row")}>
+                                <Avatar className="h-7 w-7 shrink-0 mt-0.5">
+                                    <AvatarFallback className="text-[10px] font-bold bg-muted text-muted-foreground">
+                                        {(comment.userName || comment.userEmail || "U").substring(0, 2).toUpperCase()}
+                                    </AvatarFallback>
+                                </Avatar>
+                                <div className={cn("flex flex-col max-w-[75%]", isMe ? "items-end" : "items-start")}>
+                                    <div className="flex items-center gap-2 mb-1">
+                                        <span className="text-xs font-semibold text-foreground">{comment.userName || comment.userEmail}</span>
+                                        <span className="text-[10px] text-muted-foreground">{new Date(comment.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                                    </div>
+                                    <div className={cn("p-3 rounded-xl text-xs leading-relaxed", isMe ? "bg-primary text-primary-foreground rounded-tr-xs" : "bg-card border border-border rounded-tl-xs shadow-xs text-foreground")}>
+                                        {comment.content}
                                     </div>
                                 </div>
-                            );
-                        })
-                    )}
-                </div>
+                            </div>
+                        );
+                    })
+                )}
+            </div>
 
-                {/* Chat Input */}
-                <div className="flex gap-4 items-start pt-6 border-t mt-4">
-                    <Avatar className="h-8 w-8 hidden sm:block">
-                        <AvatarFallback className="bg-indigo-50 text-indigo-600">ME</AvatarFallback>
-                    </Avatar>
-                    <div className="flex-1 space-y-2">
-                        <Textarea
-                            placeholder="Leave a comment, request clarification, or approve..."
-                            className="min-h-[80px] bg-white"
-                            value={commentText}
-                            onChange={(e) => setCommentText(e.target.value)}
-                        />
-                        <div className="flex justify-end">
-                            <Button
-                                size="sm"
-                                className="bg-indigo-600 text-white"
-                                onClick={handlePostComment}
-                                disabled={addCommentMutation.isLoading || !commentText.trim()}
-                            >
-                                {addCommentMutation.isLoading ? "Posting..." : "Post Comment"}
-                            </Button>
-                        </div>
-                    </div>
-                </div>
+            {/* Chat Input */}
+            <div className="flex gap-2.5 items-start pt-3 border-t border-border">
+                <Textarea
+                    placeholder={ui("leaveAnAuditorCommentOrRequestClarification")}
+                    className="min-h-[70px] text-xs bg-card resize-none"
+                    value={commentText}
+                    onChange={(e) => setCommentText(e.target.value)}
+                />
+                <Button
+                    size="sm"
+                    className="h-[70px] px-4 text-xs font-semibold bg-primary text-primary-foreground shrink-0"
+                    onClick={handlePostComment}
+                    disabled={addCommentMutation.isLoading || !commentText.trim()}
+                >
+                    {addCommentMutation.isLoading ? ui("posting") : ui("post")}
+                </Button>
             </div>
         </div>
     );
-
 }
 
-function AuditOverview({ clientId, onNavigate }: { clientId: number, onNavigate: (section: string, filter?: string) => void }) {
-    const { data: evidenceList } = trpc.evidence.list.useQuery({ clientId });
-    const { data: findings } = trpc.findings.list.useQuery({ clientId });
+function AuditOverview({
+    clientId,
+    expiryStats,
+    onExportZip,
+    onExportPdf,
+    isExporting,
+    onNavigate
+}: {
+    clientId: number;
+    expiryStats?: { expired?: number; expiringSoon?: number; healthy?: number; total?: number };
+    onExportZip: () => void;
+    onExportPdf: () => void;
+    isExporting?: boolean;
+    onNavigate: (section: string, filter?: string) => void;
+}) {
+    const { data: evidenceList } = hubApi.evidence.list.useQuery({ clientId }, { retry: false });
+    const { data: findings } = hubApi.findings.list.useQuery({ clientId }, { retry: false });
 
-    // Calculate stats
-    const openRequests = evidenceList?.filter(e => e.status === 'open' || e.status === 'collected').length || 0;
-    const verifiedRequests = evidenceList?.filter(e => e.status === 'verified').length || 0;
-    const totalRequests = evidenceList?.length || 1;
-    const completionPercentage = Math.round((verifiedRequests / totalRequests) * 100);
+    const visibleEvidence = (evidenceList ?? []).filter((e) => !isConnectorConfigErrorEvidence({
+        status: e.status,
+        evidenceId: e.evidenceId,
+        description: e.description,
+        title: e.title || e.description,
+    }));
+    const openRequests = visibleEvidence.filter(e => !e.status || e.status === 'pending' || e.status === 'open' || e.status === 'collected').length || 0;
+    const verifiedRequests = visibleEvidence.filter(e => e.status === 'verified').length || 0;
+    const totalRequests = visibleEvidence.length;
+    const completionPercentage = totalRequests > 0 ? Math.round((verifiedRequests / totalRequests) * 100) : 0;
 
     const openFindings = findings?.filter(f => f.status === 'open').length || 0;
     const highFindings = findings?.filter(f => f.status === 'open' && (f.severity === 'high' || f.severity === 'critical')).length || 0;
-
-    // Check for comments (hacky/approximate since we don't have a direct "unread" count yet)
-    // We can show the action if there are ANY comments, or maybe just default to showing it if there are open requests.
-    // For now, let's filter evidenceList for items with comments.
-    const requestsWithComments = evidenceList?.filter(e => (e.commentCount || 0) > 0).length || 0;
+    const expiredCount = expiryStats?.expired || 0;
+    const expiringSoonCount = expiryStats?.expiringSoon || 0;
 
     return (
-        <div className="p-8 space-y-8 h-full flex flex-col">
-            <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Executive Dashboard</h1>
+        <div className="p-8 space-y-6 max-w-6xl mx-auto">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                    <h2 className="text-xl font-bold text-foreground tracking-tight">{ui("auditReadinessOverview")}</h2>
+                    <p className="text-xs text-muted-foreground mt-0.5">{ui("highLevelPostureControlVerificationStatusAndAudit")}</p>
+                </div>
+                <div className="flex items-center gap-2">
+                    <Button size="sm" variant="outline" className="h-8 text-xs gap-1.5" onClick={onExportPdf} disabled={isExporting}>
+                        <Download className="h-3.5 w-3.5" /> Export PDF Summary
+                    </Button>
+                    <Button size="sm" className="h-8 text-xs gap-1.5 bg-primary text-primary-foreground" onClick={onExportZip} disabled={isExporting}>
+                        <FileArchive className="h-3.5 w-3.5" /> Export Full ZIP Pack
+                    </Button>
+                </div>
+            </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                <Card className="shadow-sm border-slate-200">
-                    <CardHeader className="p-5 pb-1">
-                        <CardDescription className="text-xs font-semibold uppercase tracking-wider text-slate-500">Audit Progress</CardDescription>
-                        <CardTitle className="text-3xl font-bold text-slate-900 tracking-tight">{completionPercentage}%</CardTitle>
+            {(expiredCount > 0 || expiringSoonCount > 0) && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-xs">
+                    <div className="flex items-center gap-2.5 text-amber-900">
+                        <Clock className="h-4 w-4 text-amber-600 shrink-0" />
+                        <span>
+                            <strong>Evidence Freshness Alert:</strong>{' '}
+                            {expiredCount > 0 && <span className="text-rose-700 font-semibold">{expiredCount} expired</span>}
+                            {expiredCount > 0 && expiringSoonCount > 0 && ' · '}
+                            {expiringSoonCount > 0 && <span className="text-amber-800 font-semibold">{expiringSoonCount} expiring soon</span>}
+                            {' '}— refresh stale artifacts before external audit review.
+                        </span>
+                    </div>
+                    <Button size="sm" variant="outline" className="h-7 text-xs border-amber-300 bg-white text-amber-900 hover:bg-amber-100" onClick={() => onNavigate('pbc', 'all')}>
+                        Review Evidence <ArrowRight className="ml-1 h-3 w-3" />
+                    </Button>
+                </div>
+            )}
+
+            {/* KPI Cards */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <Card className="border-border shadow-xs">
+                    <CardHeader className="p-4 pb-1">
+                        <CardDescription className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{ui("verificationRate")}</CardDescription>
+                        <CardTitle className="text-2xl font-black text-foreground">{completionPercentage}%</CardTitle>
                     </CardHeader>
-                    <CardContent className="p-5 pt-3">
-                        <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                            <div className="h-full bg-indigo-600 rounded-full transition-all duration-1000" style={{ width: `${completionPercentage}%` }} />
+                    <CardContent className="p-4 pt-2">
+                        <div className="w-full h-1.5 bg-muted rounded-full overflow-hidden">
+                            <div className="h-full bg-emerald-500 rounded-full transition-all duration-500" style={{ width: `${completionPercentage}%` }} />
                         </div>
-                        <p className="text-[11px] text-slate-400 mt-2 font-medium">{verifiedRequests} of {totalRequests} controls verified</p>
+                        <p className="text-[11px] text-muted-foreground mt-1.5 font-medium">{verifiedRequests} of {totalRequests} verified</p>
                     </CardContent>
                 </Card>
-                <Card className="shadow-sm border-slate-200">
-                    <CardHeader className="p-5 pb-1">
-                        <CardDescription className="text-xs font-semibold uppercase tracking-wider text-slate-500">Open Requests</CardDescription>
-                        <CardTitle className="text-3xl font-bold text-slate-900 tracking-tight">{openRequests}</CardTitle>
+
+                <Card className="border-border shadow-xs">
+                    <CardHeader className="p-4 pb-1">
+                        <CardDescription className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{ui("openRequests")}</CardDescription>
+                        <CardTitle className="text-2xl font-black text-foreground">{openRequests}</CardTitle>
                     </CardHeader>
-                    <CardContent className="p-5 pt-3">
-                        <div className="flex items-center gap-1.5 text-xs font-medium text-amber-600 bg-amber-50 inline-flex px-2 py-0.5 rounded-full border border-amber-100">
-                            <Clock className="h-3 w-3" />
-                            <span>Action Required</span>
-                        </div>
+                    <CardContent className="p-4 pt-2">
+                        <span className="text-[11px] font-medium text-amber-600 dark:text-amber-400">
+                            {openRequests > 0 ? ui("pendingSubmissionReview") : ui("allRequestsFulfilled")}
+                        </span>
                     </CardContent>
                 </Card>
-                <Card className="shadow-sm border-slate-200">
-                    <CardHeader className="p-5 pb-1">
-                        <CardDescription className="text-xs font-semibold uppercase tracking-wider text-slate-500">Open Findings</CardDescription>
-                        <CardTitle className="text-3xl font-bold text-slate-900 tracking-tight">{openFindings}</CardTitle>
+
+                <Card className="border-border shadow-xs">
+                    <CardHeader className="p-4 pb-1">
+                        <CardDescription className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{ui("openFindings")}</CardDescription>
+                        <CardTitle className="text-2xl font-black text-foreground">{openFindings}</CardTitle>
                     </CardHeader>
-                    <CardContent className="p-5 pt-3">
+                    <CardContent className="p-4 pt-2">
                         {highFindings > 0 ? (
-                            <div className="flex items-center gap-1.5 text-xs font-medium text-red-600 bg-red-50 inline-flex px-2 py-0.5 rounded-full border border-red-100">
-                                <AlertTriangle className="h-3 w-3" />
-                                <span>{highFindings} High Severity</span>
-                            </div>
+                            <span className="text-[11px] font-bold text-red-600 dark:text-red-400">
+                                {highFindings} {ui("criticalHigh")}
+                            </span>
                         ) : (
-                            <div className="flex items-center gap-1.5 text-xs font-medium text-emerald-600 bg-emerald-50 inline-flex px-2 py-0.5 rounded-full border border-emerald-100">
-                                <Check className="h-3 w-3" />
-                                <span>Risk Low</span>
+                            <span className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                                {ui("noHighSeverityFindings")}
+                            </span>
+                        )}
+                    </CardContent>
+                </Card>
+
+                <Card className="border-border shadow-xs">
+                    <CardHeader className="p-4 pb-1">
+                        <CardDescription className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{ui("auditStatus")}</CardDescription>
+                        <CardTitle className="text-2xl font-black text-foreground">{completionPercentage >= 80 ? ui("compliance:auditReady") : ui("common:common.inProgress")}</CardTitle>
+                    </CardHeader>
+                    <CardContent className="p-4 pt-2">
+                        <p className="text-[11px] text-muted-foreground font-medium">{ui("cleanRoomActive")}</p>
+                    </CardContent>
+                </Card>
+            </div>
+
+            {/* Priority Tasks & Findings split */}
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <Card className="lg:col-span-2 border-border shadow-xs">
+                    <CardHeader className="p-4 border-b border-border bg-muted/30 flex flex-row items-center justify-between">
+                        <div>
+                            <CardTitle className="text-sm font-bold text-foreground">{ui("actionItems")}</CardTitle>
+                            <CardDescription className="text-xs">{ui("requiredTasksToAdvanceAuditReadiness")}</CardDescription>
+                        </div>
+                        <Button variant="ghost" size="sm" className="h-7 text-xs font-semibold text-primary" onClick={() => onNavigate('pbc', 'all')}>
+                            {ui("dashboard:viewAll")} <ArrowRight className="ml-1 h-3 w-3" />
+                        </Button>
+                    </CardHeader>
+                    <CardContent className="p-0 divide-y divide-border">
+                        {openRequests > 0 ? (
+                            <div
+                                className="p-4 hover:bg-muted/40 transition-colors flex gap-3.5 items-center cursor-pointer group"
+                                onClick={() => onNavigate('pbc', 'Pending')}
+                            >
+                                <div className="p-2 rounded-lg bg-amber-500/10 text-amber-600 shrink-0">
+                                    <FileText className="h-4 w-4" />
+                                </div>
+                                <div className="flex-1 min-w-0">
+                                    <h4 className="text-xs font-bold text-foreground group-hover:text-primary transition-colors">{ui("submitPendingEvidence")}</h4>
+                                    <p className="text-[11px] text-muted-foreground truncate">{openRequests} {ui("evidenceRequestsNeedDocumentationAttached")}</p>
+                                </div>
+                                <Badge variant="outline" className="text-[10px] bg-amber-500/10 text-amber-600 border-amber-500/20">
+                                    {ui("actionRequired2")}
+                                </Badge>
+                            </div>
+                        ) : null}
+
+                        {highFindings > 0 ? (
+                            <div
+                                className="p-4 hover:bg-muted/40 transition-colors flex gap-3.5 items-center cursor-pointer group"
+                                onClick={() => onNavigate('findings')}
+                            >
+                                <div className="p-2 rounded-lg bg-red-500/10 text-red-600 shrink-0">
+                                    <AlertTriangle className="h-4 w-4" />
+                                </div>
+                                <div className="flex-1 min-w-0">
+                                    <h4 className="text-xs font-bold text-foreground group-hover:text-primary transition-colors">{ui("remediateCriticalFindings")}</h4>
+                                    <p className="text-[11px] text-muted-foreground truncate">{highFindings} {ui("severeNonConformitiesIdentified")}</p>
+                                </div>
+                                <Badge variant="outline" className="text-[10px] bg-red-500/10 text-red-600 border-red-500/20">
+                                    {ui("risk:levels.critical")}
+                                </Badge>
+                            </div>
+                        ) : null}
+
+                        {openRequests === 0 && highFindings === 0 && (
+                            <div className="p-8 text-center text-muted-foreground">
+                                <CheckCircle2 className="h-8 w-8 text-emerald-500 mx-auto mb-2 opacity-80" />
+                                <p className="text-xs font-semibold text-foreground">{ui("allItemsVerified")}</p>
+                                <p className="text-[11px] text-muted-foreground">{ui("noUrgentActionsPendingAtThisTime")}</p>
                             </div>
                         )}
                     </CardContent>
                 </Card>
-                <Card className="shadow-sm border-slate-200">
-                    <CardHeader className="p-5 pb-1">
-                        <CardDescription className="text-xs font-semibold uppercase tracking-wider text-slate-500">Audit Phase</CardDescription>
-                        <CardTitle className="text-2xl font-bold text-slate-900 tracking-tight">Fieldwork</CardTitle>
-                    </CardHeader>
-                    <CardContent className="p-5 pt-3">
-                        <p className="text-[11px] text-slate-400 font-medium">Est. Completion: Feb 28, 2026</p>
-                    </CardContent>
-                </Card>
-            </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-                <Card className="lg:col-span-2 shadow-sm border-slate-200 h-full">
-                    <CardHeader className="border-b border-slate-100 bg-slate-50/50 py-4">
-                        <div className="flex items-center justify-between">
-                            <div className="space-y-1">
-                                <CardTitle className="text-base font-semibold text-slate-900">Priority Action Items</CardTitle>
-                                <CardDescription className="text-xs">Tasks requiring immediate attention to proceed.</CardDescription>
+                <Card className="border-border shadow-xs">
+                    <CardHeader className="p-4 border-b border-border bg-muted/30 flex flex-row items-center justify-between">
+                        <div>
+                            <CardTitle className="text-sm font-bold text-foreground">{ui("recentFindings")}</CardTitle>
+                            <CardDescription className="text-xs">{ui("auditObservations")}</CardDescription>
+                        </div>
+                        <Button variant="ghost" size="sm" className="h-7 text-xs font-semibold text-primary" onClick={() => onNavigate('findings')}>
+                            {ui("view")} <ArrowRight className="ml-1 h-3 w-3" />
+                        </Button>
+                    </CardHeader>
+                    <CardContent className="p-0 divide-y divide-border">
+                        {!findings || findings.length === 0 ? (
+                            <div className="p-8 text-center text-xs text-muted-foreground">
+                                {ui("noFindingsRecorded")}
                             </div>
-                            <Button variant="ghost" size="sm" className="h-8 text-xs" onClick={() => onNavigate('pbc', 'all')}>View All Tasks</Button>
-                        </div>
-                    </CardHeader>
-                    <CardContent className="p-0">
-                        <div className="divide-y divide-slate-100">
-                            {/* Dynamic Action Items */}
-                            {highFindings > 0 && (
-                                <div
-                                    className="p-4 hover:bg-slate-50 transition-colors flex gap-4 items-start group cursor-pointer"
-                                    onClick={() => onNavigate('findings')}
-                                >
-                                    <div className="mt-1 p-2 bg-red-50 text-red-600 rounded-lg border border-red-100 shrink-0">
-                                        <AlertTriangle className="h-4 w-4" />
+                        ) : (
+                            findings.slice(0, 4).map((f: any) => (
+                                <div key={f.id} className="p-3 hover:bg-muted/40 transition-colors">
+                                    <div className="flex items-center justify-between mb-1">
+                                        <span className="text-xs font-semibold text-foreground truncate max-w-[160px]">{f.title}</span>
+                                        <Badge className="text-[9px] capitalize px-1.5 py-0 font-bold">
+                                            {f.severity}
+                                        </Badge>
                                     </div>
-                                    <div className="flex-1">
-                                        <div className="flex items-center justify-between">
-                                            <h4 className="text-sm font-semibold text-slate-900 group-hover:text-indigo-700 transition-colors">Resolve Critical Findings</h4>
-                                            <Badge variant="outline" className="border-red-200 text-red-700 bg-red-50 text-[10px]">High Priority</Badge>
-                                        </div>
-                                        <p className="text-xs text-slate-500 mt-1 line-clamp-1">There are {highFindings} high severity findings that impact compliance certification.</p>
-                                    </div>
-                                    <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-300 opacity-0 group-hover:opacity-100"><ArrowLeft className="h-4 w-4 rotate-180" /></Button>
+                                    <p className="text-[10px] text-muted-foreground">{new Date(f.createdAt).toLocaleDateString(accountDateLocale())}</p>
                                 </div>
-                            )}
-
-                            {openRequests > 0 && (
-                                <div
-                                    className="p-4 hover:bg-slate-50 transition-colors flex gap-4 items-start group cursor-pointer"
-                                    onClick={() => onNavigate('pbc', 'open')}
-                                >
-                                    <div className="mt-1 p-2 bg-indigo-50 text-indigo-600 rounded-lg border border-indigo-100 shrink-0">
-                                        <FileText className="h-4 w-4" />
-                                    </div>
-                                    <div className="flex-1">
-                                        <div className="flex items-center justify-between">
-                                            <h4 className="text-sm font-semibold text-slate-900 group-hover:text-indigo-700 transition-colors">Submit Missing Evidence</h4>
-                                            <Badge variant="outline" className="border-indigo-200 text-indigo-700 bg-indigo-50 text-[10px]">Action Required</Badge>
-                                        </div>
-                                        <p className="text-xs text-slate-500 mt-1 line-clamp-1">{openRequests} evidence requests are pending submission.</p>
-                                    </div>
-                                    <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-300 opacity-0 group-hover:opacity-100"><ArrowLeft className="h-4 w-4 rotate-180" /></Button>
-                                </div>
-                            )}
-
-                            {requestsWithComments > 0 ? (
-                                <div
-                                    className="p-4 hover:bg-slate-50 transition-colors flex gap-4 items-start group cursor-pointer"
-                                    onClick={() => onNavigate('pbc', 'all')} // Go to list, maybe we should filter by 'commented' if we had that filter
-                                >
-                                    <div className="mt-1 p-2 bg-slate-50 text-slate-500 rounded-lg border border-slate-100 shrink-0">
-                                        <MessageSquare className="h-4 w-4" />
-                                    </div>
-                                    <div className="flex-1">
-                                        <div className="flex items-center justify-between">
-                                            <h4 className="text-sm font-semibold text-slate-900 group-hover:text-indigo-700 transition-colors">Review Auditor Comments</h4>
-                                            <Badge variant="outline" className="border-slate-200 text-slate-600 text-[10px]">Review</Badge>
-                                        </div>
-                                        <p className="text-xs text-slate-500 mt-1 line-clamp-1">Check discussions on evidence requests.</p>
-                                    </div>
-                                    <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-300 opacity-0 group-hover:opacity-100"><ArrowLeft className="h-4 w-4 rotate-180" /></Button>
-                                </div>
-                            ) : null}
-
-                            {highFindings === 0 && openRequests === 0 && requestsWithComments === 0 && (
-                                <div className="p-8 text-center text-slate-400">
-                                    <CheckCircle2 className="h-8 w-8 text-emerald-500 mx-auto mb-2" />
-                                    <p className="text-sm font-medium text-slate-700">All caught up!</p>
-                                    <p className="text-xs">No priority actions required at this time.</p>
-                                </div>
-                            )}
-                        </div>
-                    </CardContent>
-                </Card>
-
-                <Card className="shadow-sm border-slate-200 h-full">
-                    <CardHeader className="border-b border-slate-100 bg-slate-50/50 py-4">
-                        <CardTitle className="text-base font-semibold text-slate-900">Recent Findings</CardTitle>
-                        <CardDescription className="text-xs">Latest observations</CardDescription>
-                    </CardHeader>
-                    <CardContent className="p-0">
-                        <div className="divide-y divide-slate-100">
-                            {findings?.length === 0 ? (
-                                <div className="p-8 text-center text-slate-400 text-xs italic">
-                                    No findings reported.
-                                </div>
-                            ) : (
-                                findings?.slice(0, 5).map((f: any) => (
-                                    <div key={f.id} className="p-3 flex items-start gap-3 hover:bg-slate-50 transition-colors group">
-                                        <div className={cn(
-                                            "mt-0.5 h-2 w-2 rounded-full shrink-0",
-                                            f.severity === 'critical' ? "bg-red-600" :
-                                                f.severity === 'high' ? "bg-red-500" :
-                                                    f.severity === 'medium' ? "bg-orange-500" :
-                                                        "bg-yellow-500"
-                                        )} />
-                                        <div className="min-w-0 flex-1">
-                                            <p className="text-xs font-medium text-slate-900 truncate group-hover:text-indigo-700">{f.title}</p>
-                                            <p className="text-[10px] text-slate-400">{new Date(f.createdAt).toLocaleDateString()}</p>
-                                        </div>
-                                    </div>
-                                ))
-                            )}
-                        </div>
+                            ))
+                        )}
                     </CardContent>
                 </Card>
             </div>
@@ -1736,23 +2757,59 @@ function AuditOverview({ clientId, onNavigate }: { clientId: number, onNavigate:
     );
 }
 
+const FINDING_TYPE_LABELS: Record<string, string> = {
+    major_nc: 'Major NC',
+    minor_nc: 'Minor NC',
+    observation: 'Observation',
+    ofi: 'OFI',
+};
+
 function AuditFindings({ clientId }: { clientId: number }) {
     const [createOpen, setCreateOpen] = useState(false);
-    const utils = trpc.useContext();
-    const { data: findings, isLoading } = trpc.findings.list.useQuery({ clientId });
+    const [statusFilter, setStatusFilter] = useState<'all' | 'open' | 'remediated' | 'accepted' | 'closed'>('all');
+    const [editingFinding, setEditingFinding] = useState<any | null>(null);
+    const utils = trpc.useContext() as unknown as HubUtils;
+    const { data: findings, isLoading, refetch: refetchFindings } = hubApi.findings.list.useQuery({ clientId }, { retry: false });
 
-    // State for new finding
     const [title, setTitle] = useState("");
     const [description, setDescription] = useState("");
     const [severity, setSeverity] = useState<"low" | "medium" | "high" | "critical">("medium");
+    const [findingType, setFindingType] = useState<"" | "major_nc" | "minor_nc" | "observation" | "ofi">("");
+    const [clauseRef, setClauseRef] = useState("");
+    const [ownerName, setOwnerName] = useState("");
+    const [dueDate, setDueDate] = useState("");
+    const [rootCause, setRootCause] = useState("");
+    const [correctiveAction, setCorrectiveAction] = useState("");
 
-    const createMutation = trpc.findings.create.useMutation({
+    const createMutation = hubApi.findings.create.useMutation({
         onSuccess: () => {
-            toast.success("Finding created");
+            toast.success(ui("findingCreated"));
             setCreateOpen(false);
             setTitle("");
             setDescription("");
+            setFindingType("");
+            setClauseRef("");
+            setOwnerName("");
+            setDueDate("");
+            setRootCause("");
+            setCorrectiveAction("");
             utils.findings.list.invalidate();
+            refetchFindings();
+        },
+        onError: (err) => {
+            toast.error(err?.message || "Failed to create finding");
+        }
+    });
+
+    const updateFindingMutation = hubApi.findings.update.useMutation({
+        onSuccess: () => {
+            toast.success("Finding & CAPA updated");
+            setEditingFinding(null);
+            utils.findings.list.invalidate();
+            refetchFindings();
+        },
+        onError: (err) => {
+            toast.error(err?.message || "Failed to update finding");
         }
     });
 
@@ -1762,132 +2819,267 @@ function AuditFindings({ clientId }: { clientId: number }) {
             clientId,
             title,
             description,
-            severity
+            severity,
+            findingType: findingType || null,
+            clauseRef: clauseRef || null,
+            ownerName: ownerName || null,
+            dueDate: dueDate || null,
+            rootCause: rootCause || null,
+            correctiveAction: correctiveAction || null,
         });
-    }
+    };
+
+    const handleSaveFinding = () => {
+        if (!editingFinding?.id) return;
+        updateFindingMutation.mutate({
+            id: editingFinding.id,
+            status: editingFinding.status || 'open',
+            severity: editingFinding.severity || 'medium',
+            description: editingFinding.description || '',
+            findingType: editingFinding.findingType || null,
+            clauseRef: editingFinding.clauseRef || null,
+            ownerName: editingFinding.ownerName || null,
+            dueDate: editingFinding.dueDate ? toDateInputValue(editingFinding.dueDate) : null,
+            rootCause: editingFinding.rootCause || null,
+            correctiveAction: editingFinding.correctiveAction || null,
+        });
+    };
+
+    const filteredFindings = useMemo(() => {
+        const list = findings ?? [];
+        if (statusFilter === 'all') return list;
+        return list.filter((f: any) => (f.status || 'open') === statusFilter);
+    }, [findings, statusFilter]);
 
     return (
-        <div className="p-8 h-full flex flex-col space-y-6">
-            <div className="flex justify-between items-end border-b border-slate-100 pb-6">
+        <div className="p-8 space-y-6 max-w-6xl mx-auto">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border pb-4">
                 <div>
-                    <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Audit Findings</h1>
-                    <p className="text-sm text-slate-500 mt-1">Official record of non-conformities and audit observations.</p>
+                    <h2 className="text-xl font-bold text-foreground tracking-tight">{ui("auditFindingsObservations")}</h2>
+                    <p className="text-xs text-muted-foreground mt-0.5">{ui("formalLogOfNonConformitiesOpportunitiesForImprovement")}</p>
                 </div>
-                <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-                    <DialogTrigger asChild>
-                        <Button className="bg-red-600 hover:bg-red-700 text-white gap-2 h-9 shadow-sm">
-                            <AlertTriangle className="h-4 w-4" /> Report New Finding
-                        </Button>
-                    </DialogTrigger>
-                    <DialogContent className="sm:max-w-[500px]">
-                        <DialogHeader>
-                            <DialogTitle>Issue Formal Finding</DialogTitle>
-                            <DialogDescription>
-                                Document a non-conformity found during the audit process.
-                            </DialogDescription>
-                        </DialogHeader>
-                        <div className="grid gap-5 py-6">
-                            <div className="grid gap-2">
-                                <label className="text-xs font-bold uppercase tracking-wider text-slate-500">Finding Title</label>
-                                <Input
-                                    value={title}
-                                    onChange={(e) => setTitle(e.target.value)}
-                                    placeholder="e.g. Lack of Multi-Factor Authentication"
-                                    className="h-10 border-slate-200 focus:ring-red-500/10 focus:border-red-500/50"
-                                />
+                <div className="flex items-center gap-2 flex-wrap">
+                    <div className="flex items-center gap-1 bg-muted/50 p-1 rounded-lg border border-border">
+                        {(['all', 'open', 'remediated', 'accepted', 'closed'] as const).map((st) => (
+                            <button
+                                key={st}
+                                type="button"
+                                onClick={() => setStatusFilter(st)}
+                                className={cn(
+                                    "px-2.5 py-1 rounded-md text-[11px] font-semibold capitalize transition-colors",
+                                    statusFilter === st ? "bg-card text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground"
+                                )}
+                            >
+                                {st}
+                            </button>
+                        ))}
+                    </div>
+                    <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+                        <DialogTrigger asChild>
+                            <Button size="sm" className="h-9 text-xs gap-1.5 bg-red-600 hover:bg-red-700 text-primary-foreground shadow-xs">
+                                <AlertTriangle className="h-3.5 w-3.5" /> {ui("reportFinding")}
+                            </Button>
+                        </DialogTrigger>
+                        <DialogContent className="sm:max-w-[540px] max-h-[88vh] overflow-y-auto">
+                            <DialogHeader>
+                                <DialogTitle>{ui("issueFormalFinding")}</DialogTitle>
+                                <DialogDescription>
+                                    {ui("documentAnAuditNonConformityOrObservationFor")}
+                                </DialogDescription>
+                            </DialogHeader>
+                            <div className="grid gap-3.5 py-3">
+                                <div className="grid gap-1.5">
+                                    <Label className="text-xs font-semibold">{ui("findingTitle")}</Label>
+                                    <Input
+                                        value={title}
+                                        onChange={(e) => setTitle(e.target.value)}
+                                        placeholder={ui("eGLackOfAnnualPenetrationTesting")}
+                                        className="h-9 text-xs"
+                                    />
+                                </div>
+                                <div className="grid grid-cols-3 gap-3">
+                                    <div className="grid gap-1.5">
+                                        <Label className="text-xs font-semibold">{ui("severityLevel")}</Label>
+                                        <Select value={severity} onValueChange={(v: any) => setSeverity(v)}>
+                                            <SelectTrigger className="h-9 text-xs">
+                                                <SelectValue />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                <SelectItem value="low" className="text-xs">{ui("lowMinorObservation")}</SelectItem>
+                                                <SelectItem value="medium" className="text-xs">{ui("mediumProcessGap")}</SelectItem>
+                                                <SelectItem value="high" className="text-xs">{ui("highSecurityRisk")}</SelectItem>
+                                                <SelectItem value="critical" className="text-xs">{ui("criticalComplianceBlocker")}</SelectItem>
+                                            </SelectContent>
+                                        </Select>
+                                    </div>
+                                    <div className="grid gap-1.5">
+                                        <Label className="text-xs font-semibold">Finding Type</Label>
+                                        <Select value={findingType || 'none'} onValueChange={(v) => setFindingType(v === 'none' ? '' : v as any)}>
+                                            <SelectTrigger className="h-9 text-xs">
+                                                <SelectValue placeholder="Classification" />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                <SelectItem value="none" className="text-xs">Unspecified</SelectItem>
+                                                <SelectItem value="major_nc" className="text-xs">Major Non-Conformity</SelectItem>
+                                                <SelectItem value="minor_nc" className="text-xs">Minor Non-Conformity</SelectItem>
+                                                <SelectItem value="observation" className="text-xs">Observation</SelectItem>
+                                                <SelectItem value="ofi" className="text-xs">Opportunity for Improvement</SelectItem>
+                                            </SelectContent>
+                                        </Select>
+                                    </div>
+                                    <div className="grid gap-1.5">
+                                        <Label className="text-xs font-semibold">Clause / Control Ref</Label>
+                                        <Input
+                                            value={clauseRef}
+                                            onChange={(e) => setClauseRef(e.target.value)}
+                                            placeholder="e.g. A.8.8 / SCVS-1.4"
+                                            className="h-9 text-xs"
+                                        />
+                                    </div>
+                                </div>
+                                <div className="grid grid-cols-2 gap-3">
+                                    <div className="grid gap-1.5">
+                                        <Label className="text-xs font-semibold">Remediation Owner</Label>
+                                        <DirectorySelect
+                                            clientId={clientId}
+                                            mode="person"
+                                            value={ownerName}
+                                            onChange={setOwnerName}
+                                            placeholder="Assign owner..."
+                                            className="h-9 text-xs"
+                                        />
+                                    </div>
+                                    <div className="grid gap-1.5">
+                                        <Label className="text-xs font-semibold">Target Due Date</Label>
+                                        <Input
+                                            type="date"
+                                            value={dueDate}
+                                            onChange={(e) => setDueDate(e.target.value)}
+                                            className="h-9 text-xs"
+                                        />
+                                    </div>
+                                </div>
+                                <div className="grid gap-1.5">
+                                    <Label className="text-xs font-semibold">{ui("descriptionEvidenceReference")}</Label>
+                                    <Textarea
+                                        value={description}
+                                        onChange={(e) => setDescription(e.target.value)}
+                                        placeholder={ui("describeObservationContextAffectedControlsAndImpact")}
+                                        className="min-h-[80px] text-xs resize-none"
+                                    />
+                                </div>
+                                <div className="grid gap-1.5">
+                                    <Label className="text-xs font-semibold">Root Cause Analysis (Optional)</Label>
+                                    <Textarea
+                                        value={rootCause}
+                                        onChange={(e) => setRootCause(e.target.value)}
+                                        placeholder="Underlying technical or process root cause..."
+                                        className="min-h-[60px] text-xs resize-none"
+                                    />
+                                </div>
+                                <div className="grid gap-1.5">
+                                    <Label className="text-xs font-semibold">Corrective Action Plan / CAPA (Optional)</Label>
+                                    <Textarea
+                                        value={correctiveAction}
+                                        onChange={(e) => setCorrectiveAction(e.target.value)}
+                                        placeholder="Concrete steps to remediate and prevent recurrence..."
+                                        className="min-h-[60px] text-xs resize-none"
+                                    />
+                                </div>
                             </div>
-                            <div className="grid gap-2">
-                                <label className="text-xs font-bold uppercase tracking-wider text-slate-500">Severity Level</label>
-                                <Select value={severity} onValueChange={(v: any) => setSeverity(v)}>
-                                    <SelectTrigger className="h-10 border-slate-200">
-                                        <SelectValue placeholder="Select severity" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem value="low">Low - Minor Observation</SelectItem>
-                                        <SelectItem value="medium">Medium - Process Issue</SelectItem>
-                                        <SelectItem value="high">High - Security Risk</SelectItem>
-                                        <SelectItem value="critical">Critical - Compliance Blocker</SelectItem>
-                                    </SelectContent>
-                                </Select>
-                            </div>
-                            <div className="grid gap-2">
-                                <label className="text-xs font-bold uppercase tracking-wider text-slate-500">Detailed Description</label>
-                                <Textarea
-                                    value={description}
-                                    onChange={(e) => setDescription(e.target.value)}
-                                    placeholder="Provide context, evidence references, and impact analysis..."
-                                    className="min-h-[120px] border-slate-200 focus:ring-red-500/10 focus:border-red-500/50"
-                                />
-                            </div>
-                        </div>
-                        <DialogFooter className="bg-slate-50/50 p-6 -m-6 mt-0 rounded-b-lg border-t border-slate-100">
-                            <Button variant="ghost" onClick={() => setCreateOpen(false)} className="h-10 font-medium">Cancel</Button>
-                            <Button variant="destructive" onClick={handleCreate} className="h-10 px-8 bg-red-600 hover:bg-red-700 font-semibold uppercase tracking-wide text-xs">Confirm Finding</Button>
-                        </DialogFooter>
-                    </DialogContent>
-                </Dialog>
-
+                            <DialogFooter>
+                                <Button variant="outline" onClick={() => setCreateOpen(false)} className="h-9 text-xs">{ui("common:common.cancel")}</Button>
+                                <Button onClick={handleCreate} disabled={createMutation.isLoading || !title} className="h-9 text-xs bg-red-600 hover:bg-red-700 text-primary-foreground">
+                                    {createMutation.isLoading ? ui("saving") : ui("saveFinding")}
+                                </Button>
+                            </DialogFooter>
+                        </DialogContent>
+                    </Dialog>
+                </div>
             </div>
 
-            <Card className="rounded-xl border-slate-200 overflow-hidden shadow-sm shadow-slate-200/50">
+            <Card className="border-border shadow-xs overflow-hidden">
                 <Table>
-                    <TableHeader className="bg-slate-50/80">
-                        <TableRow className="hover:bg-transparent border-slate-100">
-                            <TableHead className="w-[140px] text-[11px] font-bold uppercase tracking-wider text-slate-500">Severity</TableHead>
-                            <TableHead className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Identification & Title</TableHead>
-                            <TableHead className="w-[120px] text-[11px] font-bold uppercase tracking-wider text-slate-500">Status</TableHead>
-                            <TableHead className="w-[120px] text-right text-[11px] font-bold uppercase tracking-wider text-slate-500">Date Issued</TableHead>
+                    <TableHeader className="bg-muted/50">
+                        <TableRow className="hover:bg-transparent border-border">
+                            <TableHead className="w-[110px] text-xs font-semibold text-muted-foreground h-9">{ui("severity")}</TableHead>
+                            <TableHead className="text-xs font-semibold text-muted-foreground h-9">{ui("titleDescription")}</TableHead>
+                            <TableHead className="w-[120px] text-xs font-semibold text-muted-foreground h-9">Clause / Type</TableHead>
+                            <TableHead className="w-[130px] text-xs font-semibold text-muted-foreground h-9">Owner / Due</TableHead>
+                            <TableHead className="w-[110px] text-xs font-semibold text-muted-foreground h-9">{ui("common:common.status")}</TableHead>
+                            <TableHead className="w-[95px] text-right text-xs font-semibold text-muted-foreground h-9">CAPA</TableHead>
                         </TableRow>
                     </TableHeader>
                     <TableBody>
                         {isLoading ? (
                             <TableRow>
-                                <TableCell colSpan={4} className="text-center py-20 text-slate-400">
-                                    <div className="animate-pulse space-y-3">
-                                        <div className="h-4 w-32 bg-slate-100 mx-auto rounded"></div>
-                                        <div className="h-3 w-48 bg-slate-50 mx-auto rounded"></div>
-                                    </div>
-                                </TableCell>
+                                <TableCell colSpan={6} className="h-24 text-center text-xs text-muted-foreground">{ui("loadingFindings")}</TableCell>
                             </TableRow>
-                        ) : findings?.length === 0 ? (
+                        ) : filteredFindings.length === 0 ? (
                             <TableRow>
-                                <TableCell colSpan={4} className="text-center py-24 text-slate-400">
+                                <TableCell colSpan={6} className="h-32 text-center text-xs text-muted-foreground">
                                     <div className="flex flex-col items-center">
-                                        <div className="h-16 w-16 bg-emerald-50 text-emerald-500 rounded-full flex items-center justify-center mb-4 border border-emerald-100">
-                                            <Check className="h-8 w-8" />
-                                        </div>
-                                        <h3 className="text-slate-900 font-semibold mb-1">No Non-Conformities Found</h3>
-                                        <p className="text-sm max-w-xs text-slate-500">The audit has not yielded any formal findings yet. Continue review to maintain this status.</p>
+                                        <CheckCircle2 className="h-8 w-8 text-emerald-500 mb-2 opacity-80" />
+                                        <span className="font-semibold text-foreground">{ui("noNonConformitiesFound")}</span>
+                                        <span className="text-[11px] text-muted-foreground mt-0.5">{ui("theAuditHasZeroOpenFindingsRecorded")}</span>
                                     </div>
                                 </TableCell>
                             </TableRow>
                         ) : (
-                            findings?.map((finding: any) => (
-                                <TableRow key={finding.id} className="cursor-pointer hover:bg-slate-50/50 transition-colors border-slate-50 group">
+                            filteredFindings.map((finding: any) => (
+                                <TableRow
+                                    key={finding.id}
+                                    onClick={() => setEditingFinding({ ...finding })}
+                                    className="hover:bg-muted/40 border-border transition-colors cursor-pointer"
+                                >
                                     <TableCell>
-                                        <Badge className={cn(
-                                            "capitalize font-bold border-none px-2 py-0.5 text-[10px]",
-                                            finding.severity === 'critical' ? "bg-red-600/10 text-red-700 hover:bg-red-600/20" :
-                                                finding.severity === 'high' ? "bg-red-600/10 text-red-600 hover:bg-red-600/20" :
-                                                    finding.severity === 'medium' ? "bg-orange-600/10 text-orange-700 hover:bg-orange-600/20" :
-                                                        "bg-yellow-600/10 text-yellow-700 hover:bg-yellow-600/20"
+                                        <Badge variant="outline" className={cn(
+                                            "capitalize text-[10px] font-bold",
+                                            finding.severity === 'critical' ? "bg-red-500/10 text-red-600 border-red-500/20" :
+                                                finding.severity === 'high' ? "bg-red-500/10 text-red-600 border-red-500/20" :
+                                                    finding.severity === 'medium' ? "bg-amber-500/10 text-amber-600 border-amber-500/20" :
+                                                        "bg-muted text-muted-foreground"
                                         )}>
                                             {finding.severity}
                                         </Badge>
                                     </TableCell>
-                                    <TableCell>
-                                        <div className="py-1">
-                                            <div className="font-semibold text-slate-900 group-hover:text-indigo-600 transition-colors">{finding.title}</div>
-                                            <div className="text-xs text-slate-500 mt-1 line-clamp-1 font-medium">{finding.description}</div>
+                                    <TableCell className="py-3">
+                                        <div className="font-semibold text-xs text-foreground">{finding.title}</div>
+                                        {finding.description && (
+                                            <div className="text-[11px] text-muted-foreground mt-0.5 line-clamp-1">{finding.description}</div>
+                                        )}
+                                    </TableCell>
+                                    <TableCell className="text-xs">
+                                        <div className="flex flex-col gap-0.5">
+                                            {finding.clauseRef && <span className="font-mono text-[11px] font-semibold text-foreground">{finding.clauseRef}</span>}
+                                            {finding.findingType && (
+                                                <span className="text-[10px] text-muted-foreground">{FINDING_TYPE_LABELS[finding.findingType] || finding.findingType}</span>
+                                            )}
+                                            {!finding.clauseRef && !finding.findingType && <span className="text-[11px] text-muted-foreground">—</span>}
+                                        </div>
+                                    </TableCell>
+                                    <TableCell className="text-xs">
+                                        <div className="truncate max-w-[120px] font-medium text-foreground">{finding.ownerName || 'Unassigned'}</div>
+                                        <div className="text-[10px] text-muted-foreground">
+                                            {finding.dueDate ? new Date(finding.dueDate).toLocaleDateString(accountDateLocale()) : new Date(finding.createdAt).toLocaleDateString(accountDateLocale())}
                                         </div>
                                     </TableCell>
                                     <TableCell>
-                                        <Badge variant="outline" className="uppercase text-[9px] font-black border-slate-200 tracking-tight text-slate-500 bg-white">
-                                            {finding.status}
+                                        <Badge variant="outline" className={cn(
+                                            "text-[10px] uppercase font-bold",
+                                            finding.status === 'remediated' || finding.status === 'closed'
+                                                ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                                : finding.status === 'accepted'
+                                                    ? "bg-sky-50 text-sky-700 border-sky-200"
+                                                    : "text-amber-700 bg-amber-50 border-amber-200"
+                                        )}>
+                                            {finding.status || 'open'}
                                         </Badge>
                                     </TableCell>
-                                    <TableCell className="text-right text-slate-400 font-medium text-[11px]">
-                                        {new Date(finding.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                                    <TableCell className="text-right">
+                                        <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-primary">
+                                            Manage
+                                        </Button>
                                     </TableCell>
                                 </TableRow>
                             ))
@@ -1895,77 +3087,178 @@ function AuditFindings({ clientId }: { clientId: number }) {
                     </TableBody>
                 </Table>
             </Card>
-        </div >
+
+            {/* Finding & CAPA Management Dialog */}
+            <Dialog open={!!editingFinding} onOpenChange={(open) => !open && setEditingFinding(null)}>
+                <DialogContent className="sm:max-w-[560px] max-h-[88vh] overflow-y-auto">
+                    <DialogHeader>
+                        <DialogTitle className="text-base">{editingFinding?.title}</DialogTitle>
+                        <DialogDescription className="text-xs">
+                            Update finding lifecycle status, root cause, and corrective action plan (CAPA). Resolving a finding automatically closes linked Action Center tasks.
+                        </DialogDescription>
+                    </DialogHeader>
+                    {editingFinding && (
+                        <div className="grid gap-3.5 py-3">
+                            <div className="grid grid-cols-3 gap-3">
+                                <div className="grid gap-1.5">
+                                    <Label className="text-xs font-semibold">Lifecycle Status</Label>
+                                    <Select
+                                        value={editingFinding.status || 'open'}
+                                        onValueChange={(v) => setEditingFinding({ ...editingFinding, status: v })}
+                                    >
+                                        <SelectTrigger className="h-9 text-xs">
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="open" className="text-xs">Open</SelectItem>
+                                            <SelectItem value="remediated" className="text-xs">Remediated</SelectItem>
+                                            <SelectItem value="accepted" className="text-xs">Risk Accepted</SelectItem>
+                                            <SelectItem value="closed" className="text-xs">Closed (Verified)</SelectItem>
+                                        </SelectContent>
+                                    </Select>
+                                </div>
+                                <div className="grid gap-1.5">
+                                    <Label className="text-xs font-semibold">Severity</Label>
+                                    <Select
+                                        value={editingFinding.severity || 'medium'}
+                                        onValueChange={(v) => setEditingFinding({ ...editingFinding, severity: v })}
+                                    >
+                                        <SelectTrigger className="h-9 text-xs">
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="low" className="text-xs">Low</SelectItem>
+                                            <SelectItem value="medium" className="text-xs">Medium</SelectItem>
+                                            <SelectItem value="high" className="text-xs">High</SelectItem>
+                                            <SelectItem value="critical" className="text-xs">Critical</SelectItem>
+                                        </SelectContent>
+                                    </Select>
+                                </div>
+                                <div className="grid gap-1.5">
+                                    <Label className="text-xs font-semibold">Clause Ref</Label>
+                                    <Input
+                                        value={editingFinding.clauseRef || ''}
+                                        onChange={(e) => setEditingFinding({ ...editingFinding, clauseRef: e.target.value })}
+                                        placeholder="e.g. A.8.8"
+                                        className="h-9 text-xs"
+                                    />
+                                </div>
+                            </div>
+                            <div className="grid grid-cols-2 gap-3">
+                                <div className="grid gap-1.5">
+                                    <Label className="text-xs font-semibold">Owner</Label>
+                                    <DirectorySelect
+                                        clientId={clientId}
+                                        mode="person"
+                                        value={editingFinding.ownerName || ''}
+                                        onChange={(val) => setEditingFinding({ ...editingFinding, ownerName: val })}
+                                        placeholder="Assign owner..."
+                                        className="h-9 text-xs"
+                                    />
+                                </div>
+                                <div className="grid gap-1.5">
+                                    <Label className="text-xs font-semibold">Target Due Date</Label>
+                                    <Input
+                                        type="date"
+                                        value={toDateInputValue(editingFinding.dueDate)}
+                                        onChange={(e) => setEditingFinding({ ...editingFinding, dueDate: e.target.value })}
+                                        className="h-9 text-xs"
+                                    />
+                                </div>
+                            </div>
+                            <div className="grid gap-1.5">
+                                <Label className="text-xs font-semibold">Observation / Context</Label>
+                                <Textarea
+                                    value={editingFinding.description || ''}
+                                    onChange={(e) => setEditingFinding({ ...editingFinding, description: e.target.value })}
+                                    className="min-h-[75px] text-xs resize-none"
+                                />
+                            </div>
+                            <div className="grid gap-1.5">
+                                <Label className="text-xs font-semibold">Root Cause Analysis</Label>
+                                <Textarea
+                                    value={editingFinding.rootCause || ''}
+                                    onChange={(e) => setEditingFinding({ ...editingFinding, rootCause: e.target.value })}
+                                    placeholder="Why did this non-conformity occur?"
+                                    className="min-h-[70px] text-xs resize-none"
+                                />
+                            </div>
+                            <div className="grid gap-1.5">
+                                <Label className="text-xs font-semibold">Corrective Action Plan (CAPA)</Label>
+                                <Textarea
+                                    value={editingFinding.correctiveAction || ''}
+                                    onChange={(e) => setEditingFinding({ ...editingFinding, correctiveAction: e.target.value })}
+                                    placeholder="Document remediation steps and verification evidence..."
+                                    className="min-h-[80px] text-xs resize-none"
+                                />
+                            </div>
+                        </div>
+                    )}
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => setEditingFinding(null)} className="h-9 text-xs">Cancel</Button>
+                        <Button onClick={handleSaveFinding} disabled={updateFindingMutation.isLoading} className="h-9 text-xs">
+                            {updateFindingMutation.isLoading ? 'Saving...' : 'Save Finding & CAPA'}
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+        </div>
     );
 }
 
 function AuditDiscussions({ clientId, onNavigateToEvidence }: { clientId: number, onNavigateToEvidence: (id: string | number) => void }) {
-    const { data: comments, isLoading } = trpc.evidence.getAllComments.useQuery({ clientId });
+    const { data: comments, isLoading } = hubApi.evidence.getAllComments.useQuery({ clientId }, { retry: false });
 
     return (
-        <div className="p-8 h-full flex flex-col space-y-6 text-left">
-            <div className="border-b border-slate-100 pb-6">
-                <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Audit Communications</h1>
-                <p className="text-sm text-slate-500 mt-1">Centralized activity feed for all evidence requests and auditor feedback.</p>
+        <div className="p-8 space-y-6 max-w-5xl mx-auto">
+            <div className="border-b border-border pb-4">
+                <h2 className="text-xl font-bold text-foreground tracking-tight">{ui("auditCommunicationsFeed")}</h2>
+                <p className="text-xs text-muted-foreground mt-0.5">{ui("centralizedChronologicalFeedOfCommentsFeedbackAndEvidence")}</p>
             </div>
 
-            <div className="space-y-4">
+            <div className="space-y-3">
                 {isLoading ? (
-                    <div className="space-y-4">
+                    <div className="space-y-3">
                         {[1, 2, 3].map(i => (
-                            <div key={i} className="h-32 w-full bg-slate-50 animate-pulse rounded-xl" />
+                            <div key={i} className="h-20 w-full bg-muted/40 animate-pulse rounded-xl" />
                         ))}
                     </div>
-                ) : comments?.length === 0 ? (
-                    <div className="text-center py-24 bg-slate-50 border border-dashed border-slate-200 rounded-2xl">
-                        <MessageSquare className="h-10 w-10 text-slate-300 mx-auto mb-4" />
-                        <h3 className="text-slate-900 font-semibold mb-1">No Active Threads</h3>
-                        <p className="text-sm text-slate-400">Activity across all workspaces will appear here.</p>
+                ) : !comments || comments.length === 0 ? (
+                    <div className="text-center py-16 bg-muted/30 border border-dashed border-border rounded-xl">
+                        <MessageSquare className="h-8 w-8 text-muted-foreground mx-auto mb-2 opacity-60" />
+                        <h3 className="text-xs font-semibold text-foreground">{ui("noDiscussionThreads")}</h3>
+                        <p className="text-[11px] text-muted-foreground mt-0.5">{ui("auditorAndClientMessagesWillAppearHere")}</p>
                     </div>
                 ) : (
-                    comments?.map((comment: any) => (
-                        <Card key={comment.id} className="hover:shadow-md transition-all duration-300 border-slate-200 group overflow-hidden">
-                            <CardContent className="p-0">
-                                <div className="flex">
-                                    {/* Accent strip based on role/status? Placeholder for now */}
-                                    <div className="w-1 bg-indigo-500 group-hover:bg-indigo-600 transition-colors" />
+                    comments.map((comment: any) => (
+                        <Card key={comment.id} className="border-border shadow-xs hover:border-primary/30 transition-all bg-card">
+                            <CardContent className="p-4 flex gap-4">
+                                <Avatar className="h-8 w-8 shrink-0 mt-0.5">
+                                    <AvatarFallback className="bg-muted text-muted-foreground text-xs font-bold">
+                                        {(comment.userName || "U").substring(0, 2).toUpperCase()}
+                                    </AvatarFallback>
+                                </Avatar>
 
-                                    <div className="flex-1 p-5 flex gap-5">
-                                        <Avatar className="h-10 w-10 border border-slate-100 shadow-sm shrink-0">
-                                            <AvatarFallback className="bg-slate-50 text-slate-600 text-xs font-bold">
-                                                {(comment.userName || "U").substring(0, 2).toUpperCase()}
-                                            </AvatarFallback>
-                                        </Avatar>
-
-                                        <div className="flex-1 min-w-0">
-                                            <div className="flex justify-between items-start mb-2">
-                                                <div className="flex items-center gap-2">
-                                                    <span className="font-bold text-slate-900 text-sm">{comment.userName || comment.userEmail}</span>
-                                                    <span className="text-[10px] text-slate-400 font-medium tracking-tight">
-                                                        {new Date(comment.createdAt).toLocaleDateString()} at {new Date(comment.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                                                    </span>
-                                                </div>
-                                                <Button
-                                                    variant="ghost"
-                                                    size="sm"
-                                                    className="h-7 px-2 text-[10px] font-bold uppercase tracking-wider text-indigo-600 hover:bg-indigo-50 hover:text-indigo-700 bg-slate-50 border border-slate-100"
-                                                    onClick={() => onNavigateToEvidence(comment.evidenceId)}
-                                                >
-                                                    View Context <ArrowRight className="ml-1.5 h-3 w-3" />
-                                                </Button>
-                                            </div>
-
-                                            <div className="flex items-center gap-1.5 mb-3">
-                                                <div className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-[10px] font-bold text-slate-500 uppercase tracking-tight">On Request</div>
-                                                <span className="text-xs font-semibold text-slate-700 truncate hover:text-indigo-600 cursor-pointer transition-colors">
-                                                    {comment.evidenceTitle || `Evidence Request #${comment.evidenceId}`}
-                                                </span>
-                                            </div>
-
-                                            <div className="text-sm text-slate-700 leading-relaxed bg-slate-50 p-4 rounded-xl border border-slate-100 group-hover:border-slate-200 font-medium">
-                                                {comment.content}
-                                            </div>
+                                <div className="flex-1 min-w-0">
+                                    <div className="flex items-center justify-between mb-1.5">
+                                        <div className="flex items-center gap-2">
+                                            <span className="font-bold text-xs text-foreground">{comment.userName || comment.userEmail}</span>
+                                            <span className="text-[10px] text-muted-foreground">
+                                                {new Date(comment.createdAt).toLocaleDateString(accountDateLocale())} at {new Date(comment.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                            </span>
                                         </div>
+                                        <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            className="h-6 px-2 text-[11px] font-semibold text-primary hover:text-primary hover:bg-primary/10"
+                                            onClick={() => onNavigateToEvidence(comment.evidenceId)}
+                                        >
+                                            {ui("viewRequest")} <ArrowRight className="ml-1 h-3 w-3" />
+                                        </Button>
+                                    </div>
+
+                                    <div className="text-xs text-foreground bg-muted/40 p-3 rounded-lg border border-border/60">
+                                        {comment.content}
                                     </div>
                                 </div>
                             </CardContent>
@@ -1974,30 +3267,5 @@ function AuditDiscussions({ clientId, onNavigateToEvidence }: { clientId: number
                 )}
             </div>
         </div>
-    );
-}
-
-function NavButton({ active, onClick, icon: Icon, label, count }: { active: boolean; onClick: () => void; icon: any; label: string; count?: number }) {
-    return (
-        <button
-            onClick={onClick}
-            className={cn(
-                "w-full flex items-center gap-3 px-4 py-2.5 rounded-lg text-sm font-bold transition-all group",
-                active
-                    ? "bg-[#3ABEF9] text-white shadow-sm ring-1 ring-[#3ABEF9]/50"
-                    : "bg-[#1C4D8D] text-white hover:bg-[#3ABEF9]"
-            )}
-        >
-            <Icon className={cn("h-4.5 w-4.5 transition-colors", active ? "text-white" : "text-white/80 group-hover:text-white")} />
-            <span>{label}</span>
-            {count !== undefined && (
-                <span className={cn(
-                    "ml-auto text-[10px] font-bold py-0.5 px-2 rounded-full",
-                    active ? "bg-white/20 text-white" : "bg-white/10 text-white/90"
-                )}>
-                    {count}
-                </span>
-            )}
-        </button>
     );
 }
