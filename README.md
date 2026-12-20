@@ -7,6 +7,7 @@ This repository is Core, the free, open-source Community edition. Premium is a p
 [![CI](https://github.com/Sectutor/GRCompliance-Core/actions/workflows/ci.yml/badge.svg)](https://github.com/Sectutor/GRCompliance-Core/actions/workflows/ci.yml)
 [![License: AGPL-3.0-only](https://img.shields.io/badge/License-AGPL--3.0--only-blue.svg)](LICENSE)
 [![Container image](https://img.shields.io/badge/ghcr.io-grcompliance--core-2496ED)](https://github.com/Sectutor/GRCompliance-Core/pkgs/container/grcompliance-core)
+[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/Sectutor/GRCompliance-Core?hide_repo_select=true)
 
 [Try the live demo](https://demo.grcompliance.com/) · [Pricing](https://grcompliance.com/pricing.html) · [Project site](https://grcompliance.com/)
 
@@ -63,6 +64,14 @@ Full details and the five-year cost table are on the [pricing page](https://grco
 - How an auditor uses GRCompliance, with a sample evidence pack: [grcompliance.com/auditor-evidence/](https://grcompliance.com/auditor-evidence/)
 - Questions and support: [GitHub Issues](https://github.com/Sectutor/GRCompliance-Core/issues)
 - Install guide: [INSTALL.md](INSTALL.md)
+
+## Try it in the browser
+
+[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/Sectutor/GRCompliance-Core?hide_repo_select=true)
+
+Open in GitHub Codespaces launches a private copy of GRCompliance Core on GitHub's free 2-core, 8 GB machine. A free GitHub account is enough. GitHub runs the containers, and the app port stays private to that account.
+
+The first start takes a few minutes. The codespace pulls the published images and waits until `/health` returns HTTP 200. The Codespace terminal then prints the app address and the generated administrator email and password. Sign in with those. The first start loads the Latore LTD demo workspace. Further accounts are created by an administrator. Stopping the codespace and starting it again keeps the same database and the same administrator login.
 
 ## Frameworks
 
@@ -124,6 +133,8 @@ For the container install:
 On Windows, use Docker Desktop and PowerShell. `install.ps1` generates secrets with the Windows cryptography API. It exits before it writes secrets when it is not running on Windows.
 
 A Node checkout needs Node.js 20 or newer, npm, PostgreSQL 15 or newer, and git. The container database image is `pgvector/pgvector:pg16`. Redis in Compose is `redis:7-alpine` and starts with a password.
+
+A GitHub Codespace runs this same container stack in the browser. See [Try it in the browser](#try-it-in-the-browser).
 
 ### Linux and macOS
 
