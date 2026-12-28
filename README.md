@@ -1,6 +1,6 @@
 # GRCompliance
 
-**Self-Hosted Zero-Trust GRC & TPRM for ISO 27001, NIS2 (EU-27), DORA, GDPR, SOC 2 & EU AI Act — without the €25,000/yr SaaS tax.**
+**Self-Hosted Zero-Trust GRC & TPRM for ISO 27001, NIS2 (EU-27), DORA, GDPR, SOC 2 & EU AI Act â€” without the â‚¬25,000/yr SaaS tax.**
 
 Move your risk register, controls, policies, vendor reviews, and audit evidence out of spreadsheets and into one system you run on your own server (or hosted for you in the EU), with transparent published pricing instead of sales quotes.
 
@@ -12,12 +12,12 @@ This repository is **Core**, the free, open-source Community edition (`AGPL-3.0-
 
 ### Choose How You Want to Start
 
-| ⚡ 1. Self-Host Free (60s) | 🔎 2. Free Live Vendor Scanner | 🛡️ 3. Business Premium (€0 Forever) | ☁️ 4. Hosted or Installed For You |
+| âš¡ 1. Self-Host Free (60s) | ðŸ”Ž 2. Free Live Vendor Scanner | ðŸ›¡ï¸ 3. Business Premium (â‚¬0 Forever) | â˜ï¸ 4. Hosted or Installed For You |
 | :--- | :--- | :--- | :--- |
-| One-command Docker deploy on your own server (`AGPL-3.0-only`) | Scan 1 or 5 suppliers (breaches, ransomware, DMARC, TLS, EU hosting) — **no login** | Full Premium toolkit + unlimited users + Public Trust Center — **€0/yr forever** | **€99/mo** Managed EU Hosting (zero DevOps) or **€500** 48-hour install on your server |
-| [**Quickstart Below ↓**](#quick-start) | [**Try `/vendor-check` Free →**](https://grcompliance.com/vendor-check) | [**Claim €0 Premium Key →**](https://grcompliance.com/pricing.html#self-host) | [**Managed EU Hosting →**](https://grcompliance.com/managed/) |
+| One-command Docker deploy on your own server (`AGPL-3.0-only`) | Scan 1 or 5 suppliers (breaches, ransomware, DMARC, TLS, EU hosting) â€” **no login** | Full Premium toolkit + unlimited users + Public Trust Center â€” **â‚¬0/yr forever** | **â‚¬99/mo** Managed EU Hosting (zero DevOps) or **â‚¬500** 48-hour install on your server |
+| [**Quickstart Below â†“**](#quick-start) | [**Try `/vendor-check` Free â†’**](https://grcompliance.com/vendor-check) | [**Claim â‚¬0 Premium Key â†’**](https://grcompliance.com/pricing.html#self-host) | [**Managed EU Hosting â†’**](https://grcompliance.com/managed/) |
 
-[Try the live demo](https://demo.grcompliance.com/) · [Free Vendor Scanner](https://grcompliance.com/vendor-check) · [Managed EU Hosting (from €99/mo)](https://grcompliance.com/managed/) · [Pricing](https://grcompliance.com/pricing.html) · [Compare vs Vanta / Drata / OneTrust](https://grcompliance.com/compare/)
+[Try the live demo](https://demo.grcompliance.com/) Â· [Free Vendor Scanner](https://grcompliance.com/vendor-check) Â· [Managed EU Hosting (from â‚¬99/mo)](https://grcompliance.com/managed/) Â· [Pricing](https://grcompliance.com/pricing.html) Â· [Compare vs Vanta / Drata / OneTrust](https://grcompliance.com/compare/)
 
 ![GRCompliance dashboard on demo.grcompliance.com using fictional demo data](docs/images/grcompliance-iso27001-dashboard.png)
 
@@ -34,11 +34,11 @@ Docker and the Docker Compose plugin are required. The installer creates `~/grco
 ## The 4 Moats (What Sets GRCompliance Apart)
 
 1. **Zero-Rework External Auditor Network (Cryptographically Sealed Audit Bundles + Free Auditor Portal)**
-   - Approved vendor assessments auto-file **Vendor Audit Packets** directly into your Evidence Repository mapped to **ISO 27001 A.5.19–22**, **NIS2 Art. 21(2)(d)**, and **DORA Art. 28**.
+   - Approved vendor assessments auto-file **Vendor Audit Packets** directly into your Evidence Repository mapped to **ISO 27001 A.5.19â€“22**, **NIS2 Art. 21(2)(d)**, and **DORA Art. 28**.
    - Seal controls, evidence, vendor packets, and risk exceptions with **SHA-256 + Ed25519**, and invite external auditors into a **Free-Forever Auditor Portal** to verify tamper-proof hashes and record formal sign-off in one click.
 2. **Continuous Supply-Chain Early-Warning Radar & Signed Questionnaire Exchange**
-   - Live passive OSINT monitoring (**ransomware leak trackers, HIBP public breaches, DMARC enforcement `p=reject` vs `p=none`, live TLS expiry, EU/Non-EU data sovereignty, and Trust Center discovery**) — testable free with zero login at [grcompliance.com/vendor-check](https://grcompliance.com/vendor-check).
-   - **1-Click Trigger Incident Re-Review** fires a signed 7-day Incident CAPA or Breach Assurance Questionnaire straight from any flagged supplier, backed by **5-question Inherent Risk Triage (Tier 1–4)**, **Evidence-First Waivers**, official open packs (MVSP v3.0, Google VSAQ, Belgium CCB CyFun + BYO Excel/CSV import), a 1-click signed vendor mitigation reply portal, and closed-loop Risk Register & Calendar sync.
+   - Live passive OSINT monitoring (**ransomware leak trackers, HIBP public breaches, DMARC enforcement `p=reject` vs `p=none`, live TLS expiry, EU/Non-EU data sovereignty, and Trust Center discovery**) â€” testable free with zero login at [grcompliance.com/vendor-check](https://grcompliance.com/vendor-check).
+   - **1-Click Trigger Incident Re-Review** fires a signed 7-day Incident CAPA or Breach Assurance Questionnaire straight from any flagged supplier, backed by **5-question Inherent Risk Triage (Tier 1â€“4)**, **Evidence-First Waivers**, official open packs (MVSP v3.0, Google VSAQ, Belgium CCB CyFun + BYO Excel/CSV import), a 1-click signed vendor mitigation reply portal, and closed-loop Risk Register & Calendar sync.
 3. **"Assess Once, Comply Everywhere" Multi-Framework Control Mesh (ISO 27001 + NIS2 EU-27 + DORA + EU AI Act)**
    - One living compliance graph across **ISO 27001**, **NIS2 (27 EU Member States)**, **DORA Register of Information (Art. 28)**, **GDPR Art. 28**, and **EU AI Act (FRIA)**.
    - Flagging third-party AI data usage in vendor triage lets you **Register AI System & FRIA** in one click while keeping your DORA RoI and ISO evidence repository synchronized.
@@ -58,32 +58,32 @@ Optional model calls stay in Core and run only after an administrator stores a p
 
 ## Editions, Pricing & Managed EU Hosting at a Glance
 
-Zero per-seat pricing — unlimited users on every edition. Full details and the five-year cost calculator are on the [pricing page](https://grcompliance.com/pricing.html).
+Zero per-seat pricing â€” unlimited users on every edition. Full details and the five-year cost calculator are on the [pricing page](https://grcompliance.com/pricing.html).
 
 | Edition | Price | Where it runs | What you get |
 | :--- | :--- | :--- | :--- |
-| **Core (Open Source)** | **€0 forever** (`AGPL-3.0-only`) | Your own server | Self-hosted Docker stack, risks, controls, policies, evidence, audit workspace, full framework catalogue, 1 own workspace + seeded demo workspace, GitHub community support |
-| **Official Business Premium** | **€0 / year forever** *(€1 refundable business check)* | Your own server | Full Premium toolkit free forever for verified businesses (1 own workspace + 1 demo, unlimited users, AI copilot, GitHub/AWS/Prowler/Trivy collectors, Ed25519 Questionnaire Exchange, Cryptographic Audit Bundles, Free External Auditor Portal & Public Trust Center) |
-| **Enterprise (MSSP) Starter** | **€1,990 / year** | Your own server | Unlimited client workspaces, Cross-Client Vendor Reuse, Portfolio Threat Broadcast, 1-Click Portfolio Board Packs & priority support |
-| **Enterprise (MSSP) Growth** | **€4,990 / year** | Your own server | Everything in Starter + **Full White-Label Branding Studio** (custom domain, logo, emails & PDFs, remove "Powered by GRCompliance") |
-| **Enterprise Custom** | **From €9,990 / year** | Air-gapped / Sovereign | Custom SLAs, sovereign/air-gapped deployments & dedicated engineering support |
+| **Core (Open Source)** | **â‚¬0 forever** (`AGPL-3.0-only`) | Your own server | Self-hosted Docker stack, risks, controls, policies, evidence, audit workspace, full framework catalogue, 1 own workspace + seeded demo workspace, GitHub community support |
+| **Official Business Premium** | **â‚¬0 / year forever** *(â‚¬1 refundable business check)* | Your own server | Full Premium toolkit free forever for verified businesses (1 own workspace + 1 demo, unlimited users, AI copilot, GitHub/AWS/Prowler/Trivy collectors, Ed25519 Questionnaire Exchange, Cryptographic Audit Bundles, Free External Auditor Portal & Public Trust Center) |
+| **Enterprise (MSSP) Starter** | **â‚¬1,990 / year** | Your own server | Unlimited client workspaces, Cross-Client Vendor Reuse, Portfolio Threat Broadcast, 1-Click Portfolio Board Packs & priority support |
+| **Enterprise (MSSP) Growth** | **â‚¬4,990 / year** | Your own server | Everything in Starter + **Full White-Label Branding Studio** (custom domain, logo, emails & PDFs, remove "Powered by GRCompliance") |
+| **Enterprise Custom** | **From â‚¬9,990 / year** | Air-gapped / Sovereign | Custom SLAs, sovereign/air-gapped deployments & dedicated engineering support |
 
 **Want us to host or install it for you? (Zero DevOps):**
 
-- **[Managed EU Cloud Hosting](https://grcompliance.com/managed/) — from €99/mo (or €990/yr):**
-  - **Managed EU Workspace (€99/mo or €990/yr):** Isolated workspace inside our EU-hosted production platform with full Official Business Premium, unlimited users, daily encrypted backups, HTTPS, transactional SMTP & GDPR Art. 28 DPA.
-  - **Dedicated Single-Tenant EU Server (€249/mo or €2,490/yr):** Your own dedicated EU server (Germany, Finland, or France) & dedicated PostgreSQL database, custom domain, OS patching, backups & full export anytime (zero lock-in).
-- **Done-For-You 48-Hour Installation & Setup on Your Server — €500 (one-time):** Production Docker deploy, domain & HTTPS/TLS reverse proxy, SMTP email delivery, automated backups, and walkthrough so your team is live in 48 hours.
-- **[Spreadsheet to GRC](https://grcompliance.com/spreadsheet-to-grc/) — €499 fixed price:** Up to 3 spreadsheets migrated into your GRCompliance install within 15 days (ISO 27001 or NIS2), with a gap snapshot.
-- **[24-Hour Deal Rescue](https://grcompliance.com/deal-rescue/) — €500 one-time:** Gap call, written action plan within 24 hours, and 72-hour follow-up support.
+- **[Managed EU Cloud Hosting](https://grcompliance.com/managed/) â€” from â‚¬99/mo (or â‚¬990/yr):**
+  - **Managed EU Workspace (â‚¬99/mo or â‚¬990/yr):** Isolated workspace inside our EU-hosted production platform with full Official Business Premium, unlimited users, daily encrypted backups, HTTPS, transactional SMTP & GDPR Art. 28 DPA.
+  - **Dedicated Single-Tenant EU Server (â‚¬249/mo or â‚¬2,490/yr):** Your own dedicated EU server (Germany, Finland, or France) & dedicated PostgreSQL database, custom domain, OS patching, backups & full export anytime (zero lock-in).
+- **Done-For-You 48-Hour Installation & Setup on Your Server â€” â‚¬500 (one-time):** Production Docker deploy, domain & HTTPS/TLS reverse proxy, SMTP email delivery, automated backups, and walkthrough so your team is live in 48 hours.
+- **[Spreadsheet to GRC](https://grcompliance.com/spreadsheet-to-grc/) â€” â‚¬499 fixed price:** Up to 3 spreadsheets migrated into your GRCompliance install within 15 days (ISO 27001 or NIS2), with a gap snapshot.
+- **[24-Hour Deal Rescue](https://grcompliance.com/deal-rescue/) â€” â‚¬500 one-time:** Gap call, written action plan within 24 hours, and 72-hour follow-up support.
 
 ## Useful links
 
 - Live demo: [demo.grcompliance.com](https://demo.grcompliance.com/)
 - Free Live Vendor Exposure Scanner (no login): [grcompliance.com/vendor-check](https://grcompliance.com/vendor-check)
-- Managed EU Cloud Hosting (from €99/mo): [grcompliance.com/managed/](https://grcompliance.com/managed/)
+- Managed EU Cloud Hosting (from â‚¬99/mo): [grcompliance.com/managed/](https://grcompliance.com/managed/)
 - Pricing & 5-year cost calculator: [grcompliance.com/pricing.html](https://grcompliance.com/pricing.html)
-- Comparisons: [Self-hosted vs SaaS](https://grcompliance.com/compare/) · [Vanta Alternative](https://grcompliance.com/compare/vanta-alternative/) · [Drata Alternative](https://grcompliance.com/compare/drata-alternative/) · [OneTrust Alternative](https://grcompliance.com/compare/onetrust-alternative/) · [NIS2 & DORA Vendor Scanner](https://grcompliance.com/compare/nis2-dora-vendor-scanner/)
+- Comparisons: [Self-hosted vs SaaS](https://grcompliance.com/compare/) Â· [Vanta Alternative](https://grcompliance.com/compare/vanta-alternative/) Â· [Drata Alternative](https://grcompliance.com/compare/drata-alternative/) Â· [OneTrust Alternative](https://grcompliance.com/compare/onetrust-alternative/) Â· [NIS2 & DORA Vendor Scanner](https://grcompliance.com/compare/nis2-dora-vendor-scanner/)
 - Spreadsheet to GRC: [grcompliance.com/spreadsheet-to-grc/](https://grcompliance.com/spreadsheet-to-grc/)
 - How an auditor uses GRCompliance, with a sample evidence pack: [grcompliance.com/auditor-evidence/](https://grcompliance.com/auditor-evidence/)
 - Questions and support: [GitHub Issues](https://github.com/Sectutor/GRCompliance-Core/issues)
@@ -91,7 +91,7 @@ Zero per-seat pricing — unlimited users on every edition. Full details and the
 
 ## Frameworks
 
-A fresh install does not show a four-framework list. `packages/core/src/data/frameworks/index.ts` exports 27 catalogue names. Frameworks Library keeps the entries that leave `isObligation` unset (`packages/core/src/pages/FrameworksDashboard.tsx`). That is 14 cards. The other 13 set `isObligation: true` and appear on Compliance Obligations (`packages/core/src/pages/RegulationsDashboard.tsx`). None of the 27 are Premium-only — the framework catalogue is available in both Community and Premium. Dedicated modules for GDPR (Privacy Center), NIS2, and DORA live in their own workspaces rather than as cards on the Compliance Obligations page. Which control text is bundled is recorded in [docs/framework-licensing.md](docs/framework-licensing.md).
+A fresh install does not show a four-framework list. `packages/core/src/data/frameworks/index.ts` exports 27 catalogue names. Frameworks Library keeps the entries that leave `isObligation` unset (`packages/core/src/pages/FrameworksDashboard.tsx`). That is 14 cards. The other 13 set `isObligation: true` and appear on Compliance Obligations (`packages/core/src/pages/RegulationsDashboard.tsx`). None of the 27 are Premium-only â€” the framework catalogue is available in both Community and Premium. Dedicated modules for GDPR (Privacy Center), NIS2, and DORA live in their own workspaces rather than as cards on the Compliance Obligations page. Which control text is bundled is recorded in [docs/framework-licensing.md](docs/framework-licensing.md).
 
 Frameworks Library, in catalogue order:
 
@@ -292,7 +292,7 @@ Wait until `/health` returns HTTP 200, then open the address in `APP_URL`. Sign 
 
 ## Upgrade
 
-An administrator opens **Settings → Updates**. When a newer Core release exists, the button says **Update available → Upgrade now**. The updater backs up Postgres and uploaded files before it replaces the app image, and it rolls back if the new app does not become healthy.
+An administrator opens **Settings â†’ Updates**. When a newer Core release exists, the button says **Update available â†’ Upgrade now**. The updater backs up Postgres and uploaded files before it replaces the app image, and it rolls back if the new app does not become healthy.
 
 The manual command does not take that backup. Back up first, then:
 
@@ -334,7 +334,7 @@ Controls, the governance dashboard, the risk register, policies, and evidence st
 
 A Community instance can keep the seeded sample workspace and one other workspace. The sample workspace does not consume that one workspace. The server enforces the cap when you create or switch workspaces. Existing rows are left in place. `VITE_ENABLE_PREMIUM`, a client-supplied plan, and `users.maxClients` do not raise the cap.
 
-Activating a Premium licence key in the app is what changes that workspace's plan. Putting a licence key in the environment, or writing the plan from the client, does not. The workspace cap does not follow the plan. **Settings → Updates** replaces the Core image only. It does not raise the cap and it does not register a premium entitlement.
+Activating a Premium licence key in the app is what changes that workspace's plan. Putting a licence key in the environment, or writing the plan from the client, does not. The workspace cap does not follow the plan. **Settings â†’ Updates** replaces the Core image only. It does not raise the cap and it does not register a premium entitlement.
 
 The first page does not show a consent dialog. Set `GRC_COOKIE_CONSENT=1` only if you want an optional notice that records a browser preference and still loads no third-party scripts.
 
