@@ -1,14 +1,23 @@
 # GRCompliance
 
-Self-hosted governance, risk and compliance (GRC) for ISO 27001 and NIS2. Move your risk register, controls, policies and evidence out of spreadsheets and into one system you run on your own server, with prices published on the website instead of quotes.
+**Self-Hosted Zero-Trust GRC & TPRM for ISO 27001, NIS2 (EU-27), DORA, GDPR, SOC 2 & EU AI Act — without the €25,000/yr SaaS tax.**
 
-This repository is Core, the free, open-source Community edition. Premium is a paid edition you also run on your own host, and it is not open source.
+Move your risk register, controls, policies, vendor reviews, and audit evidence out of spreadsheets and into one system you run on your own server (or hosted for you in the EU), with transparent published pricing instead of sales quotes.
+
+This repository is **Core**, the free, open-source Community edition (`AGPL-3.0-only`). Official Business Premium and Enterprise (MSSP) run on your own server or our Managed EU Cloud under a separate commercial licence.
 
 [![CI](https://github.com/Sectutor/GRCompliance-Core/actions/workflows/ci.yml/badge.svg)](https://github.com/Sectutor/GRCompliance-Core/actions/workflows/ci.yml)
 [![License: AGPL-3.0-only](https://img.shields.io/badge/License-AGPL--3.0--only-blue.svg)](LICENSE)
 [![Container image](https://img.shields.io/badge/ghcr.io-grcompliance--core-2496ED)](https://github.com/Sectutor/GRCompliance-Core/pkgs/container/grcompliance-core)
 
-[Try the live demo](https://demo.grcompliance.com/) · [Pricing](https://grcompliance.com/pricing.html) · [Project site](https://grcompliance.com/)
+### Choose How You Want to Start
+
+| ⚡ 1. Self-Host Free (60s) | 🔎 2. Free Live Vendor Scanner | 🛡️ 3. Business Premium (€0 Forever) | ☁️ 4. Hosted or Installed For You |
+| :--- | :--- | :--- | :--- |
+| One-command Docker deploy on your own server (`AGPL-3.0-only`) | Scan 1 or 5 suppliers (breaches, ransomware, DMARC, TLS, EU hosting) — **no login** | Full Premium toolkit + unlimited users + Public Trust Center — **€0/yr forever** | **€99/mo** Managed EU Hosting (zero DevOps) or **€500** 48-hour install on your server |
+| [**Quickstart Below ↓**](#quick-start) | [**Try `/vendor-check` Free →**](https://grcompliance.com/vendor-check) | [**Claim €0 Premium Key →**](https://grcompliance.com/pricing.html#self-host) | [**Managed EU Hosting →**](https://grcompliance.com/managed/) |
+
+[Try the live demo](https://demo.grcompliance.com/) · [Free Vendor Scanner](https://grcompliance.com/vendor-check) · [Managed EU Hosting (from €99/mo)](https://grcompliance.com/managed/) · [Pricing](https://grcompliance.com/pricing.html) · [Compare vs Vanta / Drata / OneTrust](https://grcompliance.com/compare/)
 
 ![GRCompliance dashboard on demo.grcompliance.com using fictional demo data](docs/images/grcompliance-iso27001-dashboard.png)
 
@@ -22,6 +31,21 @@ curl -fsSL https://raw.githubusercontent.com/Sectutor/GRCompliance-Core/main/ins
 
 Docker and the Docker Compose plugin are required. The installer creates `~/grcompliance`, writes a private `.env`, and starts the containers. Windows, a custom address, and a manual Compose install are below.
 
+## The 4 Moats (What Sets GRCompliance Apart)
+
+1. **Zero-Rework External Auditor Network (Cryptographically Sealed Audit Bundles + Free Auditor Portal)**
+   - Approved vendor assessments auto-file **Vendor Audit Packets** directly into your Evidence Repository mapped to **ISO 27001 A.5.19–22**, **NIS2 Art. 21(2)(d)**, and **DORA Art. 28**.
+   - Seal controls, evidence, vendor packets, and risk exceptions with **SHA-256 + Ed25519**, and invite external auditors into a **Free-Forever Auditor Portal** to verify tamper-proof hashes and record formal sign-off in one click.
+2. **Continuous Supply-Chain Early-Warning Radar & Signed Questionnaire Exchange**
+   - Live passive OSINT monitoring (**ransomware leak trackers, HIBP public breaches, DMARC enforcement `p=reject` vs `p=none`, live TLS expiry, EU/Non-EU data sovereignty, and Trust Center discovery**) — testable free with zero login at [grcompliance.com/vendor-check](https://grcompliance.com/vendor-check).
+   - **1-Click Trigger Incident Re-Review** fires a signed 7-day Incident CAPA or Breach Assurance Questionnaire straight from any flagged supplier, backed by **5-question Inherent Risk Triage (Tier 1–4)**, **Evidence-First Waivers**, official open packs (MVSP v3.0, Google VSAQ, Belgium CCB CyFun + BYO Excel/CSV import), a 1-click signed vendor mitigation reply portal, and closed-loop Risk Register & Calendar sync.
+3. **"Assess Once, Comply Everywhere" Multi-Framework Control Mesh (ISO 27001 + NIS2 EU-27 + DORA + EU AI Act)**
+   - One living compliance graph across **ISO 27001**, **NIS2 (27 EU Member States)**, **DORA Register of Information (Art. 28)**, **GDPR Art. 28**, and **EU AI Act (FRIA)**.
+   - Flagging third-party AI data usage in vendor triage lets you **Register AI System & FRIA** in one click while keeping your DORA RoI and ISO evidence repository synchronized.
+4. **White-Label MSSP & vCISO Portfolio Operating System**
+   - **Assess a shared vendor (AWS, Cloudflare, Microsoft) once** and apply that verified Ed25519 assessment across selected client workspaces in one click.
+   - **Cross-Client Vendor Threat Broadcast** logs a standardized Supply Chain Risk Advisory across every affected client workspace simultaneously, paired with **1-Click Portfolio Executive Board Packs** and **Full White-Label Branding**.
+
 ## What Core keeps in one place
 
 - A control library
@@ -32,33 +56,34 @@ Docker and the Docker Compose plugin are required. The installer creates `~/grco
 
 Optional model calls stay in Core and run only after an administrator stores a provider key in the app. The service supports OpenAI, Anthropic, and Google Gemini.
 
-## Community and Premium at a glance
+## Editions, Pricing & Managed EU Hosting at a Glance
 
-| | Community (Core) | Premium | Lifetime |
+Zero per-seat pricing — unlimited users on every edition. Full details and the five-year cost calculator are on the [pricing page](https://grcompliance.com/pricing.html).
+
+| Edition | Price | Where it runs | What you get |
 | :--- | :--- | :--- | :--- |
-| **Price** | €0, free forever | €1,990 per year, or €199 per month (cancel any time) | €4,990 one-time, no renewals |
-| **Licence** | Open source (`AGPL-3.0-only`) | Paid, self-hosted, not open source | Paid, self-hosted, not open source |
-| **Where it runs** | Your own server or computer | Your own server | Your own server |
-| **Workspaces** | The seeded sample workspace, plus 1 workspace of your own | Unlimited workspaces, for internal teams or client portfolios | Unlimited users and workspaces |
-| **Core GRC modules** | Risks, controls, policies, evidence, audit workspace, and the full framework catalogue | Everything in Community | Everything in Premium |
-| **Support** | Community support on GitHub | 1 year of software updates and support included | Lifetime software updates; 1 year of priority support, renewable optionally at €790 per year |
-| **Founding offer** | Not applicable | `FOUNDING20` takes 20% off the first yearly payment | `FOUNDING20` takes 20% off this payment |
+| **Core (Open Source)** | **€0 forever** (`AGPL-3.0-only`) | Your own server | Self-hosted Docker stack, risks, controls, policies, evidence, audit workspace, full framework catalogue, 1 own workspace + seeded demo workspace, GitHub community support |
+| **Official Business Premium** | **€0 / year forever** *(€1 refundable business check)* | Your own server | Full Premium toolkit free forever for verified businesses (1 own workspace + 1 demo, unlimited users, AI copilot, GitHub/AWS/Prowler/Trivy collectors, Ed25519 Questionnaire Exchange, Cryptographic Audit Bundles, Free External Auditor Portal & Public Trust Center) |
+| **Enterprise (MSSP) Starter** | **€1,990 / year** | Your own server | Unlimited client workspaces, Cross-Client Vendor Reuse, Portfolio Threat Broadcast, 1-Click Portfolio Board Packs & priority support |
+| **Enterprise (MSSP) Growth** | **€4,990 / year** | Your own server | Everything in Starter + **Full White-Label Branding Studio** (custom domain, logo, emails & PDFs, remove "Powered by GRCompliance") |
+| **Enterprise Custom** | **From €9,990 / year** | Air-gapped / Sovereign | Custom SLAs, sovereign/air-gapped deployments & dedicated engineering support |
 
-Premium builds on Community with unlimited workspaces, GitHub and AWS evidence collectors and scanner add-ons (Prowler, Trivy), vendor risk management and security reviews, an AI policy generator and security questionnaire responder, white-label reports and evidence export binders, and priority support.
+**Want us to host or install it for you? (Zero DevOps):**
 
-**Optional extras, priced separately:**
-
-- **Standard install**, €499 once. Docker deploy, domain and TLS (the certificate that enables HTTPS), and automated backups. It is optional and not included with a licence.
-- **[Spreadsheet to GRC](https://grcompliance.com/spreadsheet-to-grc/)**, €499 fixed price. Up to 3 spreadsheets moved into a GRCompliance install on your own server within 15 days, for one framework (ISO 27001 by control ID, or NIS2), with a gap snapshot and a one-year licence you keep.
-- **[24-Hour Deal Rescue](https://grcompliance.com/deal-rescue/)**, €500 one-time. A call about the gap, a written action plan within 24 hours, and 72-hour follow-up support.
-
-Full details and the five-year cost table are on the [pricing page](https://grcompliance.com/pricing.html).
+- **[Managed EU Cloud Hosting](https://grcompliance.com/managed/) — from €99/mo (or €990/yr):**
+  - **Managed EU Workspace (€99/mo or €990/yr):** Isolated workspace inside our EU-hosted production platform with full Official Business Premium, unlimited users, daily encrypted backups, HTTPS, transactional SMTP & GDPR Art. 28 DPA.
+  - **Dedicated Single-Tenant EU Server (€249/mo or €2,490/yr):** Your own dedicated EU server (Germany, Finland, or France) & dedicated PostgreSQL database, custom domain, OS patching, backups & full export anytime (zero lock-in).
+- **Done-For-You 48-Hour Installation & Setup on Your Server — €500 (one-time):** Production Docker deploy, domain & HTTPS/TLS reverse proxy, SMTP email delivery, automated backups, and walkthrough so your team is live in 48 hours.
+- **[Spreadsheet to GRC](https://grcompliance.com/spreadsheet-to-grc/) — €499 fixed price:** Up to 3 spreadsheets migrated into your GRCompliance install within 15 days (ISO 27001 or NIS2), with a gap snapshot.
+- **[24-Hour Deal Rescue](https://grcompliance.com/deal-rescue/) — €500 one-time:** Gap call, written action plan within 24 hours, and 72-hour follow-up support.
 
 ## Useful links
 
 - Live demo: [demo.grcompliance.com](https://demo.grcompliance.com/)
-- Pricing: [grcompliance.com/pricing.html](https://grcompliance.com/pricing.html)
-- Self-hosted vs SaaS: [grcompliance.com/compare/](https://grcompliance.com/compare/)
+- Free Live Vendor Exposure Scanner (no login): [grcompliance.com/vendor-check](https://grcompliance.com/vendor-check)
+- Managed EU Cloud Hosting (from €99/mo): [grcompliance.com/managed/](https://grcompliance.com/managed/)
+- Pricing & 5-year cost calculator: [grcompliance.com/pricing.html](https://grcompliance.com/pricing.html)
+- Comparisons: [Self-hosted vs SaaS](https://grcompliance.com/compare/) · [Vanta Alternative](https://grcompliance.com/compare/vanta-alternative/) · [Drata Alternative](https://grcompliance.com/compare/drata-alternative/) · [OneTrust Alternative](https://grcompliance.com/compare/onetrust-alternative/) · [NIS2 & DORA Vendor Scanner](https://grcompliance.com/compare/nis2-dora-vendor-scanner/)
 - Spreadsheet to GRC: [grcompliance.com/spreadsheet-to-grc/](https://grcompliance.com/spreadsheet-to-grc/)
 - How an auditor uses GRCompliance, with a sample evidence pack: [grcompliance.com/auditor-evidence/](https://grcompliance.com/auditor-evidence/)
 - Questions and support: [GitHub Issues](https://github.com/Sectutor/GRCompliance-Core/issues)
