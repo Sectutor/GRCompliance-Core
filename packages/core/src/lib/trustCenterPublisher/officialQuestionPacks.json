@@ -1,0 +1,1993 @@
+[
+  {
+    "packKey": "mvsp_official",
+    "label": "MVSP (Minimum Viable Secure Product) — Official Verbatim",
+    "description": "Official verbatim MVSP v3.0 OSCAL catalog (25 controls across Business, App Design, App Implementation, and Operational sections).",
+    "standardSource": "MVSP v3.0 (Official)",
+    "licenseName": "CC0 1.0 Public Domain",
+    "attribution": "MVSP Working Group (github.com/vendorsec/mvsp) — CC0 1.0 Universal",
+    "paidOnly": false,
+    "questions": [
+      {
+        "id": "MVSP-ctl_1-1-mvsp",
+        "domain": "Business controls",
+        "framework": "MVSP ctl_1.1-mvsp",
+        "question": "External vulnerability reports: - Publish a vulnerability disclosure policy that outlines the testing scope, provides a legal safe harbor, and gives contact details for security reports - Develop and document procedures for triaging and remediating reported vulnerabilities - Respond to reports within a reasonable time frame - Patch vulnerabilities consistent with Control 3.4",
+        "required": true
+      },
+      {
+        "id": "MVSP-ctl_1-2-mvsp",
+        "domain": "Business controls",
+        "framework": "MVSP ctl_1.2-mvsp",
+        "question": "Customer testing: - On request, enable your customers or their delegates to test the security of your application - Test on a production or a non-production environment that closely resembles the production environment in functionality - Ensure non-production environments do not contain production data - Reasonable restrictions on testing can be defined",
+        "required": true
+      },
+      {
+        "id": "MVSP-ctl_1-3-mvsp",
+        "domain": "Business controls",
+        "framework": "MVSP ctl_1.3-mvsp",
+        "question": "Self-assessment: Perform and make available security self-assessments for each qualifying product/service, using the latest MVSP release, at least annually",
+        "required": true
+      },
+      {
+        "id": "MVSP-ctl_1-4-mvsp",
+        "domain": "Business controls",
+        "framework": "MVSP ctl_1.4-mvsp",
+        "question": "External testing: Contract a security vendor to perform comprehensive penetration tests of your products, services, and dependent systems, at least annually",
+        "required": true
+      },
+      {
+        "id": "MVSP-ctl_1-5-mvsp",
+        "domain": "Business controls",
+        "framework": "MVSP ctl_1.5-mvsp",
+        "question": "Training: Implement role-specific security training for your personnel that is relevant to their business function",
+        "required": true
+      },
+      {
+        "id": "MVSP-ctl_1-6-mvsp",
+        "domain": "Business controls",
+        "framework": "MVSP ctl_1.6-mvsp",
+        "question": "Compliance: - Comply with industry security standards relevant to your business such as PCI DSS, HITRUST, ISO27001, and SSAE 18 - Comply with local laws and regulations in jurisdictions applicable to your company and your customers, such as GDPR, Binding Corporate Rules, and Standard Contractual Clauses - Ensure data localization requirements are implemented in line with local regulations and contractual obligations",
+        "required": true
+      },
+      {
+        "id": "MVSP-ctl_1-7-mvsp",
+        "domain": "Business controls",
+        "framework": "MVSP ctl_1.7-mvsp",
+        "question": "Incident handling: - Notify relevant parties about any security breach that affects sensitive information no later than 72 hours upon discovery, and upon learning any additional details of the breach - Consider reporting the breach to relevant national cybersecurity agencies in line with local guidance and regulations - Include the following information in the notification: >- Nature of the breach >- Relevant contact information >- Con",
+        "required": true
+      },
+      {
+        "id": "MVSP-ctl_1-8-mvsp",
+        "domain": "Business controls",
+        "framework": "MVSP ctl_1.8-mvsp",
+        "question": "Data handling: Ensure media sanitization processes based on NIST SP 800-88 (or equivalent) are implemented for storage media holding unencrypted production data",
+        "required": true
+      },
+      {
+        "id": "MVSP-ctl_2-1-mvsp",
+        "domain": "Application design controls",
+        "framework": "MVSP ctl_2.1-mvsp",
+        "question": "Single sign-on: - Publish a vulnerability disclosure policy that outlines the testing scope, provides a legal safe harbor, and gives contact details for security reports - Develop and document procedures for triaging and remediating reported vulnerabilities - Respond to reports within a reasonable time frame - Patch vulnerabilities consistent with Control 3.4",
+        "required": true
+      },
+      {
+        "id": "MVSP-ctl_2-2-mvsp",
+        "domain": "Application design controls",
+        "framework": "MVSP ctl_2.2-mvsp",
+        "question": "HTTPS-only: - Redirect traffic from HTTP protocol (port 80) to HTTPS (port 443) (This does not apply to secure protocols designed to run on top of unencrypted connections, such as OCSP) - Scan and address issues using freely available modern TLS scanning tools - Include the Strict-Transport-Security header with a long max-age value - Set authentication cookies as Secure",
+        "required": true
+      },
+      {
+        "id": "MVSP-ctl_2-3-mvsp",
+        "domain": "Application design controls",
+        "framework": "MVSP ctl_2.3-mvsp",
+        "question": "Security headers: Apply appropriate security headers to reduce the application attack surface and limit post exploitation: >- Set a minimally permissive Content Security Policy >- Limit the ability to iframe the application by enabling framing controls with X-Frame-Options or CSP frame-ancestors >- Disable caching for APIs and endpoints that return sensitive data",
+        "required": true
+      },
+      {
+        "id": "MVSP-ctl_2-4-mvsp",
+        "domain": "Application design controls",
+        "framework": "MVSP ctl_2.4-mvsp",
+        "question": "Password policy: If password authentication is used in addition to single sign-on: >- Do not limit the permitted characters that can be used >- Do not limit the length of the password to anything below 64 characters >- Do not use secret questions as a sole password reset requirement >- Require email verification of a password change request >- Require the current password in addition to the new password during password change >- Stor",
+        "required": true
+      },
+      {
+        "id": "MVSP-ctl_2-5-mvsp",
+        "domain": "Application design controls",
+        "framework": "MVSP ctl_2.5-mvsp",
+        "question": "Security libraries: Use modern, maintained, and industry-standard frameworks, template languages, or libraries that systemically address implementation weaknesses by escaping the outputs and sanitizing the inputs",
+        "required": true
+      },
+      {
+        "id": "MVSP-ctl_2-6-mvsp",
+        "domain": "Application design controls",
+        "framework": "MVSP ctl_2.6-mvsp",
+        "question": "Dependency patching: - Ensure third-party dependencies are maintained and up-to-date, with security relevant updates having a severity score of \"medium\" or higher applied in line with your application patching schedule - Upon becoming aware of a Known Exploited Vulnerability affecting a third-party dependency, the patch should be prioritized - Where dependency patching or upgrades are not possible, equivalent mitigations should be implem",
+        "required": true
+      },
+      {
+        "id": "MVSP-ctl_2-7-mvsp",
+        "domain": "Application design controls",
+        "framework": "MVSP ctl_2.7-mvsp",
+        "question": "Logging: Keep logs of: >- Authentication events (success and failure) >- Create, Read, Update, and Delete (CRUD) operations on application and system users and objects >- Security relevant configuration changes (including disabling logging) >- Application owner access to customer data (access transparency) Logs must include user ID, IP address, valid timestamp, type of action performed, and object of this action. Logs must be",
+        "required": true
+      },
+      {
+        "id": "MVSP-ctl_2-8-mvsp",
+        "domain": "Application design controls",
+        "framework": "MVSP ctl_2.8-mvsp",
+        "question": "Encryption: Use modern, maintained, and industry-standard means of encryption to protect sensitive data in transit between systems, and at rest in online data storages and backups",
+        "required": true
+      },
+      {
+        "id": "MVSP-ctl_3-1-mvsp",
+        "domain": "Application implementation controls",
+        "framework": "MVSP ctl_3.1-mvsp",
+        "question": "List of data: Maintain a list of sensitive data types that the application is expected to process",
+        "required": true
+      },
+      {
+        "id": "MVSP-ctl_3-2-mvsp",
+        "domain": "Application implementation controls",
+        "framework": "MVSP ctl_3.2-mvsp",
+        "question": "Data flow diagram: Maintain an up-to-date diagram indicating how sensitive data reaches your systems and where it ends up being stored",
+        "required": true
+      },
+      {
+        "id": "MVSP-ctl_3-3-mvsp",
+        "domain": "Application implementation controls",
+        "framework": "MVSP ctl_3.3-mvsp",
+        "question": "Vulnerability prevention: Train your developers and implement development guidelines to prevent at least the following vulnerabilities: >- Authorization bypass — Example: Accessing other customers' data or admin features from a regular account >- Insecure session management — Examples: Guessable token; a token stored in an insecure location (e.g. cookie without Secure and HttpOnly flags set) >- Injections — Examples: (No)SQL injection, LLM /",
+        "required": true
+      },
+      {
+        "id": "MVSP-ctl_3-4-mvsp",
+        "domain": "Application implementation controls",
+        "framework": "MVSP ctl_3.4-mvsp",
+        "question": "Time to fix vulnerabilities: - Produce and deploy patches to address application vulnerabilities that materially impact security within 90 days of discovery - For vulnerabilities with evidence of active exploitation, production and deployment of patches should be prioritized - Publish a security bulletin that details the vulnerability and its root cause if the remedy requires action from customers",
+        "required": true
+      },
+      {
+        "id": "MVSP-ctl_3-5-mvsp",
+        "domain": "Application implementation controls",
+        "framework": "MVSP ctl_3.5-mvsp",
+        "question": "Build and release process: - Must use a version control system and consistent build process that generates provenance describing how the artifact was built (SLSA Build Level 1) - Sensitive application credentials and tokens should be stored separately from the application’s source code",
+        "required": true
+      },
+      {
+        "id": "MVSP-ctl_4-1-mvsp",
+        "domain": "Operational controls",
+        "framework": "MVSP ctl_4.1-mvsp",
+        "question": "Physical access: Validate the physical security of relevant facilities by ensuring the following controls are in place: >- Layered perimeter controls and interior barriers >- Managed access to keys >- Entry and exit logs >- Appropriate response plan for unauthorized access",
+        "required": true
+      },
+      {
+        "id": "MVSP-ctl_4-2-mvsp",
+        "domain": "Operational controls",
+        "framework": "MVSP ctl_4.2-mvsp",
+        "question": "Logical access: - Limit sensitive data access exclusively to users with a legitimate need. The data owner must authorize such access - Deactivate redundant accounts and expired access grants in a timely manner - Perform regular reviews of access to validate need to know - Ensure remote access to customer data or production systems requires the use of Multi-Factor Authentication",
+        "required": true
+      },
+      {
+        "id": "MVSP-ctl_4-3-mvsp",
+        "domain": "Operational controls",
+        "framework": "MVSP ctl_4.3-mvsp",
+        "question": "Sub-processors: - Maintain a list of third-party companies with access to customer data, and make it available to clients and business partners upon request - Assess third-party companies annually against the latest MVSP release",
+        "required": true
+      },
+      {
+        "id": "MVSP-ctl_4-4-mvsp",
+        "domain": "Operational controls",
+        "framework": "MVSP ctl_4.4-mvsp",
+        "question": "Backup and disaster recovery: - Securely backup all data to a different location than where the application is running - Maintain and test disaster recovery plans in concert with your incident response planning, at least annually or after significant changes",
+        "required": true
+      }
+    ]
+  },
+  {
+    "packKey": "vsaq_webapp_official",
+    "label": "Google VSAQ — Web Application Security (Official Verbatim)",
+    "description": "Official verbatim Google VSAQ template (webapp.json) — 73 questions.",
+    "standardSource": "Google VSAQ (Official)",
+    "licenseName": "Apache License 2.0",
+    "attribution": "Google VSAQ (github.com/google/vsaq/questionnaires/webapp.json) — Apache 2.0",
+    "paidOnly": false,
+    "questions": [
+      {
+        "id": "VSAQ-WEB-application_name",
+        "domain": "Application Metadata",
+        "framework": "VSAQ application_name",
+        "question": "The name of the application:",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-application_description",
+        "domain": "Application Metadata",
+        "framework": "VSAQ application_description",
+        "question": "A brief description:",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-application_frameworks",
+        "domain": "Application Metadata",
+        "framework": "VSAQ application_frameworks",
+        "question": "What frameworks (if any) does this application require?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-application_vm_security",
+        "domain": "Vulnerability Reporting and Management",
+        "framework": "VSAQ application_vm_securitycontact",
+        "question": "Do you have an easily discoverable way for external researchers to report security vulnerabilities in your systems?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-5",
+        "domain": "HTTPS and Mixed-Content Risks",
+        "framework": "VSAQ 5",
+        "question": "Select the option that best describes your web application:",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-application_ssl_configu",
+        "domain": "Configuring SSL/TLS",
+        "framework": "VSAQ application_ssl_configuration_ci",
+        "question": "Have you recently reviewed your SSL configuration to ensure that only secure protocols and ciphers are offered to clients?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-application_ssl_c-2",
+        "domain": "Configuring SSL/TLS",
+        "framework": "VSAQ application_ssl_configuration_pf",
+        "question": "Does your server offer forward secrecy for clients that support it?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-application_ssl_c-3",
+        "domain": "Configuring SSL/TLS",
+        "framework": "VSAQ application_ssl_configuration_ke",
+        "question": "Are your SSL/TLS private keys appropriately protected on your web servers?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-application_ssl_c-4",
+        "domain": "Configuring SSL/TLS",
+        "framework": "VSAQ application_ssl_configuration_te",
+        "question": "Where is the SSL connection between the user and your application terminated?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-application_ssl_c-5",
+        "domain": "Configuring SSL/TLS",
+        "framework": "VSAQ application_ssl_configuration_te",
+        "question": "Provide more details on the termination point:",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-application_ssl_c-6",
+        "domain": "Configuring SSL/TLS",
+        "framework": "VSAQ application_ssl_configuration_lb",
+        "question": "How is traffic between the load balancer and the application servers protected?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-application_ssl_c-7",
+        "domain": "Configuring SSL/TLS",
+        "framework": "VSAQ application_ssl_configuration_lb",
+        "question": "Describe how the traffic is protected:",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-application_ssl_mixedco",
+        "domain": "HTTPS and Mixed-Content Risks",
+        "framework": "VSAQ application_ssl_mixedcontent",
+        "question": "Applications served over SSL may still be vulnerable to attacks if resources (often JavaScript, style sheets, or other active content) are included over plain HTTP. This defeats the purpose of SSL, because the active content loaded through plain HTTP will have access to the DOM of content protected by SSL. Make sure no resources are included from plain HTTP sites. Typically, browsers will help identify cases where resources from non-SSL sites are included, by displaying mixed",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-tip_application_ssl_hst",
+        "domain": "HTTPS and Mixed-Content Risks",
+        "framework": "VSAQ tip_application_ssl_hsts",
+        "question": "To improve security for your users even further, have you deployed HTTP Strict Transport Security (HSTS) on your server?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-application_ssl_cookies",
+        "domain": "HTTPS and Mixed-Content Risks",
+        "framework": "VSAQ application_ssl_cookies_secure",
+        "question": "If your application supports authentication, are authentication cookies marked with the secure attribute?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-16",
+        "domain": "Basic Information",
+        "framework": "VSAQ 16",
+        "question": "To get started, tell us a little about your application so we can ask you the right questions.",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-application_authenticat",
+        "domain": "Basic Information",
+        "framework": "VSAQ application_authentication_roles",
+        "question": "Briefly describe the different roles your application provides. If your application also offers custom role definitions, be sure to mention that.",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-18",
+        "domain": "Basic Information",
+        "framework": "VSAQ 18",
+        "question": "Is your application integrated with any of the following single sign-on (SSO) mechanisms?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-application_authe-2",
+        "domain": "Basic Information",
+        "framework": "VSAQ application_authentication_sso_o",
+        "question": "What other SSO mechanisms does the application support?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-20",
+        "domain": "OAuth2 Login",
+        "framework": "VSAQ 20",
+        "question": "Implementing OAuth2 Login / OpenID Connect from scratch is fairly complex and error-prone, and mistakes can result in security vulnerabilities. Select the option that best describes your implementation:",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-application_custom_auth",
+        "domain": "Authentication and Authorization",
+        "framework": "VSAQ application_custom_auth",
+        "question": "Does any part of the application employ username/password-based authentication?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-application_custo-2",
+        "domain": "Username/Password Authentication",
+        "framework": "VSAQ application_custom_auth_explain",
+        "question": "What username/password-based logins does the application use? For example, if there's a separate administrator authentication, mention that.",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-application_custo-3",
+        "domain": "Username/Password Authentication",
+        "framework": "VSAQ application_custom_auth_chpasswd",
+        "question": "Does your application allow users to change their passwords?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-application_custo-4",
+        "domain": "Username/Password Authentication",
+        "framework": "VSAQ application_custom_auth_pwdreq",
+        "question": "Does the application enforce minimum password security requirements (e.g., a certain length, character classes, etc.)?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-25",
+        "domain": "Password Storage",
+        "framework": "VSAQ 25",
+        "question": "How does the application store passwords?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-application_custo-5",
+        "domain": "Password Storage",
+        "framework": "VSAQ application_custom_auth_storage_",
+        "question": "Explain how your application stores passwords:",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-27",
+        "domain": "Setting an Initial Password",
+        "framework": "VSAQ 27",
+        "question": "How do users get their initial passwords?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-application_custo-6",
+        "domain": "Setting an Initial Password",
+        "framework": "VSAQ application_custom_auth_initpwd_",
+        "question": "Explain how users get their initial passwords:",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-application_custo-7",
+        "domain": "Setting an Initial Password",
+        "framework": "VSAQ application_custom_auth_initpwd_",
+        "question": "When the user gets their initial password, will their account be prepopulated with any confidential information? For example, in an online payroll portal, a user can typically access previous pay statements even when the account is brand new.",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-30",
+        "domain": "Account Recovery",
+        "framework": "VSAQ 30",
+        "question": "Sometimes, passwords are simply forgotten — it happens to the best of us. How does your application deal with users who can no longer access their accounts?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-application_custo-8",
+        "domain": "Account Recovery",
+        "framework": "VSAQ application_custom_auth_recovery",
+        "question": "Describe your password recovery mechanism:",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-application_auth_cookie",
+        "domain": "Authentication Cookies and Sessions",
+        "framework": "VSAQ application_auth_cookies_httponl",
+        "question": "Cookies can be decorated with a special keyword, HttpOnly . If this keyword is set, the browser will not allow JavaScript to access the cookie. Even if the application has a cross-site scripting vulnerability, this keyword makes it much harder for an attacker to steal the session cookie.",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-33",
+        "domain": "Authentication Cookies and Sessions",
+        "framework": "VSAQ 33",
+        "question": "Session IDs can be constructed in many ways. Select the methods used in your application:",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-application_auth_-2",
+        "domain": "Authentication Cookies and Sessions",
+        "framework": "VSAQ application_auth_cookies_other_e",
+        "question": "Describe the mechanism you're using:",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-application_auth_-3",
+        "domain": "Authentication Cookies and Sessions",
+        "framework": "VSAQ application_auth_cookies_framewo",
+        "question": "What's the name of the framework that generates your session IDs?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-application_auth_-4",
+        "domain": "Authentication Cookies and Sessions",
+        "framework": "VSAQ application_auth_cookies_timeout",
+        "question": "Do sessions automatically time out after a specified period of inactivity?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-application_auth_-5",
+        "domain": "Authentication Cookies and Sessions",
+        "framework": "VSAQ application_auth_cookies_timeout",
+        "question": "How long is the session timeout?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-application_auth_-6",
+        "domain": "Authentication Cookies and Sessions",
+        "framework": "VSAQ application_auth_cookies_prng",
+        "question": "Does the application use a secure cryptographic pseudo random number generator (PRNG) to generate session IDs? The PRNG should not allow the state of the generator to be recalculated from its output, and the entropy of the session ID should be sufficient to make brute-forcing infeasible.",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-application_auth_-7",
+        "domain": "Authentication Cookies and Sessions",
+        "framework": "VSAQ application_auth_cookies_invalid",
+        "question": "Does your application offer a \"log out\" button or link that, when clicked, not only terminates the session (deletes cookies from the client) but also invalidates the entire session ID?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-application_authz_horiz",
+        "domain": "Authorization",
+        "framework": "VSAQ application_authz_horizontal",
+        "question": "Horizontal Access Control : Horizontal access control refers to isolation between users of the same role. For example, consider an application that allows users to access their payroll statements. The application must ensure that a user cannot access another user's statements; i.e., if the user's statement for the month of May is found at statement.html?id=837 2 &month=5 , it shouldn't be possible to see someone else's pay stub simply by loading statement.html?id=837 3 &month",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-application_authz_verti",
+        "domain": "Authorization",
+        "framework": "VSAQ application_authz_vertical",
+        "question": "Vertical Access Control : When an application supports multiple roles, users should not be able to gain privileges or perform unauthorized actions by loading pages or features that should only be available to users in a different role. Throughout your application, have you ensured that users can perform only those actions that are appropriate for their roles?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-application_authz_xsrf",
+        "domain": "Cross Site Request Forgery",
+        "framework": "VSAQ application_authz_xsrf",
+        "question": "Does your application protect all state-changing actions against XSRF?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-43",
+        "domain": "Cross Site Request Forgery",
+        "framework": "VSAQ 43",
+        "question": "What strategy do you use to protect against XSRF?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-44",
+        "domain": "Cross-Site Script Inclusion",
+        "framework": "VSAQ 44",
+        "question": "Many web applications use AJAX to exchange data in the background, using a syntax that can be automatically interpreted as JavaScript by the user's browser. Unfortunately, this leads to cross-site script inclusion (XSSI) vulnerabilities: the JavaScript can be included from a different origin, and any variables set at the other origin can be read. For example, consider a contact management application that transmits the user's contacts in a JSON file (contacts.js): var contact",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-application_authz_xssi_",
+        "domain": "Cross-Site Script Inclusion",
+        "framework": "VSAQ application_authz_xssi_protectio",
+        "question": "Your application may be affected by XSSI, unless you specifically protect against this kind of attack.",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-46",
+        "domain": "Clickjacking",
+        "framework": "VSAQ 46",
+        "question": "Depending on the nature of your application and the actions that can be taken in it, you may need to protect against clickjacking . If you don't typically need to frame web pages, your application should use the X-Frame-Options response header to tell the browser not to render any page that's framed from a different origin: X-Frame-Options: SAMEORIGIN",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-47",
+        "domain": "Common Web Vulnerabilities",
+        "framework": "VSAQ 47",
+        "question": "Certain features can result in security issues, if used incorrectly. To help us identify potential issues, select the statements that describe your application:",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-48",
+        "domain": "Cross-Site Scripting",
+        "framework": "VSAQ 48",
+        "question": "Cross-site scripting (or XSS for short) occurs when an application redisplays insufficiently sanitized user input in the context of the application's origin (as defined by the same-origin policy ). If the user input contains certain kinds of scripting code, it may read or alter the DOM of the current page when redisplayed. In many cases, XSS is used to steal users' cookies or other application-related data, but it may also be used for phishing attacks, or even to deface the w",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-application_xss_other_e",
+        "domain": "Cross-Site Scripting",
+        "framework": "VSAQ application_xss_other_explanatio",
+        "question": "Describe your strategy for protecting against XSS vulnerabilities:",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-application_xss_content",
+        "domain": "Cross-Site Scripting",
+        "framework": "VSAQ application_xss_content_type",
+        "question": "In addition to applying the strategies you've identified, does the application set a valid and appropriate content type and character set for each page (in the Content-Type HTTP header)?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-application_xss_fileupl",
+        "domain": "Cross-Site Scripting",
+        "framework": "VSAQ application_xss_fileupload",
+        "question": "Earlier, you noted that the application has a file upload feature. Does the application allow other users (or administrators) to access the files that are uploaded?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-application_xss_dombase",
+        "domain": "Cross-Site Scripting",
+        "framework": "VSAQ application_xss_dombased",
+        "question": "Some XSS vulnerabilities work exclusively on the client side, in an application's scripting code. This kind of XSS is commonly referred to as DOM-based XSS . Because server-side escaping of user input does not protect against DOM-based XSS, you need a strategy for dealing with client-side scripting code that handles user input, as well as parts of the DOM that may contain user input (such as document.location).",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-53",
+        "domain": "Persistence Back Ends and Querying",
+        "framework": "VSAQ 53",
+        "question": "Because your application uses a database or a similar back end to persist data, we need to make sure it's not vulnerable to injection attacks, such as SQL injection . An application is vulnerable to SQL injection when some portion of user input is interpreted by the database as part of a query. When this occurs, an attacker may be able to read or even write data directly from or to the database.",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-application_sqli_other_",
+        "domain": "Persistence Back Ends and Querying",
+        "framework": "VSAQ application_sqli_other_details",
+        "question": "Describe the other mechanism you're using to protect against SQL injection:",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-application_sqli_orm_wh",
+        "domain": "Persistence Back Ends and Querying",
+        "framework": "VSAQ application_sqli_orm_which",
+        "question": "What ORM framework are you using?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-application_sqli_prepar",
+        "domain": "Persistence Back Ends and Querying",
+        "framework": "VSAQ application_sqli_prepared_consis",
+        "question": "Do you take special steps (policies, code reviews, audits, etc.) to ensure that prepared statements are used consistently, and that string concatenation is never used to construct database queries?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-57",
+        "domain": "Browser Plugins",
+        "framework": "VSAQ 57",
+        "question": "You mentioned that your application requires certain browser plugins to work correctly. Which of the following plugins are required?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-application_plugin_othe",
+        "domain": "Browser Plugins",
+        "framework": "VSAQ application_plugin_other_which",
+        "question": "What other plugins are required by your application?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-application_plugi-2",
+        "domain": "Browser Plugins",
+        "framework": "VSAQ application_plugin_other_desc",
+        "question": "Explain what the plugin is used for, what technology it uses (e.g., ActiveX, NPAPI, Chrome plugin, etc.), how it is usually deployed to your users, and what privileges it requires:",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-60",
+        "domain": "File Uploads",
+        "framework": "VSAQ 60",
+        "question": "You mentioned previously that your application allows users to upload files. Where does the application store those files?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-application_upload_stor",
+        "domain": "File Uploads",
+        "framework": "VSAQ application_upload_storage_other",
+        "question": "Explain where the uploaded files are stored:",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-application_uploa-2",
+        "domain": "File Uploads",
+        "framework": "VSAQ application_upload_storage_types",
+        "question": "In most cases, file type restrictions should be in place for uploads. What types of files does your application white-list?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-63",
+        "domain": "File Uploads",
+        "framework": "VSAQ 63",
+        "question": "How does the application enforce these file type restrictions?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-application_upload_type",
+        "domain": "File Uploads",
+        "framework": "VSAQ application_upload_type_other_ex",
+        "question": "Explain how you verify the file type and enforce the whitelist:",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-application_webvuln_cry",
+        "domain": "Use of Cryptography",
+        "framework": "VSAQ application_webvuln_crypto_detai",
+        "question": "Describe your use of cryptography (what information is encrypted/signed, how, why, what algorithms are used, etc.). Be as specific and precise as possible:",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-application_testing_uni",
+        "domain": "Testing, QA, and Monitoring",
+        "framework": "VSAQ application_testing_unit",
+        "question": "Are you using unit tests or similar methods?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-67",
+        "domain": "Unit Testing",
+        "framework": "VSAQ 67",
+        "question": "How would you describe the code coverage of your unit tests?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-application_testi-2",
+        "domain": "Unit Testing",
+        "framework": "VSAQ application_testing_unit_securit",
+        "question": "Do you have special unit tests in place for testing the security of your code? For example, unit tests can be used to do the following: Verify that XSRF tokens are required for all state-changing actions Confirm that user input is correctly escaped and/or sanitized Check that the application enforces access control (e.g., user A doesn't have access to user B's data)",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-application_testing_qa_",
+        "domain": "Testing, QA, and Monitoring",
+        "framework": "VSAQ application_testing_qa_security",
+        "question": "Do your engineers and your QA team look for potential security issues during release testing, and have they been trained to do so?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-70",
+        "domain": "Post-Launch Monitoring",
+        "framework": "VSAQ 70",
+        "question": "How would you describe your post-launch monitoring?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-application_other",
+        "domain": "Additional Notes",
+        "framework": "VSAQ application_other",
+        "question": "Provide any additional information about the security of your application:",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-security_contacts",
+        "domain": "Security Contacts",
+        "framework": "VSAQ security_contacts",
+        "question": "List the email addresses of people we should contact about any security issues in the application:",
+        "required": true
+      },
+      {
+        "id": "VSAQ-WEB-feedback",
+        "domain": "Feedback",
+        "framework": "VSAQ feedback",
+        "question": "Congratulations! You've made it to the end of this questionnaire. If you can spare another minute, please let us know how we can improve it. Your feedback is highly appreciated.",
+        "required": true
+      }
+    ]
+  },
+  {
+    "packKey": "vsaq_secpriv_official",
+    "label": "Google VSAQ — Security & Privacy Programs (Official Verbatim)",
+    "description": "Official verbatim Google VSAQ template (security_privacy_programs.json) — 45 questions.",
+    "standardSource": "Google VSAQ (Official)",
+    "licenseName": "Apache License 2.0",
+    "attribution": "Google VSAQ (github.com/google/vsaq/questionnaires/security_privacy_programs.json) — Apache 2.0",
+    "paidOnly": false,
+    "questions": [
+      {
+        "id": "VSAQ-SP-secprog",
+        "domain": "Security and Privacy",
+        "framework": "VSAQ secprog",
+        "question": "Does your company have a strong, established security program, and does the scope of the program include all information processed as part of this project?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-SP-secprog_standard",
+        "domain": "Security and Privacy Program Details",
+        "framework": "VSAQ secprog_standard",
+        "question": "Standards and guidelines are available for security and privacy programs. Complying with a generally accepted standard helps your customers assess the controls and safeguards that make up your program. Examples of standards include ISO 27001 , PCI DSS , and SSAE 16 .",
+        "required": true
+      },
+      {
+        "id": "VSAQ-SP-secprog_standard_name",
+        "domain": "Security and Privacy Program Details",
+        "framework": "VSAQ secprog_standard_name",
+        "question": "What's the name of the standard or set of best practices that your security program is based on?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-SP-secprog_allinscope",
+        "domain": "Security and Privacy Program Details",
+        "framework": "VSAQ secprog_allinscope",
+        "question": "Information security and privacy standards are often limited to specific operations, services, or systems. For example, a PCI DSS compliance program may be limited to only those operations that involve the processing of payment card information. Does your information security and privacy program cover all of your operations, services, and systems that involve access to confidential information?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-SP-secprog_team",
+        "domain": "Security and Privacy Program Details",
+        "framework": "VSAQ secprog_team",
+        "question": "Has your company selected an individual or team to be responsible for managing the information security and privacy program?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-SP-secprog_team_headcount",
+        "domain": "Security and Privacy Program Details",
+        "framework": "VSAQ secprog_team_headcount",
+        "question": "How many employees in the company spend more than 50% of their time working on information security?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-SP-7",
+        "domain": "Security Controls",
+        "framework": "VSAQ 7",
+        "question": "Select the controls you currently maintain as elements of your information security and privacy program:",
+        "required": true
+      },
+      {
+        "id": "VSAQ-SP-secprog_privacy_policy_u",
+        "domain": "Security Controls",
+        "framework": "VSAQ secprog_privacy_policy_uri",
+        "question": "Provide a link to your public security and/or privacy policy.",
+        "required": true
+      },
+      {
+        "id": "VSAQ-SP-9",
+        "domain": "Security and Privacy Policies",
+        "framework": "VSAQ 9",
+        "question": "Select the topics that are covered by your security and privacy policies:",
+        "required": true
+      },
+      {
+        "id": "VSAQ-SP-10",
+        "domain": "Security and Privacy Policies",
+        "framework": "VSAQ 10",
+        "question": "Security and privacy policies are most valuable if they are kept current. You should regularly update your policies to reflect changes in processes and security requirements, as well as in response to the threats your company is exposed to. How often does your company review its security and privacy policies to ensure they are up to date?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-SP-11",
+        "domain": "Internal Assessments",
+        "framework": "VSAQ 11",
+        "question": "How often are internal information security and privacy audits performed?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-SP-secprog_intaudits_scope",
+        "domain": "Internal Assessments",
+        "framework": "VSAQ secprog_intaudits_scope",
+        "question": "Does the scope of your internal assessment include the entire security and privacy program, as well as all operations, services, and systems that involve access to the customer data or systems that are used in this project?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-SP-secprog_intaudits_scope_",
+        "domain": "Internal Assessments",
+        "framework": "VSAQ secprog_intaudits_scope_limits",
+        "question": "How is the scope limited?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-SP-secprog_intaudits_std",
+        "domain": "Internal Assessments",
+        "framework": "VSAQ secprog_intaudits_std",
+        "question": "Does your internal assessment audit your company's compliance with any specific information security or privacy standards?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-SP-secprog_intaudits_std_na",
+        "domain": "Internal Assessments",
+        "framework": "VSAQ secprog_intaudits_std_names",
+        "question": "To what standards does your internal assessment audit compliance?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-SP-16",
+        "domain": "Third-Party Audits",
+        "framework": "VSAQ 16",
+        "question": "How often does an independent third party perform audits of your security and privacy program? (Note: this should not include penetration tests or other technical assessments; rather, it refers to security reviews of your organizational processes, procedures, and policies.)",
+        "required": true
+      },
+      {
+        "id": "VSAQ-SP-secprog_extaudits_scope",
+        "domain": "Third-Party Audits",
+        "framework": "VSAQ secprog_extaudits_scope",
+        "question": "Does the scope of these third party audits include the entire security and privacy program, as well as all operations, services, and systems that involve access to sensitive information or systems?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-SP-secprog_extaudits_scope_",
+        "domain": "Third-Party Audits",
+        "framework": "VSAQ secprog_extaudits_scope_limited",
+        "question": "Describe the limits of these external audits:",
+        "required": true
+      },
+      {
+        "id": "VSAQ-SP-secprog_extaudits_std",
+        "domain": "Third-Party Audits",
+        "framework": "VSAQ secprog_extaudits_std",
+        "question": "Does the independent audit including checking your company's compliance with any specific information security or privacy standard?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-SP-secprog_extaudits_std_li",
+        "domain": "Third-Party Audits",
+        "framework": "VSAQ secprog_extaudits_std_list",
+        "question": "What standards does the audit comply with?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-SP-secprog_extaudits_compan",
+        "domain": "Third-Party Audits",
+        "framework": "VSAQ secprog_extaudits_companies",
+        "question": "Describe how you select auditors and how often you change auditors, and list the auditors you selected for the three most recent audits:",
+        "required": true
+      },
+      {
+        "id": "VSAQ-SP-secprog_extaudits_sharer",
+        "domain": "Third-Party Audits",
+        "framework": "VSAQ secprog_extaudits_sharereports",
+        "question": "Are you willing to share a management summary of the most recent audit reports?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-SP-23",
+        "domain": "Risk Assessment/Risk Management",
+        "framework": "VSAQ 23",
+        "question": "Under your risk management process, how often are risk assessments reviewed and updated?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-SP-secprog_vendorsec_owner",
+        "domain": "Partner Security Program",
+        "framework": "VSAQ secprog_vendorsec_owner",
+        "question": "Has your company selected an individual or team to be responsible for reviewing service providers and subcontractors, to ensure that they sufficiently protect the security and privacy of sensitive information and systems?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-SP-secprog_vendorsec_clause",
+        "domain": "Partner Security Program",
+        "framework": "VSAQ secprog_vendorsec_clauses",
+        "question": "Do your written contracts with relevant third parties require them to adequately protect the privacy and security of all confidential information they may get access to during the partnership?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-SP-secprog_changemgmt_docum",
+        "domain": "Change Management",
+        "framework": "VSAQ secprog_changemgmt_documented",
+        "question": "Is your change management process formally documented, and does it classify changes by impact and size?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-SP-secprog_changemgmt_secre",
+        "domain": "Change Management",
+        "framework": "VSAQ secprog_changemgmt_secrep",
+        "question": "Does your change review board include representatives from the teams that are responsible for security and privacy?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-SP-secprog_changemgmt_recor",
+        "domain": "Change Management",
+        "framework": "VSAQ secprog_changemgmt_records",
+        "question": "Do you retain records and documentation about the changes that go through change management?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-SP-29",
+        "domain": "Security and Privacy Incident Response",
+        "framework": "VSAQ 29",
+        "question": "Select the controls you have in place for identifying security and privacy incidents as quickly as possible:",
+        "required": true
+      },
+      {
+        "id": "VSAQ-SP-secprog_incidents_monito",
+        "domain": "Security and Privacy Incident Response",
+        "framework": "VSAQ secprog_incidents_monitoring_oth",
+        "question": "Describe the other detection methods you have in place.",
+        "required": true
+      },
+      {
+        "id": "VSAQ-SP-secprog_incidents_proced",
+        "domain": "Security and Privacy Incident Response",
+        "framework": "VSAQ secprog_incidents_procedures",
+        "question": "Are incident response procedures documented?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-SP-secprog_incidents_knowho",
+        "domain": "Security and Privacy Incident Response",
+        "framework": "VSAQ secprog_incidents_knowhow",
+        "question": "Do you have the resources to internally conduct incident investigations?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-SP-secprog_incidents_-2",
+        "domain": "Security and Privacy Incident Response",
+        "framework": "VSAQ secprog_incidents_knowhow_where",
+        "question": "Explain how you'll get the necessary resources for incident investigation when you need them:",
+        "required": true
+      },
+      {
+        "id": "VSAQ-SP-secprog_incidents_inform",
+        "domain": "Security and Privacy Incident Response",
+        "framework": "VSAQ secprog_incidents_inform",
+        "question": "Do you inform affected customers about security incidents?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-SP-secprog_peopleops_jobdes",
+        "domain": "Personnel Security",
+        "framework": "VSAQ secprog_peopleops_jobdesc",
+        "question": "Do you have written job descriptions for employees with access to confidential or sensitive information?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-SP-secprog_peopleops_needto",
+        "domain": "Personnel Security",
+        "framework": "VSAQ secprog_peopleops_needtoknow",
+        "question": "Do you have processes in place to ensure that access to data is granted solely on a \"need-to-know\" basis, in accordance with the job descriptions and responsibilities of users? Do these processes also revoke access when the need no longer exists?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-SP-secprog_peopleops_discip",
+        "domain": "Personnel Security",
+        "framework": "VSAQ secprog_peopleops_disciplinary_p",
+        "question": "Do you have a disciplinary process in place for handling policy violations?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-SP-secprog_peopleops_leaver",
+        "domain": "Personnel Security",
+        "framework": "VSAQ secprog_peopleops_leaver",
+        "question": "Do you have processes in place to make sure access (both physical and logical) is revoked when an employee, intern, vendor, contractor, or other associate leaves the company or a contract ends? Note that in many cases it is not sufficient to just disable the main LDAP or Active Directory account. Many employees have access to information that is governed by additional credentials, such as data in software-as-a-service applications.",
+        "required": true
+      },
+      {
+        "id": "VSAQ-SP-39",
+        "domain": "Personnel Security",
+        "framework": "VSAQ 39",
+        "question": "How often do you require your employees to undergo information security and privacy training?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-SP-secprog_train_tvc",
+        "domain": "Personnel Security",
+        "framework": "VSAQ secprog_train_tvc",
+        "question": "Do you require temps, interns, and contractors to undergo security and privacy training?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-SP-secprog_background_check",
+        "domain": "Personnel Security",
+        "framework": "VSAQ secprog_background_checks",
+        "question": "Do you perform background checks for personnel who are entrusted with sensitive information or granted access to sensitive systems?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-SP-42",
+        "domain": "Background Checks",
+        "framework": "VSAQ 42",
+        "question": "What kinds of background checks do you perform for employees who potentially have access to confidential information? Select all that apply.",
+        "required": true
+      },
+      {
+        "id": "VSAQ-SP-secprog_bgcheck_other_de",
+        "domain": "Background Checks",
+        "framework": "VSAQ secprog_bgcheck_other_desc",
+        "question": "Describe the other checks you perform for new hires:",
+        "required": true
+      },
+      {
+        "id": "VSAQ-SP-secprog_other",
+        "domain": "Security and Privacy",
+        "framework": "VSAQ secprog_other",
+        "question": "Is there anything else you want us to know about your security program?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-SP-feedback",
+        "domain": "Feedback",
+        "framework": "VSAQ feedback",
+        "question": "Good news! You have made it to the end of this questionnaire. If you can spare another minute, please let us know how we can improve it. Any feedback is highly appreciated.",
+        "required": true
+      }
+    ]
+  },
+  {
+    "packKey": "vsaq_infra_official",
+    "label": "Google VSAQ — Infrastructure Security (Official Verbatim)",
+    "description": "Official verbatim Google VSAQ template (infrastructure.json) — 95 questions.",
+    "standardSource": "Google VSAQ (Official)",
+    "licenseName": "Apache License 2.0",
+    "attribution": "Google VSAQ (github.com/google/vsaq/questionnaires/infrastructure.json) — Apache 2.0",
+    "paidOnly": true,
+    "questions": [
+      {
+        "id": "VSAQ-INF-network_config_guidelin",
+        "domain": "Network",
+        "framework": "VSAQ network_config_guidelines",
+        "question": "It's essential to have a written set of guidelines for the configuration, maintenance, and use of your network. Written guidelines and rules help preserve the availability, integrity, and confidentiality of the network itself, and well as the information transmitted over it.",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-network_firewalls",
+        "domain": "Network",
+        "framework": "VSAQ network_firewalls",
+        "question": "Firewalls are a basic network security control. Does your company use firewalls to restrict traffic into and out of your network at strategic points?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-network_dmz",
+        "domain": "Firewalls",
+        "framework": "VSAQ network_dmz",
+        "question": "Does your company place all externally exposed systems in a DMZ, separated from the internal network by a network filter?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-network_separation",
+        "domain": "Firewalls",
+        "framework": "VSAQ network_separation",
+        "question": "Does your company implement a network zoning concept that separates systems by function, value, and risk level?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-network_encryption",
+        "domain": "Network",
+        "framework": "VSAQ network_encryption",
+        "question": "Is encryption and integrity protection in place for all internal network traffic that potentially carries sensitive information (including passwords, emails, files, source code, management traffic, etc.)?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-6",
+        "domain": "Compensating Controls for Plain-Text Protocols",
+        "framework": "VSAQ 6",
+        "question": "Select the purposes for which you're using unencrypted networking protocols:",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-network_unencrypted_pro",
+        "domain": "Compensating Controls for Plain-Text Protocols",
+        "framework": "VSAQ network_unencrypted_protocols",
+        "question": "Describe the unencrypted protocols that might carry sensitive information. Explain why these protocols cannot be replaced by encrypted variants, and what measures you have taken to ensure that these protocols cannot be used to endanger our confidential information.",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-network_arpspoofing",
+        "domain": "Compensating Controls for Plain-Text Protocols",
+        "framework": "VSAQ network_arpspoofing",
+        "question": "Do you have controls in place to protect your systems from ARP spoofing ?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-network_management_segm",
+        "domain": "Compensating Controls for Plain-Text Protocols",
+        "framework": "VSAQ network_management_segment",
+        "question": "Do you have a separate management network for managing network devices?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-network_monitoring",
+        "domain": "Network",
+        "framework": "VSAQ network_monitoring",
+        "question": "Have you implemented monitoring and alerting for your network?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-network_monitoring_avai",
+        "domain": "Network Monitoring",
+        "framework": "VSAQ network_monitoring_availability",
+        "question": "Do you monitor the availability of your network and the devices on it?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-network_monitoring_secu",
+        "domain": "Network Monitoring",
+        "framework": "VSAQ network_monitoring_security",
+        "question": "Do you monitor your network for security events?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-network_monitoring_logg",
+        "domain": "Network Monitoring",
+        "framework": "VSAQ network_monitoring_logging",
+        "question": "Do you retain logs produced by networking devices (such as firewalls, routers, DNS servers, DHCP servers, etc.) for at least six months, and do you monitor them regularly?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-network_centrallogging",
+        "domain": "Network Monitoring",
+        "framework": "VSAQ network_centrallogging",
+        "question": "Are the logs produced by networking devices (such as firewalls, DNS servers, DHCP servers, routers, etc.) stored in a central location?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-network_wifi",
+        "domain": "Network",
+        "framework": "VSAQ network_wifi",
+        "question": "Do you operate wireless networks that allow access to private aspects of your infrastructure (i.e., Wi-Fi networks, excluding networks that only allow guests access to the Internet)?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-16",
+        "domain": "Wireless Networking",
+        "framework": "VSAQ 16",
+        "question": "How are your wireless networks encrypted? (If you have multiple Wi-Fi networks, choose the weakest encryption that gives access to an internal network.)",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-network_vpn",
+        "domain": "Network",
+        "framework": "VSAQ network_vpn",
+        "question": "Do you operate a VPN that allows remote access to your network?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-18",
+        "domain": "VPN/Remote Network Access",
+        "framework": "VSAQ 18",
+        "question": "How is access to the VPN authenticated? (Check all that apply.)",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-19",
+        "domain": "VPN/Remote Network Access",
+        "framework": "VSAQ 19",
+        "question": "Is it possible for devices that are not owned and managed by your company to connect to your internal network remotely through VPN?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-network_outsourced",
+        "domain": "Network",
+        "framework": "VSAQ network_outsourced",
+        "question": "Is the management of your network (or parts thereof) outsourced?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-network_outsourced_comp",
+        "domain": "Network",
+        "framework": "VSAQ network_outsourced_company",
+        "question": "What company is network management outsourced to?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-network_outsourced_audi",
+        "domain": "Network",
+        "framework": "VSAQ network_outsourced_audits",
+        "question": "Do you regularly audit your outsourcing provider to ensure compliance with the policies you set, and the use of safe security practices?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-network_other",
+        "domain": "Network",
+        "framework": "VSAQ network_other",
+        "question": "Do you have any other comments about the security of your network? If yes, please provide them below:",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-servers_hardening",
+        "domain": "Servers",
+        "framework": "VSAQ servers_hardening",
+        "question": "Do you have operating system hardening in place, or build standards for server systems?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-servers_hardening_requi",
+        "domain": "Hardening and Build Standards",
+        "framework": "VSAQ servers_hardening_requirements",
+        "question": "Do your hardening and build standards cover the following topics? Removing or disabling all non-essential services Disabling all default accounts and/or changing the password Review/tightening of permissions for key files and directories Setting up logging Securely configuring remote access and management interfaces Setting up appropriate host-based firewall rules Securely configuring a backup mechanism",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-servers_hardening_intan",
+        "domain": "Hardening and Build Standards",
+        "framework": "VSAQ servers_hardening_intandext",
+        "question": "Are your hardening and build standards applied to both internal servers and externally exposed systems, and all services that run on them?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-servers_hardening-2",
+        "domain": "Hardening and Build Standards",
+        "framework": "VSAQ servers_hardening_requirements_w",
+        "question": "Are your hardening and build standards documented?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-servers_configmgmt",
+        "domain": "Hardening and Build Standards",
+        "framework": "VSAQ servers_configmgmt",
+        "question": "Do you have processes in place for managing the configuration of your servers and services?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-servers_configmgmt_audi",
+        "domain": "Hardening and Build Standards",
+        "framework": "VSAQ servers_configmgmt_audit",
+        "question": "Do you review and/or audit your configuration files, to ensure that they conform to your security policies?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-servers_patching",
+        "domain": "Servers",
+        "framework": "VSAQ servers_patching",
+        "question": "Do you have a process for installing operating system and application updates and security patches on servers?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-servers_patching_schedu",
+        "domain": "Security Updates and Vulnerability Management",
+        "framework": "VSAQ servers_patching_schedule_except",
+        "question": "Do you also have an emergency process for installing patches outside of the regular patching schedule when high-risk vulnerabilities are identified?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-32",
+        "domain": "Security Updates and Vulnerability Management",
+        "framework": "VSAQ 32",
+        "question": "How do you determine whether your systems are affected by vulnerabilities that require patching? (Check all that apply.)",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-servers_patching_infoso",
+        "domain": "Security Updates and Vulnerability Management",
+        "framework": "VSAQ servers_patching_infosource_othe",
+        "question": "Describe your method for finding out which patches apply to your systems:",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-servers_patching_tests",
+        "domain": "Security Updates and Vulnerability Management",
+        "framework": "VSAQ servers_patching_tests",
+        "question": "Do you test security patches before you deploy them to your production systems?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-servers_logging",
+        "domain": "Servers",
+        "framework": "VSAQ servers_logging",
+        "question": "Are your systems configured to log security-relevant events, such as authentication, data access, etc.?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-servers_logging_retenti",
+        "domain": "Logging",
+        "framework": "VSAQ servers_logging_retention",
+        "question": "Do you retain security event logs for at least six months, and do you monitor them regularly?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-servers_logging_central",
+        "domain": "Logging",
+        "framework": "VSAQ servers_logging_central",
+        "question": "Are the logs produced by your servers stored in a central location?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-38",
+        "domain": "Administrative Access",
+        "framework": "VSAQ 38",
+        "question": "Select the operating systems that are currently in use on your servers:",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-servers_admin_windows_d",
+        "domain": "Windows Server Administration",
+        "framework": "VSAQ servers_admin_windows_da_account",
+        "question": "Do your Windows domain administrators have separate accounts with lower privileges that they use for day-to-day tasks?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-servers_admin_linux_sud",
+        "domain": "Unix/Linux Server Administration",
+        "framework": "VSAQ servers_admin_linux_sudo",
+        "question": "Do your administrators have personal user accounts and use sudo when elevated privileges are necessary?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-servers_admin_linux_roo",
+        "domain": "Unix/Linux Server Administration",
+        "framework": "VSAQ servers_admin_linux_root",
+        "question": "Where is the root password kept?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-servers_admin_linux_lda",
+        "domain": "Unix/Linux Server Administration",
+        "framework": "VSAQ servers_admin_linux_ldap",
+        "question": "Are your *nix systems connected to a central directory for managing access (e.g., LDAP)?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-servers_admin_auditing",
+        "domain": "Administrative Access",
+        "framework": "VSAQ servers_admin_auditing",
+        "question": "Do you have procedures in place for regularly auditing administrative access to your servers?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-servers_backup_dcsync",
+        "domain": "Backups",
+        "framework": "VSAQ servers_backup_dcsync",
+        "question": "Do you sync data to a different site in near real time?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-servers_backup_media",
+        "domain": "Backups",
+        "framework": "VSAQ servers_backup_media",
+        "question": "Do you store backups on disks, tapes, or other kinds of removable media?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-servers_backup_media_en",
+        "domain": "Backups",
+        "framework": "VSAQ servers_backup_media_encryption",
+        "question": "Are the backups that are stored on removable media (e.g., disks, tapes, etc.) encrypted?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-servers_backup_media_of",
+        "domain": "Backups",
+        "framework": "VSAQ servers_backup_media_offsite",
+        "question": "Do you store backup media in an off-site facility that is protected against potential disaster?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-servers_backup_frequenc",
+        "domain": "Backups",
+        "framework": "VSAQ servers_backup_frequency",
+        "question": "Do you have procedures in place for working with customers to determine an appropriate backup frequency?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-servers_backup_test",
+        "domain": "Backups",
+        "framework": "VSAQ servers_backup_test",
+        "question": "Do you regularly test your backups?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-servers_email_third_par",
+        "domain": "Email",
+        "framework": "VSAQ servers_email_third_party",
+        "question": "Do you use third-party (e.g. hosted email, email marketing services, etc.) email providers?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-51",
+        "domain": "Email",
+        "framework": "VSAQ 51",
+        "question": "Which of the following security controls do you use to protect against spoofed or forged emails on the domains you own and use?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-servers_email_inbound_t",
+        "domain": "Email",
+        "framework": "VSAQ servers_email_inbound_tls",
+        "question": "Does your inbound email infrastructure support Transport Layer Security (TLS) 1.2 with cipher suites with forward secrecy (e.g. ECDHE)?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-servers_email_outbound_",
+        "domain": "Email",
+        "framework": "VSAQ servers_email_outbound_starttls",
+        "question": "Does your outbound email infrastructure use Opportunistic TLS (STARTTLS) to request remote servers upgrade to an encrypted connection?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-servers_outsourced",
+        "domain": "Servers",
+        "framework": "VSAQ servers_outsourced",
+        "question": "Is the management of your servers (or parts thereof) outsourced?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-servers_outsourced_comp",
+        "domain": "Servers",
+        "framework": "VSAQ servers_outsourced_company",
+        "question": "What company is server management outsourced to?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-servers_outsourced_audi",
+        "domain": "Servers",
+        "framework": "VSAQ servers_outsourced_audits",
+        "question": "Do you regularly audit your outsourcing provider to ensure compliance with the policies you set, and the use of safe security practices?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-servers_other",
+        "domain": "Servers",
+        "framework": "VSAQ servers_other",
+        "question": "Is there anything else you want us to know about the security of your servers?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-clients_hardening",
+        "domain": "Clients (Workstation, Laptops, etc.)",
+        "framework": "VSAQ clients_hardening",
+        "question": "Do you have operating system hardening and/or build standards for client systems?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-clients_hardening_requi",
+        "domain": "Hardening and build standards",
+        "framework": "VSAQ clients_hardening_requirements",
+        "question": "Do your hardening and build standards cover the following topics? Removing or disabling all non-essential services Disabling guest and default accounts Review/tightening of permissions for key files and directories Setting up logging Setting up appropriate host-based firewall rules Configuring anti-malware tools Securely configuring VPN client software (where appropriate) Ensuring the security of local administrative accounts Setting up whole-disk encryption",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-clients_configmgmt",
+        "domain": "Hardening and build standards",
+        "framework": "VSAQ clients_configmgmt",
+        "question": "Do you have processes in place for managing the configuration of your client systems?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-clients_standardbuild_a",
+        "domain": "Hardening and build standards",
+        "framework": "VSAQ clients_standardbuild_audit",
+        "question": "Do you review and/or audit the standard builds that form the basis of your client fleet, to ensure that they conform to your security policies and requirements?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-clients_patching",
+        "domain": "Clients (Workstation, Laptops, etc.)",
+        "framework": "VSAQ clients_patching",
+        "question": "Do you have a process for installing operating system and application updates and security patches on client systems?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-clients_patching_schedu",
+        "domain": "Security Updates and Vulnerability Management",
+        "framework": "VSAQ clients_patching_schedule_except",
+        "question": "Do you also have an emergency process for installing patches outside of the regular schedule when high-risk vulnerabilities are identified?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-64",
+        "domain": "Security Updates and Vulnerability Management",
+        "framework": "VSAQ 64",
+        "question": "How do you know whether your systems are affected by vulnerabilities that require patching? (Check all that apply.)",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-clients_patching_infoso",
+        "domain": "Security Updates and Vulnerability Management",
+        "framework": "VSAQ clients_patching_infosource_othe",
+        "question": "Describe your method for finding out which patches apply to your systems:",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-clients_patching_applic",
+        "domain": "Security Updates and Vulnerability Management",
+        "framework": "VSAQ clients_patching_applications",
+        "question": "Describe your process for rolling out patches for non-operating-system software that may be installed on your client systems. Examples include Mozilla Firefox, Adobe Acrobat Reader, Oracle Java Runtime Environment, Adobe Flash, etc.",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-clients_av",
+        "domain": "Clients (Workstation, Laptops, etc.)",
+        "framework": "VSAQ clients_av",
+        "question": "Do you have controls in place to protect client systems from malware?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-clients_logging",
+        "domain": "Clients (Workstation, Laptops, etc.)",
+        "framework": "VSAQ clients_logging",
+        "question": "Are your client systems configured to log security-relevant events, such as authentication, data access, etc.?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-clients_logging_retenti",
+        "domain": "Logging",
+        "framework": "VSAQ clients_logging_retention",
+        "question": "Do you retain client system security event logs for at least three months?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-clients_logging_central",
+        "domain": "Logging",
+        "framework": "VSAQ clients_logging_central",
+        "question": "Are the logs produced by your client systems stored in a central location?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-clients_admin_restricte",
+        "domain": "Clients (Workstation, Laptops, etc.)",
+        "framework": "VSAQ clients_admin_restricted",
+        "question": "What level of access do regular users have on their workstation/laptop?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-clients_admin_samepassw",
+        "domain": "Clients (Workstation, Laptops, etc.)",
+        "framework": "VSAQ clients_admin_samepassword",
+        "question": "Do all clients use the same local administrator/root password?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-clients_winxp",
+        "domain": "Clients (Workstation, Laptops, etc.)",
+        "framework": "VSAQ clients_winxp",
+        "question": "One major risk factor in many corporate environments is the use of older versions of Windows. Does your company still have systems running Windows Vista or earlier versions?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-clients_laptops_hd_encr",
+        "domain": "Encryption",
+        "framework": "VSAQ clients_laptops_hd_encrypted",
+        "question": "Do you fully encrypt the hard disks of laptops and other portable client devices?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-clients_mobile_phones",
+        "domain": "Encryption",
+        "framework": "VSAQ clients_mobile_phones",
+        "question": "Do you allow access to confidential information (e.g., email) from unencrypted mobile devices such as phones and tablets?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-clients_workstation_hd_",
+        "domain": "Encryption",
+        "framework": "VSAQ clients_workstation_hd_encrypted",
+        "question": "Do you fully encrypt the hard disks of workstations and other devices in the office that have access to our confidential information?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-clients_media_encryptio",
+        "domain": "Encryption",
+        "framework": "VSAQ clients_media_encryption",
+        "question": "Do you require users to encrypt confidential information on mobile media such as external hard drives, thumb drives, DVDs, etc., and do you provide them with adequate tools?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-clients_other",
+        "domain": "Clients (Workstation, Laptops, etc.)",
+        "framework": "VSAQ clients_other",
+        "question": "Is there anything else you want us to know about the security of your client systems?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-testing_pentests",
+        "domain": "Technical Security Testing",
+        "framework": "VSAQ testing_pentests",
+        "question": "Does an independent third party regularly perform penetration tests on all systems used to provide services to customers?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-testing_pentests_scope",
+        "domain": "3rd Party Penetration Tests",
+        "framework": "VSAQ testing_pentests_scope",
+        "question": "Describe the scope of the penetration tests (in terms of both depth and width) and how the tests are applied to the systems used to provide services to customers.",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-testing_pentests_manual",
+        "domain": "3rd Party Penetration Tests",
+        "framework": "VSAQ testing_pentests_manual",
+        "question": "Many vulnerabilities cannot be found by automated scanners. Do the penetration tests include manual security testing?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-testing_pentests_compan",
+        "domain": "3rd Party Penetration Tests",
+        "framework": "VSAQ testing_pentests_companies",
+        "question": "What company/companies did you use for the three most recent penetration tests?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-83",
+        "domain": "3rd Party Penetration Tests",
+        "framework": "VSAQ 83",
+        "question": "How often (on average) are penetration tests done for the scope you described?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-testing_pentests_shares",
+        "domain": "3rd Party Penetration Tests",
+        "framework": "VSAQ testing_pentests_sharesummary",
+        "question": "Are you willing to share a management summary of the most recent penetration testing reports?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-testing_scans",
+        "domain": "Technical Security Testing",
+        "framework": "VSAQ testing_scans",
+        "question": "Are all of the systems used in this project scanned for host-level vulnerabilities? ( Note : This question does not refer to anti-malware scans. Instead, it refers to scans that look for known vulnerabilities and misconfiguration of the software running on servers.)",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-testing_scans_software",
+        "domain": "Security Scanning",
+        "framework": "VSAQ testing_scans_software",
+        "question": "What software or company do you use for vulnerability scans?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-87",
+        "domain": "Security Scanning",
+        "framework": "VSAQ 87",
+        "question": "How often do you run vulnerability scans?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-testing_scans_intext",
+        "domain": "Security Scanning",
+        "framework": "VSAQ testing_scans_intext",
+        "question": "Which systems are covered by the security scans?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-testing_inhouse",
+        "domain": "Technical Security Testing",
+        "framework": "VSAQ testing_inhouse",
+        "question": "In addition to third-party penetration tests and security scans, do you have security know-how internally, and do you use that know-how to conduct in-house security testing?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-90",
+        "domain": "In-house Security Testing/Reviews",
+        "framework": "VSAQ 90",
+        "question": "What kinds of security testing and security reviews are done internally?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-testing_inhouse_other_d",
+        "domain": "In-house Security Testing/Reviews",
+        "framework": "VSAQ testing_inhouse_other_details",
+        "question": "Describe the other kinds of testing your security team is conducting.",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-testing_inhouse_fte",
+        "domain": "In-house Security Testing/Reviews",
+        "framework": "VSAQ testing_inhouse_fte",
+        "question": "Approximately how many FTE (full-time equivalents) are working on this kind of testing?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-testing_other",
+        "domain": "Technical Security Testing",
+        "framework": "VSAQ testing_other",
+        "question": "Is there anything else you want us to know about the security testing of your infrastructure and/or product?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-security_contacts",
+        "domain": "Security Contact",
+        "framework": "VSAQ security_contacts",
+        "question": "Please provide the email addresses (separated by semicolons) of team members who should be contacted about any security issues:",
+        "required": true
+      },
+      {
+        "id": "VSAQ-INF-feedback",
+        "domain": "Feedback",
+        "framework": "VSAQ feedback",
+        "question": "Good news! You have made it to the end of this questionnaire. If you can spare another minute, please let us know how we can improve it. Any feedback is highly appreciated.",
+        "required": true
+      }
+    ]
+  },
+  {
+    "packKey": "vsaq_physical_official",
+    "label": "Google VSAQ — Physical & Datacenter Security (Official Verbatim)",
+    "description": "Official verbatim Google VSAQ template (physical_and_datacenter.json) — 29 questions.",
+    "standardSource": "Google VSAQ (Official)",
+    "licenseName": "Apache License 2.0",
+    "attribution": "Google VSAQ (github.com/google/vsaq/questionnaires/physical_and_datacenter.json) — Apache 2.0",
+    "paidOnly": true,
+    "questions": [
+      {
+        "id": "VSAQ-PHY-office_facilities_excl",
+        "domain": "Security at the Office",
+        "framework": "VSAQ office_facilities_excl",
+        "question": "Are all facilities used exclusively by your company, or are some shared?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-PHY-office_home_device_mgmt",
+        "domain": "Security at the Office",
+        "framework": "VSAQ office_home_device_mgmt",
+        "question": "How do you manage your employees' devices, considering everyone works from home? Are they centrally managed?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-PHY-office_facilities_separ",
+        "domain": "Security at the Office",
+        "framework": "VSAQ office_facilities_separation",
+        "question": "How is your physical area separated from other areas of the office facility? Explain how you control access to your area (e.g., door with swipe card and a receptionist).",
+        "required": true
+      },
+      {
+        "id": "VSAQ-PHY-office_ra",
+        "domain": "Security at the Office",
+        "framework": "VSAQ office_ra",
+        "question": "Does your company review the physical and environmental risks that your office facilities are exposed to, and do you have procedures in place to evaluate and, if necessary, address them?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-PHY-5",
+        "domain": "Security at the Office",
+        "framework": "VSAQ 5",
+        "question": "Select the security controls that are in place at all of your offices:",
+        "required": true
+      },
+      {
+        "id": "VSAQ-PHY-office_policy",
+        "domain": "Security at the Office",
+        "framework": "VSAQ office_policy",
+        "question": "Do you have a written policy that lists the physical security requirements for office facilities?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-PHY-office_access",
+        "domain": "Access Control",
+        "framework": "VSAQ office_access",
+        "question": "Do you have an auditable process in place for granting and revoking physical access to office facilities?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-PHY-office_acclogs",
+        "domain": "Access Control",
+        "framework": "VSAQ office_acclogs",
+        "question": "Are physical entry logs kept for at least six months?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-PHY-9",
+        "domain": "Entry Log Review",
+        "framework": "VSAQ 9",
+        "question": "How often do you review physical entry logs?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-PHY-office_network_room",
+        "domain": "Security at the Office",
+        "framework": "VSAQ office_network_room",
+        "question": "Offices need a lot of networking equipment. If an attacker manages to gain access to such equipment, they could, for example, do a man-in-the-middle attack for all office traffic. It's important to protect access to network equipment like floor distributor switches, office routers, wireless APs, etc.",
+        "required": true
+      },
+      {
+        "id": "VSAQ-PHY-office_other",
+        "domain": "Security at the Office",
+        "framework": "VSAQ office_other",
+        "question": "Is there anything else you want us to know about the physical security at your office?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-PHY-dc_howmany",
+        "domain": "Data Center Security",
+        "framework": "VSAQ dc_howmany",
+        "question": "How many data centers will (potentially) be used to store confidential data?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-PHY-dc_countries",
+        "domain": "Data Center Security",
+        "framework": "VSAQ dc_countries",
+        "question": "List all countries where data centers are located:",
+        "required": true
+      },
+      {
+        "id": "VSAQ-PHY-dc_outsourced",
+        "domain": "Data Center Security",
+        "framework": "VSAQ dc_outsourced",
+        "question": "Do you use Google Cloud, Amazon Web Services, or a similar outsourced, virtual-machine-based data center?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-PHY-dc_provider",
+        "domain": "Data Center Security",
+        "framework": "VSAQ dc_provider",
+        "question": "Who is your data center provider?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-PHY-dc_facilities_excl",
+        "domain": "Running Own Data Centers",
+        "framework": "VSAQ dc_facilities_excl",
+        "question": "Are all facilities used exclusively by your company, or are some shared?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-PHY-dc_facilities_equipment",
+        "domain": "Running Own Data Centers",
+        "framework": "VSAQ dc_facilities_equipment_separate",
+        "question": "How is your equipment separated from other users of the facility?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-PHY-dc_certifications",
+        "domain": "Running Own Data Centers",
+        "framework": "VSAQ dc_certifications",
+        "question": "Are the data centers categorized in tiers or certified in some way (e.g., TIA-942, ISO 27001, SSAE-16, etc.)? If yes, list the tiers/certifications:",
+        "required": true
+      },
+      {
+        "id": "VSAQ-PHY-dc_policy",
+        "domain": "Running Own Data Centers",
+        "framework": "VSAQ dc_policy",
+        "question": "Do you have a written policy that lists the physical security requirements for data centers?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-PHY-20",
+        "domain": "Running Own Data Centers",
+        "framework": "VSAQ 20",
+        "question": "Select the security controls that are in place at all of your data centers:",
+        "required": true
+      },
+      {
+        "id": "VSAQ-PHY-dc_testing",
+        "domain": "Running Own Data Centers",
+        "framework": "VSAQ dc_testing",
+        "question": "Are all of the controls you selected above tested at least annually?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-PHY-dc_monitoring",
+        "domain": "Running Own Data Centers",
+        "framework": "VSAQ dc_monitoring",
+        "question": "Do all data centers have monitoring and alerting in place for power supply, HVAC, and temperature?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-PHY-dc_access",
+        "domain": "Access Control",
+        "framework": "VSAQ dc_access",
+        "question": "Do you have an auditable process in place for granting and revoking physical access to data centers?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-PHY-dc_acclogs",
+        "domain": "Access Control",
+        "framework": "VSAQ dc_acclogs",
+        "question": "Are physical entry logs kept for at least six months?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-PHY-25",
+        "domain": "Entry Logs Review",
+        "framework": "VSAQ 25",
+        "question": "How often do you review physical entry logs?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-PHY-dc_outage",
+        "domain": "Running Own Data Centers",
+        "framework": "VSAQ dc_outage",
+        "question": "Even the most advanced and protected data centers have occasional outages. Depending on the availability requirements of your project, it might be necessary to quickly switch to another data center so that operations can be resumed without excessive downtime.",
+        "required": true
+      },
+      {
+        "id": "VSAQ-PHY-dc_ra",
+        "domain": "Running Own Data Centers",
+        "framework": "VSAQ dc_ra",
+        "question": "Does your company review the physical and environmental risks that your data centers are exposed to, and do you have procedures in place to evaluate and, if necessary, address them?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-PHY-dc_other",
+        "domain": "Data Center Security",
+        "framework": "VSAQ dc_other",
+        "question": "Is there anything else you want us to know about the security of your data centers?",
+        "required": true
+      },
+      {
+        "id": "VSAQ-PHY-feedback",
+        "domain": "Feedback",
+        "framework": "VSAQ feedback",
+        "question": "Good news! You have made it to the end of this questionnaire. If you can spare another minute, please let us know how we can improve it. Any feedback is highly appreciated.",
+        "required": true
+      }
+    ]
+  },
+  {
+    "packKey": "be_ccb_cyfun_small",
+    "label": "🇧🇪 Belgium CCB CyFun 2025 — Small Self-Assessment (Official)",
+    "description": "Official Belgium Centre for Cybersecurity (CCB) CyFun 2025 Small self-assessment (8 verbatim requirements).",
+    "standardSource": "BE CCB CyFun 2025 (Official)",
+    "licenseName": "Public Government Standard (CCB Belgium)",
+    "attribution": "Centre for Cybersecurity Belgium (CCB) — CyberFundamentals Framework 2025",
+    "paidOnly": false,
+    "questions": [
+      {
+        "id": "CYFUN-S-1",
+        "domain": "CCB CyFun Small",
+        "framework": "CCB CyFun Small",
+        "question": "Do you have rules in place for your passwords?",
+        "required": true
+      },
+      {
+        "id": "CYFUN-S-2",
+        "domain": "CCB CyFun Small",
+        "framework": "CCB CyFun Small",
+        "question": "Do you update your systems and applications?",
+        "required": true
+      },
+      {
+        "id": "CYFUN-S-3",
+        "domain": "CCB CyFun Small",
+        "framework": "CCB CyFun Small",
+        "question": "Do you have antivirus or anti-malware software installed?",
+        "required": true
+      },
+      {
+        "id": "CYFUN-S-4",
+        "domain": "CCB CyFun Small",
+        "framework": "CCB CyFun Small",
+        "question": "Are you protecting your network?",
+        "required": true
+      },
+      {
+        "id": "CYFUN-S-5",
+        "domain": "CCB CyFun Small",
+        "framework": "CCB CyFun Small",
+        "question": "Do you have a backup procedure?",
+        "required": true
+      },
+      {
+        "id": "CYFUN-S-6",
+        "domain": "CCB CyFun Small",
+        "framework": "CCB CyFun Small",
+        "question": "How do you protect your administrator accounts?",
+        "required": true
+      },
+      {
+        "id": "CYFUN-S-7",
+        "domain": "CCB CyFun Small",
+        "framework": "CCB CyFun Small",
+        "question": "Do you have measures in place to physically protect access to your premises and infrastructure?",
+        "required": true
+      },
+      {
+        "id": "CYFUN-S-8",
+        "domain": "CCB CyFun Small",
+        "framework": "CCB CyFun Small",
+        "question": "Do you have an incident management plan?",
+        "required": true
+      }
+    ]
+  }
+]

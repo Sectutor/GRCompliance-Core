@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@complianceos/ui/ui/dialog";
+import { useEffect, useState } from "react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@complianceos/ui/ui/dialog";
 import { Button } from "@complianceos/ui/ui/button";
 import { Input } from "@complianceos/ui/ui/input";
 import { Textarea } from "@complianceos/ui/ui/textarea";
@@ -15,17 +15,33 @@ import { useClientContext } from "@/contexts/ClientContext";
 import { toast } from "sonner";
 import { useLocation } from "wouter";
 
+import { ui } from "@/i18n/ui";
 const formSchema = z.object({
     type: z.enum(['bug', 'feature', 'improvement']),
     title: z.string().min(1, "Title is required").max(255),
     description: z.string().min(10, "Please provide more details"),
 });
 
+export const OPEN_FEEDBACK_EVENT = "grc:open-feedback";
+
+export function openSystemFeedbackModal() {
+    if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent(OPEN_FEEDBACK_EVENT));
+    }
+}
+
 export function SystemFeedbackModal() {
     const { session } = useAuth();
     const { selectedClientId } = useClientContext();
     const [location] = useLocation();
     const [open, setOpen] = useState(false);
+    const utils = trpc.useUtils();
+
+    useEffect(() => {
+        const handler = () => setOpen(true);
+        window.addEventListener(OPEN_FEEDBACK_EVENT, handler);
+        return () => window.removeEventListener(OPEN_FEEDBACK_EVENT, handler);
+    }, []);
 
     const form = useForm<z.infer<typeof formSchema>>({
         resolver: zodResolver(formSchema),
@@ -38,12 +54,13 @@ export function SystemFeedbackModal() {
 
     const submitMutation = trpc.feedback.submit.useMutation({
         onSuccess: () => {
-            toast.success("Feedback submitted successfully. Thank you!");
+            toast.success(ui("feedbackSubmittedSuccessfullyThankYou"));
             setOpen(false);
             form.reset();
+            void utils.feedback.list.invalidate();
         },
         onError: (e) => {
-            toast.error(`Failed to submit: ${e.message}`);
+            toast.error(ui("failedToSubmitFeedback"), { description: e.message || ui("pleaseTryAgain") });
         }
     });
 
@@ -59,18 +76,9 @@ export function SystemFeedbackModal() {
 
     return (
         <Dialog open={open} onOpenChange={setOpen}>
-            <DialogTrigger asChild>
-                <Button
-                    variant="default"
-                    size="icon"
-                    className="fixed bottom-4 right-4 h-12 w-12 rounded-full shadow-lg z-50 transition-transform hover:scale-105"
-                >
-                    <MessageSquarePlus className="h-6 w-6" />
-                </Button>
-            </DialogTrigger>
             <DialogContent className="sm:max-w-[500px]">
                 <DialogHeader>
-                    <DialogTitle>Submit Feedback or Report Bug</DialogTitle>
+                    <DialogTitle>{ui("submitFeedbackOrReportBug")}</DialogTitle>
                 </DialogHeader>
                 <Form {...form}>
                     <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 pt-4">
@@ -79,17 +87,17 @@ export function SystemFeedbackModal() {
                             name="type"
                             render={({ field }) => (
                                 <FormItem>
-                                    <FormLabel>Feedback Type</FormLabel>
+                                    <FormLabel>{ui("feedbackType")}</FormLabel>
                                     <Select onValueChange={field.onChange} defaultValue={field.value}>
                                         <FormControl>
                                             <SelectTrigger>
-                                                <SelectValue placeholder="Select type" />
+                                                <SelectValue placeholder={ui("selectType")} />
                                             </SelectTrigger>
                                         </FormControl>
                                         <SelectContent>
-                                            <SelectItem value="bug">Report a Bug</SelectItem>
-                                            <SelectItem value="feature">Request a Feature</SelectItem>
-                                            <SelectItem value="improvement">Suggest an Improvement</SelectItem>
+                                            <SelectItem value="bug">{ui("reportABug")}</SelectItem>
+                                            <SelectItem value="feature">{ui("requestAFeature")}</SelectItem>
+                                            <SelectItem value="improvement">{ui("suggestAnImprovement")}</SelectItem>
                                         </SelectContent>
                                     </Select>
                                     <FormMessage />
@@ -101,9 +109,9 @@ export function SystemFeedbackModal() {
                             name="title"
                             render={({ field }) => (
                                 <FormItem>
-                                    <FormLabel>Title</FormLabel>
+                                    <FormLabel>{ui("training:boardRegister.resolutionTitle")}</FormLabel>
                                     <FormControl>
-                                        <Input placeholder="Brief summary..." {...field} />
+                                        <Input placeholder={ui("briefSummary")} {...field} />
                                     </FormControl>
                                     <FormMessage />
                                 </FormItem>
@@ -114,10 +122,10 @@ export function SystemFeedbackModal() {
                             name="description"
                             render={({ field }) => (
                                 <FormItem>
-                                    <FormLabel>Description</FormLabel>
+                                    <FormLabel>{ui("common:common.description")}</FormLabel>
                                     <FormControl>
                                         <Textarea
-                                            placeholder="Please provide details about the bug or your feature request..."
+                                            placeholder={ui("pleaseProvideDetailsAboutTheBugOrYour")}
                                             className="min-h-[120px]"
                                             {...field}
                                         />
@@ -127,9 +135,9 @@ export function SystemFeedbackModal() {
                             )}
                         />
                         <div className="flex justify-end pt-4 gap-2">
-                            <Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
+                            <Button type="button" variant="outline" onClick={() => setOpen(false)}>{ui("common:common.cancel")}</Button>
                             <Button type="submit" disabled={submitMutation.isPending}>
-                                {submitMutation.isPending ? "Submitting..." : "Submit"}
+                                {submitMutation.isPending ? ui("submitting") : ui("common:common.submit")}
                             </Button>
                         </div>
                     </form>

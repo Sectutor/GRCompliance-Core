@@ -2,6 +2,12 @@
 
 Core releases that the in-app updater can install are pinned to a GHCR tag and digest. The floating tag `latest` is not an upgrade target.
 
+## 1.4.0
+
+- **EU Questionnaire Exchange & Excel/CSV/CSA CAIQ Importer:** Send Zero-Trust Ed25519-signed questionnaires (up to 3 active suppliers in Core, unlimited incoming customer questionnaires) or upload any customer-sent `.xlsx`, `.xls`, `.csv`, `.txt`, or `.json` sheet (including CSA CAIQ v4 / CCM v4.1 with UTF-8 BOM handling).
+- **Unified Vendor Matrix & Reviews:** Manage both outgoing supplier reviews and imported customer spreadsheets in one place — clickable Yes/Partial/No/N/A triage pills, Domain filter, auto-collapsing chevron lists, inline editing, dedicated **Save to Vault**, 1-click **Export Completed Excel (`.xlsx`)**, management sign-off, Audit Packets, and **Send Results to Client** email delivery with `.xlsx` attachments.
+- **Core Container & Build Reliability Fixes:** Resolved the v1.3.0 MUI build break, synced missing Core runtime modules (`sbomParser`, `automatedMonitorsCatalog`, `httpAccess`, `catalogRead`, `shownProse`), and hardened `Dockerfile` (`PUPPETEER_SKIP_DOWNLOAD=true`).
+
 ## 1.3.0
 
 - **OWASP ASVS 5.0.0 & SBOM Integration:** Manual CycloneDX/SPDX SBOM upload in Application Hub (Core) with opt-in Critical/High CVE → Risk Register sync, plus separated AI Threat Modeling (OWASP AISVS) and App Threat Modeling (OWASP ASVS 5.0.0 L1/L2/L3) workflows.

@@ -1,0 +1,1464 @@
+{
+  "Uses the Directive (EU) 2022/2555 baseline": {
+    "de": "Verwendet die Ausgangslage der Richtlinie (EU) 2022/2555",
+    "fr": "Utilise la base de la directive (UE) 2022/2555",
+    "nl": "Gebruikt de basislijn van Richtlijn (EU) 2022/2555",
+    "es": "Usa la línea base de la Directiva (UE) 2022/2555",
+    "it": "Usa la base della direttiva (UE) 2022/2555",
+    "pl": "Używa linii bazowej dyrektywy (UE) 2022/2555",
+    "sv": "Använder baslinjen för direktiv (EU) 2022/2555"
+  },
+  "Union baseline. Member-state application depends on national transposition. The baseline date is the Official Journal publication date, not a national entry-into-force date.": {
+    "de": "Ausgangsbasis der Union. Die Anwendung in den Mitgliedstaaten hängt von der nationalen Umsetzung ab. Das Datum der Ausgangsbasis ist das Veröffentlichungsdatum im Amtsblatt, nicht ein nationales Inkrafttreten.",
+    "fr": "Base de l'Union. L'application dans les États membres dépend de la transposition nationale. La date de référence est celle de la publication au Journal officiel, et non une entrée en vigueur nationale.",
+    "nl": "Basislijn van de Unie. De toepassing in de lidstaten hangt af van de nationale omzetting. De datum van de basislijn is de publicatiedatum in het Publicatieblad, niet een nationale inwerkingtreding.",
+    "es": "Línea base de la Unión. La aplicación en los Estados miembros depende de la transposición nacional. La fecha de la línea base es la de publicación en el Diario Oficial, no una entrada en vigor nacional.",
+    "it": "Base dell'Unione. L'applicazione negli Stati membri dipende dal recepimento nazionale. La data di riferimento è quella di pubblicazione nella Gazzetta ufficiale, non un'entrata in vigore nazionale.",
+    "pl": "Linia bazowa Unii. Stosowanie w państwach członkowskich zależy od transpozycji krajowej. Data linii bazowej jest datą publikacji w Dzienniku Urzędowym Unii Europejskiej, a nie krajową datą wejścia w życie.",
+    "sv": "Unionsbaslinje. Tillämpningen i medlemsstaterna beror på nationellt införlivande. Baslinjedatumet är publiceringsdatumet i Europeiska unionens officiella tidning, inte ett nationellt ikraftträdandedatum."
+  },
+  "Threat Intelligence": {
+    "de": "Bedrohungsaufklärung",
+    "fr": "Renseignement sur les menaces",
+    "nl": "Dreigingsinformatie",
+    "es": "Inteligencia de amenazas",
+    "it": "Intelligence sulle minacce",
+    "pl": "Wywiad o zagrożeniach",
+    "sv": "Hotunderrättelser"
+  },
+  "Incident handling": {
+    "de": "Behandlung von Vorfällen",
+    "fr": "Traitement des incidents",
+    "nl": "Afhandeling van incidenten",
+    "es": "Gestión de incidentes",
+    "it": "Gestione degli incidenti",
+    "pl": "Obsługa incydentów",
+    "sv": "Incidenthantering"
+  },
+  "Incident Handling": {
+    "de": "Behandlung von Vorfällen",
+    "fr": "Traitement des incidents",
+    "nl": "Afhandeling van incidenten",
+    "es": "Gestión de incidentes",
+    "it": "Gestione degli incidenti",
+    "pl": "Obsługa incydentów",
+    "sv": "Incidenthantering"
+  },
+  "New Questionnaire": {
+    "de": "Neuer Fragebogen",
+    "fr": "Nouveau questionnaire",
+    "nl": "Nieuwe vragenlijst",
+    "es": "Nuevo cuestionario",
+    "it": "Nuovo questionario",
+    "pl": "Nowy kwestionariusz",
+    "sv": "Nytt frågeformulär"
+  },
+  "Two-factor unlock": {
+    "de": "Freigabe mit zwei Faktoren",
+    "fr": "Déverrouillage à deux facteurs",
+    "nl": "Ontgrendeling met twee factoren",
+    "es": "Desbloqueo con dos factores",
+    "it": "Sblocco a due fattori",
+    "pl": "Odblokowanie dwuskładnikowe",
+    "sv": "Upplåsning med tvåfaktorsautentisering"
+  },
+  "Reporting clocks": {
+    "de": "Meldefristen",
+    "fr": "Délais de notification",
+    "nl": "Meldtermijnen",
+    "es": "Plazos de notificación",
+    "it": "Termini di comunicazione",
+    "pl": "Zegary raportowania",
+    "sv": "Rapporteringsklockor"
+  },
+  "Security Controls": {
+    "de": "Sicherheitskontrollen",
+    "fr": "Contrôles de sécurité",
+    "nl": "Beveiligingscontroles",
+    "es": "Controles de seguridad",
+    "it": "Controlli di sicurezza",
+    "pl": "Kontrole bezpieczeństwa",
+    "sv": "Säkerhetskontroller"
+  },
+  "Network Security": {
+    "de": "Netzwerksicherheit",
+    "fr": "Sécurité du réseau",
+    "nl": "Netwerkbeveiliging",
+    "es": "Seguridad de la red",
+    "it": "Sicurezza della rete",
+    "pl": "Bezpieczeństwo sieci",
+    "sv": "Nätverkssäkerhet"
+  },
+  "Continuous monitoring": {
+    "de": "Fortlaufende Überwachung",
+    "fr": "Surveillance continue",
+    "nl": "Continue bewaking",
+    "es": "Vigilancia continua",
+    "it": "Monitoraggio continuo",
+    "pl": "Ciągłe monitorowanie",
+    "sv": "Kontinuerlig övervakning"
+  },
+  "Security awareness training": {
+    "de": "Schulung zum Sicherheitsbewusstsein",
+    "fr": "Formation à la sensibilisation à la sécurité",
+    "nl": "Training in beveiligingsbewustzijn",
+    "es": "Formación en concienciación de seguridad",
+    "it": "Formazione sulla consapevolezza della sicurezza",
+    "pl": "Szkolenie w zakresie świadomości bezpieczeństwa",
+    "sv": "Utbildning i säkerhetsmedvetenhet"
+  },
+  "Acceptable Use Policy": {
+    "de": "Richtlinie zur zulässigen Nutzung",
+    "fr": "Politique d'usage acceptable",
+    "nl": "Beleid voor aanvaardbaar gebruik",
+    "es": "Política de uso aceptable",
+    "it": "Politica di utilizzo accettabile",
+    "pl": "Polityka dopuszczalnego użytkowania",
+    "sv": "Policy för acceptabel användning"
+  },
+  "Data Retention Policy": {
+    "de": "Richtlinie zur Aufbewahrung",
+    "fr": "Politique de conservation",
+    "nl": "Bewaarbeleid",
+    "es": "Política de conservación",
+    "it": "Politica di conservazione",
+    "pl": "Polityka przechowywania danych",
+    "sv": "Policy för datalagring"
+  },
+  "Social Media Policy": {
+    "de": "Richtlinie zu sozialen Medien",
+    "fr": "Politique relative aux médias sociaux",
+    "nl": "Beleid voor sociale media",
+    "es": "Política de redes sociales",
+    "it": "Politica sui social media",
+    "pl": "Polityka mediów społecznościowych",
+    "sv": "Policy för sociala medier"
+  },
+  "Information Security Policy": {
+    "de": "Richtlinie zur Informationssicherheit",
+    "fr": "Politique de sécurité de l'information",
+    "nl": "Beleid voor informatiebeveiliging",
+    "es": "Política de seguridad de la información",
+    "it": "Politica di sicurezza delle informazioni",
+    "pl": "Polityka bezpieczeństwa informacji",
+    "sv": "Informationssäkerhetspolicy"
+  },
+  "Supply Chain Security": {
+    "de": "Sicherheit der Lieferkette",
+    "fr": "Sécurité de la chaîne d'approvisionnement",
+    "nl": "Beveiliging van de toeleveringsketen",
+    "es": "Seguridad de la cadena de suministro",
+    "it": "Sicurezza della catena di fornitura",
+    "pl": "Bezpieczeństwo łańcucha dostaw",
+    "sv": "Säkerhet i leveranskedjan"
+  },
+  "Supply Chain Compromise": {
+    "de": "Kompromittierung der Lieferkette",
+    "fr": "Compromission de la chaîne d'approvisionnement",
+    "nl": "Compromittering van de toeleveringsketen",
+    "es": "Compromiso de la cadena de suministro",
+    "it": "Compromissione della catena di fornitura",
+    "pl": "Kompromitacja łańcucha dostaw",
+    "sv": "Kompromettering av leveranskedjan"
+  },
+  "Natural Disaster": {
+    "de": "Naturereignis",
+    "fr": "Catastrophe naturelle",
+    "nl": "Natuurramp",
+    "es": "Catástrofe natural",
+    "it": "Catastrofe naturale",
+    "pl": "Katastrofa naturalna",
+    "sv": "Naturkatastrof"
+  },
+  "Legal / Compliance": {
+    "de": "Recht und Compliance",
+    "fr": "Juridique et conformité",
+    "nl": "Juridisch en compliance",
+    "es": "Jurídico y cumplimiento",
+    "it": "Giuridico e conformità",
+    "pl": "Prawo / zgodność",
+    "sv": "Juridik/efterlevnad"
+  },
+  "Section III System Description": {
+    "de": "Abschnitt III Systembeschreibung",
+    "fr": "Section III Description du système",
+    "nl": "Sectie III Systeembeschrijving",
+    "es": "Sección III Descripción del sistema",
+    "it": "Sezione III Descrizione del sistema",
+    "pl": "Sekcja III Opis systemu",
+    "sv": "Avsnitt III systembeskrivning"
+  },
+  "Review and update logged events": {
+    "de": "Protokollierte Ereignisse prüfen und aktualisieren",
+    "fr": "Examiner et mettre à jour les événements journalisés",
+    "nl": "Gelogde gebeurtenissen beoordelen en bijwerken",
+    "es": "Revisar y actualizar los eventos registrados",
+    "it": "Rivedere e aggiornare gli eventi registrati",
+    "pl": "Przejrzeć i zaktualizować zarejestrowane zdarzenia",
+    "sv": "Granska och uppdatera loggade händelser"
+  },
+  "Basic information to identify the subprocessor.": {
+    "de": "Grundangaben zur Identifizierung des Unterauftragsverarbeiters.",
+    "fr": "Informations de base pour identifier le sous-traitant.",
+    "nl": "Basisgegevens om de subverwerker te identificeren.",
+    "es": "Datos básicos para identificar al subencargado.",
+    "it": "Dati di base per identificare il sub-responsabile.",
+    "pl": "Podstawowe informacje pozwalające zidentyfikować dalszy podmiot przetwarzający.",
+    "sv": "Grundläggande uppgifter för att identifiera underbiträdet."
+  },
+  "Raw secrets are only unwrapped inside the vault process when a request needs them.": {
+    "de": "Rohgeheimnisse werden nur im Tresorprozess entschlüsselt, wenn eine Anfrage sie benötigt.",
+    "fr": "Les secrets bruts ne sont déchiffrés que dans le processus du coffre lorsqu'une demande en a besoin.",
+    "nl": "Ruwe geheimen worden alleen in het kluisproces ontsleuteld wanneer een verzoek ze nodig heeft.",
+    "es": "Los secretos en bruto solo se descifran dentro del proceso de la caja fuerte cuando una solicitud los necesita.",
+    "it": "I segreti grezzi vengono aperti solo nel processo della cassaforte quando una richiesta li richiede.",
+    "pl": "Surowe sekrety są odszyfrowywane wyłącznie wewnątrz procesu sejfu, gdy żądanie ich wymaga.",
+    "sv": "Hemligheter i klartext packas endast upp inuti valvprocessen när en begäran behöver dem."
+  },
+  "Accountability: is the controller able to demonstrate compliance with the above?": {
+    "de": "Rechenschaft: Kann die verantwortliche Stelle die Einhaltung des Vorstehenden nachweisen?",
+    "fr": "Responsabilité : le responsable du traitement peut-il démontrer le respect de ce qui précède ?",
+    "nl": "Verantwoording: kan de verwerkingsverantwoordelijke de naleving van het voorgaande aantonen?",
+    "es": "Responsabilidad: ¿puede el responsable demostrar el cumplimiento de lo anterior?",
+    "it": "Responsabilità: il titolare può dimostrare la conformità a quanto precede?",
+    "pl": "Rozliczalność: czy administrator danych jest w stanie wykazać zgodność z powyższym?",
+    "sv": "Ansvarsskyldighet: kan den personuppgiftsansvarige visa att ovanstående efterlevs?"
+  },
+  "Select an asset from the inventory to begin assessing its systemic criticality for NIS2 compliance.": {
+    "de": "Wählen Sie ein Asset aus dem Bestand, um seine systemische Bedeutung für NIS2 zu bewerten.",
+    "fr": "Sélectionnez un actif de l'inventaire pour commencer à évaluer son importance systémique au regard de NIS2.",
+    "nl": "Selecteer een activum uit de inventaris om de systemische kriticiteit voor NIS2 te beoordelen.",
+    "es": "Seleccione un activo del inventario para empezar a valorar su criticidad sistémica para NIS2.",
+    "it": "Selezioni un asset dall'inventario per iniziare a valutare la criticità sistemica ai fini NIS2.",
+    "pl": "Proszę wybrać aktywo z inwentarza, aby rozpocząć ocenę jego krytyczności systemowej na potrzeby zgodności z NIS2.",
+    "sv": "Välj en tillgång från inventariet för att börja bedöma dess systemiska kritikalitet för NIS2-efterlevnad."
+  },
+  "Top-level security policy defining the entity's information systems security objectives, governance structure and mandatory baseline controls for essential and important services.": {
+    "de": "Übergeordnete Sicherheitsrichtlinie, die Ziele, Leitungsstruktur und verpflichtende Basiskontrollen für wesentliche und wichtige Dienste festlegt.",
+    "fr": "Politique de sécurité de premier niveau qui fixe les objectifs, la structure de gouvernance et les contrôles de base obligatoires pour les services essentiels et importants.",
+    "nl": "Beveiligingsbeleid op het hoogste niveau dat doelen, bestuursstructuur en verplichte basiscontroles voor essentiële en belangrijke diensten vastlegt.",
+    "es": "Política de seguridad de primer nivel que define objetivos, estructura de gobierno y controles básicos obligatorios para los servicios esenciales e importantes.",
+    "it": "Politica di sicurezza di primo livello che definisce obiettivi, struttura di governo e controlli di base obbligatori per i servizi essenziali e importanti.",
+    "pl": "Nadrzędna polityka bezpieczeństwa określająca cele bezpieczeństwa systemów informacyjnych podmiotu, strukturę nadzoru oraz obowiązkowe kontrole linii bazowej dla usług kluczowych i ważnych.",
+    "sv": "Övergripande säkerhetspolicy som fastställer enhetens mål för informationssystemens säkerhet, styrningsstruktur och obligatoriska baskontroller för väsentliga och viktiga tjänster."
+  },
+  "Framework for identifying, analysing and treating cybersecurity risks to the entity's essential and important services, including risk appetite and scenario-based assessments.": {
+    "de": "Rahmen, um Cybersicherheitsrisiken für wesentliche und wichtige Dienste zu erkennen, zu analysieren und zu behandeln, einschließlich Risikobereitschaft und szenariobasierter Bewertung.",
+    "fr": "Cadre pour identifier, analyser et traiter les risques de cybersécurité des services essentiels et importants, y compris l'appétit pour le risque et les évaluations par scénarios.",
+    "nl": "Raamwerk om cyberbeveiligingsrisico's voor essentiële en belangrijke diensten te herkennen, te analyseren en te behandelen, inclusief risicobereidheid en scenariobeoordeling.",
+    "es": "Marco para identificar, analizar y tratar los riesgos de ciberseguridad de los servicios esenciales e importantes, incluido el apetito de riesgo y las evaluaciones por escenarios.",
+    "it": "Quadro per individuare, analizzare e trattare i rischi di cybersicurezza dei servizi essenziali e importanti, inclusa la propensione al rischio e le valutazioni per scenari.",
+    "pl": "Ramy służące identyfikacji, analizie i postępowaniu z ryzykami cyberbezpieczeństwa dla usług kluczowych i ważnych podmiotu, obejmujące apetyt na ryzyko oraz oceny oparte na scenariuszach.",
+    "sv": "Ramverk för att identifiera, analysera och behandla cybersäkerhetsrisker för enhetens väsentliga och viktiga tjänster, inklusive riskaptit och scenariobaserade bedömningar."
+  },
+  "12-week operational schedule across the 5 DORA pillars: ICT Risk, Incident Reporting, Testing, TPRM, and Information Sharing.": {
+    "de": "Operativer Plan über zwölf Wochen zu den fünf DORA-Säulen: IKT-Risiko, Meldung von Vorfällen, Tests, Drittparteien und Informationsaustausch.",
+    "fr": "Calendrier opérationnel de douze semaines sur les cinq piliers DORA : risque TIC, notification d'incidents, tests, tiers et partage d'information.",
+    "nl": "Operationeel schema van twaalf weken over de vijf DORA-pijlers: ICT-risico, incidentmelding, testen, derden en informatie-uitwisseling.",
+    "es": "Calendario operativo de doce semanas sobre los cinco pilares de DORA: riesgo de TIC, notificación de incidentes, pruebas, terceros e intercambio de información.",
+    "it": "Calendario operativo di dodici settimane sui cinque pilastri DORA: rischio ICT, segnalazione degli incidenti, test, terze parti e scambio di informazioni.",
+    "pl": "12-tygodniowy harmonogram operacyjny obejmujący 5 filarów DORA: ryzyko ICT, zgłaszanie incydentów, testowanie, TPRM oraz wymianę informacji.",
+    "sv": "Operativt 12-veckorsschema över de 5 DORA-pelarna: ICT Risk, Incident Reporting, Testing, TPRM och Information Sharing."
+  },
+  "Draft and formalize the core DORA ICT security strategy, risk tolerance limits, and operational governance rules.": {
+    "de": "Entwerfen und legen Sie die IKT-Sicherheitsstrategie, die Risikotoleranz und die Regeln der operativen Leitung nach DORA fest.",
+    "fr": "Rédigez et formalisez la stratégie de sécurité TIC, les limites de tolérance au risque et les règles de gouvernance opérationnelle au titre de DORA.",
+    "nl": "Stel de ICT-beveiligingsstrategie, de risicotolerantie en de regels voor operationeel bestuur onder DORA op.",
+    "es": "Redacte y formalice la estrategia de seguridad de las TIC, los límites de tolerancia al riesgo y las reglas de gobierno operativo conforme a DORA.",
+    "it": "Rediga e formalizzi la strategia di sicurezza ICT, i limiti di tolleranza al rischio e le regole di governo operativo ai sensi di DORA.",
+    "pl": "Proszę opracować i sformalizować podstawową strategię bezpieczeństwa ICT według DORA, limity tolerancji ryzyka oraz zasady nadzoru operacyjnego.",
+    "sv": "Ta fram och formalisera den centrala DORA ICT-säkerhetsstrategin, gränserna för risktolerans och de operativa styrningsreglerna."
+  },
+  "Policies and procedures to assess the effectiveness of cybersecurity risk-management measures.": {
+    "de": "Konzepte und Verfahren zur Bewertung der Wirksamkeit von Risikomanagementmaßnahmen im Bereich der Sicherheit in der Informationstechnik.",
+    "fr": "Politiques et procédures pour évaluer l'efficacité des mesures de gestion des risques en matière de cybersécurité.",
+    "nl": "Beleid en procedures om de effectiviteit van maatregelen voor het beheersen van cyberbeveiligingsrisico's te beoordelen.",
+    "es": "Normas y procedimientos para valorar la eficacia de las medidas de gestión del riesgo de ciberseguridad.",
+    "it": "Regole e procedure per valutare l'efficacia delle misure di gestione del rischio di cybersicurezza.",
+    "pl": "Polityki i procedury służące ocenie skuteczności środków zarządzania ryzykiem cyberbezpieczeństwa.",
+    "sv": "Policyer och rutiner för att bedöma effektiviteten i åtgärderna för hantering av cybersäkerhetsrisker."
+  },
+  "Policies and procedures to assess the effectiveness of cybersecurity risk-management measures": {
+    "de": "Konzepte und Verfahren zur Bewertung der Wirksamkeit von Risikomanagementmaßnahmen im Bereich der Sicherheit in der Informationstechnik",
+    "fr": "Politiques et procédures pour évaluer l'efficacité des mesures de gestion des risques en matière de cybersécurité",
+    "nl": "Beleid en procedures om de effectiviteit van maatregelen voor het beheersen van cyberbeveiligingsrisico's te beoordelen",
+    "es": "Normas y procedimientos para valorar la eficacia de las medidas de gestión del riesgo de ciberseguridad",
+    "it": "Regole e procedure per valutare l'efficacia delle misure di gestione del rischio di cybersicurezza",
+    "pl": "Polityki i procedury służące ocenie skuteczności środków zarządzania ryzykiem cyberbezpieczeństwa",
+    "sv": "Policyer och rutiner för att bedöma effektiviteten i åtgärderna för hantering av cybersäkerhetsrisker"
+  },
+  "Basic cyber hygiene practices and cybersecurity training across the organization.": {
+    "de": "Grundlegende Schulungen und Sensibilisierungsmaßnahmen im Bereich der Sicherheit in der Informationstechnik in der gesamten Einrichtung.",
+    "fr": "Les pratiques de base en matière de cyberhygiène et la formation à la cybersécurité dans toute l'organisation.",
+    "nl": "Basispraktijken op het gebied van cyberhygiëne en opleiding op het gebied van cyberbeveiliging in de hele organisatie.",
+    "es": "Prácticas básicas de higiene cibernética y formación en ciberseguridad en toda la organización.",
+    "it": "Pratiche di base di igiene informatica e formazione sulla cybersicurezza in tutta l'organizzazione.",
+    "pl": "Podstawowe praktyki higieny cybernetycznej oraz szkolenia z cyberbezpieczeństwa w całej organizacji.",
+    "sv": "Grundläggande praxis för cyberhygien och cybersäkerhetsutbildning i hela organisationen."
+  },
+  "Policies and procedures regarding the use of cryptography and, where appropriate, encryption.": {
+    "de": "Konzepte und Prozesse für den Einsatz von kryptographischen Verfahren.",
+    "fr": "Politiques et procédures relatives à l'utilisation de la cryptographie et, le cas échéant, du chiffrement.",
+    "nl": "Beleid en procedures inzake het gebruik van cryptografie en, in voorkomend geval, encryptie.",
+    "es": "Normas y procedimientos sobre el uso de la criptografía y, cuando proceda, del cifrado.",
+    "it": "Regole e procedure sull'uso della crittografia e, ove opportuno, della cifratura.",
+    "pl": "Polityki i procedury dotyczące stosowania kryptografii oraz, w stosownych przypadkach, szyfrowania.",
+    "sv": "Policyer och rutiner för användning av kryptografi och, där det är lämpligt, kryptering."
+  },
+  "Policies and procedures regarding the use of cryptography and, where appropriate, encryption": {
+    "de": "Konzepte und Prozesse für den Einsatz von kryptographischen Verfahren",
+    "fr": "Politiques et procédures relatives à l'utilisation de la cryptographie et, le cas échéant, du chiffrement",
+    "nl": "Beleid en procedures inzake het gebruik van cryptografie en, in voorkomend geval, encryptie",
+    "es": "Normas y procedimientos sobre el uso de la criptografía y, cuando proceda, del cifrado",
+    "it": "Regole e procedure sull'uso della crittografia e, ove opportuno, della cifratura",
+    "pl": "Polityki i procedury dotyczące stosowania kryptografii oraz, w stosownych przypadkach, szyfrowania",
+    "sv": "Policyer och rutiner för användning av kryptografi och, där det är lämpligt, kryptering"
+  },
+  "The use of multi-factor authentication or continuous authentication solutions, secured voice, video and text communications.": {
+    "de": "Verwendung von Lösungen zur Multi-Faktor-Authentifizierung oder kontinuierlichen Authentifizierung sowie gesicherte Sprach-, Video- und Textkommunikation.",
+    "fr": "Utilisation de solutions d'authentification à plusieurs facteurs ou d'authentification continue et de communications vocales, vidéo et textuelles sécurisées.",
+    "nl": "Het gebruik van multifactor-authenticatie- of continue-authenticatieoplossingen en beveiligde spraak-, video- en tekstcommunicatie.",
+    "es": "Uso de autenticación multifactor o continua y de comunicaciones seguras de voz, vídeo y texto.",
+    "it": "Uso dell'autenticazione a più fattori o continua e di comunicazioni sicure vocali, video e testuali.",
+    "pl": "Stosowanie uwierzytelniania wieloskładnikowego lub rozwiązań uwierzytelniania ciągłego oraz zabezpieczonej komunikacji głosowej, wideo i tekstowej.",
+    "sv": "Användning av flerfaktorsautentisering eller lösningar för kontinuerlig autentisering samt skyddad röst-, video- och textkommunikation."
+  },
+  "Ensuring the continuity of services and crisis management in the event of major disruptions.": {
+    "de": "Sicherstellung der Dienstkontinuität und Krisenleitung bei schweren Störungen.",
+    "fr": "Assurer la continuité des services et la gestion de crise en cas de perturbations majeures.",
+    "nl": "De continuïteit van diensten en crisisbeheer bij grote verstoringen waarborgen.",
+    "es": "Asegurar la continuidad de los servicios y la gestión de crisis ante interrupciones graves.",
+    "it": "Assicurare la continuità dei servizi e la gestione delle crisi in caso di gravi interruzioni.",
+    "pl": "Zapewnienie ciągłości usług oraz zarządzania kryzysowego w przypadku poważnych zakłóceń.",
+    "sv": "Säkerställande av tjänsternas kontinuitet och krishantering vid större störningar."
+  },
+  "Assessing the effectiveness of cybersecurity risk-management measures.": {
+    "de": "Bewertung der Wirksamkeit der Maßnahmen zum Umgang mit Cybersicherheitsrisiken.",
+    "fr": "Appréciation de l'efficacité des mesures de gestion des risques de cybersécurité.",
+    "nl": "Beoordeling van de doeltreffendheid van maatregelen voor cyberrisicobeheer.",
+    "es": "Valoración de la eficacia de las medidas de gestión del riesgo de ciberseguridad.",
+    "it": "Valutazione dell'efficacia delle misure di gestione del rischio di cybersicurezza.",
+    "pl": "Ocena skuteczności środków zarządzania ryzykiem cyberbezpieczeństwa.",
+    "sv": "Bedömning av effektiviteten i åtgärderna för hantering av cybersäkerhetsrisker."
+  },
+  "Media Protection": {
+    "de": "Medienschutz",
+    "fr": "Protection des supports",
+    "nl": "Mediabescherming",
+    "es": "Protección de soportes",
+    "it": "Protezione dei supporti",
+    "pl": "Ochrona nośników",
+    "sv": "Medieskydd"
+  },
+  "Incident Response": {
+    "de": "Vorfallreaktion",
+    "fr": "Réponse aux incidents",
+    "nl": "Incidentrespons",
+    "es": "Respuesta a incidentes",
+    "it": "Risposta agli incidenti",
+    "pl": "Reagowanie na incydenty",
+    "sv": "Incidenthantering"
+  },
+  "Personnel Security": {
+    "de": "Personalsicherheit",
+    "fr": "Sécurité du personnel",
+    "nl": "Personeelsbeveiliging",
+    "es": "Seguridad del personal",
+    "it": "Sicurezza del personale",
+    "pl": "Bezpieczeństwo personelu",
+    "sv": "Personalsäkerhet"
+  },
+  "Physical Protection": {
+    "de": "Physischer Schutz",
+    "fr": "Protection physique",
+    "nl": "Fysieke bescherming",
+    "es": "Protección física",
+    "it": "Protezione fisica",
+    "pl": "Ochrona fizyczna",
+    "sv": "Fysiskt skydd"
+  },
+  "Security Assessment": {
+    "de": "Sicherheitsbewertung",
+    "fr": "Évaluation de sécurité",
+    "nl": "Beveiligingsbeoordeling",
+    "es": "Evaluación de seguridad",
+    "it": "Valutazione della sicurezza",
+    "pl": "Ocena bezpieczeństwa",
+    "sv": "Säkerhetsbedömning"
+  },
+  "Configuration Management": {
+    "de": "Konfigurationsmanagement",
+    "fr": "Gestion de la configuration",
+    "nl": "Configuratiebeheer",
+    "es": "Gestión de la configuración",
+    "it": "Gestione della configurazione",
+    "pl": "Zarządzanie konfiguracją",
+    "sv": "Konfigurationshantering"
+  },
+  "Audit & Accountability": {
+    "de": "Protokollierung und Nachvollziehbarkeit",
+    "fr": "Journalisation et responsabilisation",
+    "nl": "Logging en verantwoording",
+    "es": "Registro y responsabilidad",
+    "it": "Registrazione e responsabilità",
+    "pl": "Audyt i rozliczalność",
+    "sv": "Revision och ansvarsskyldighet"
+  },
+  "Identification & Authentication": {
+    "de": "Identifizierung und Authentifizierung",
+    "fr": "Identification et authentification",
+    "nl": "Identificatie en authenticatie",
+    "es": "Identificación y autenticación",
+    "it": "Identificazione e autenticazione",
+    "pl": "Identyfikacja i uwierzytelnianie",
+    "sv": "Identifiering och autentisering"
+  },
+  "Risk Management Framework": {
+    "de": "Rahmen für das Risikomanagement",
+    "fr": "Cadre de gestion des risques",
+    "nl": "Raamwerk voor risicobeheer",
+    "es": "Marco de gestión de riesgos",
+    "it": "Quadro di gestione del rischio",
+    "pl": "Ramy zarządzania ryzykiem",
+    "sv": "Ramverk för riskhantering"
+  },
+  "Protect the confidentiality of CUI on mobile devices.": {
+    "de": "Schützen Sie die Vertraulichkeit von CUI auf mobilen Geräten.",
+    "fr": "Protégez la confidentialité des CUI sur les appareils mobiles.",
+    "nl": "Bescherm de vertrouwelijkheid van CUI op mobiele apparaten.",
+    "es": "Proteja la confidencialidad de la CUI en dispositivos móviles.",
+    "it": "Protegga la riservatezza delle CUI sui dispositivi mobili.",
+    "pl": "Proszę chronić poufność CUI na urządzeniach mobilnych.",
+    "sv": "Skydda konfidentialiteten för CUI på mobila enheter."
+  },
+  "Protect the confidentiality of CUI at rest on end-user devices.": {
+    "de": "Schützen Sie die Vertraulichkeit ruhender CUI auf Endgeräten.",
+    "fr": "Protégez la confidentialité des CUI au repos sur les postes utilisateurs.",
+    "nl": "Bescherm de vertrouwelijkheid van opgeslagen CUI op eindapparaten.",
+    "es": "Proteja la confidencialidad de la CUI en reposo en los dispositivos de usuario.",
+    "it": "Protegga la riservatezza delle CUI a riposo sui dispositivi degli utenti.",
+    "pl": "Proszę chronić poufność CUI w stanie spoczynku na urządzeniach użytkowników końcowych.",
+    "sv": "Skydda konfidentialiteten för CUI i vila på slutanvändarenheter."
+  },
+  "Protect the confidentiality of CUI at output devices (printers, copiers, fax).": {
+    "de": "Schützen Sie die Vertraulichkeit von CUI an Ausgabegeräten (Drucker, Kopierer, Fax).",
+    "fr": "Protégez la confidentialité des CUI sur les dispositifs de sortie (imprimantes, copieurs, télécopieurs).",
+    "nl": "Bescherm de vertrouwelijkheid van CUI op uitvoerapparaten (printers, kopieerapparaten, fax).",
+    "es": "Proteja la confidencialidad de la CUI en los dispositivos de salida (impresoras, copiadoras, fax).",
+    "it": "Protegga la riservatezza delle CUI sui dispositivi di output (stampanti, fotocopiatrici, fax).",
+    "pl": "Proszę chronić poufność CUI na urządzeniach wyjściowych (drukarki, kopiarki, faks).",
+    "sv": "Skydda konfidentialiteten för CUI vid utmatningsenheter (skrivare, kopiatorer, fax)."
+  },
+  "Encrypt the confidentiality of CUI transmitted over open public networks.": {
+    "de": "Verschlüsseln Sie CUI, die über offene öffentliche Netze übertragen werden.",
+    "fr": "Chiffrez les CUI transmises sur des réseaux publics ouverts.",
+    "nl": "Versleutel CUI die over openbare netwerken wordt verzonden.",
+    "es": "Cifre la CUI transmitida por redes públicas abiertas.",
+    "it": "Cifri le CUI trasmesse su reti pubbliche aperte.",
+    "pl": "Proszę szyfrować CUI przesyłane przez otwarte sieci publiczne.",
+    "sv": "Kryptera för att skydda konfidentialiteten för CUI som överförs över öppna publika nät."
+  },
+  "Control the flow of CUI in accordance with approved authorizations.": {
+    "de": "Steuern Sie den Fluss von CUI gemäß den genehmigten Berechtigungen.",
+    "fr": "Contrôlez le flux des CUI conformément aux autorisations approuvées.",
+    "nl": "Stuur de stroom van CUI volgens de goedgekeurde machtigingen.",
+    "es": "Controle el flujo de CUI conforme a las autorizaciones aprobadas.",
+    "it": "Controlli il flusso delle CUI secondo le autorizzazioni approvate.",
+    "pl": "Proszę kontrolować przepływ CUI zgodnie z zatwierdzonymi autoryzacjami.",
+    "sv": "Styr flödet av CUI i enlighet med godkända auktorisationer."
+  },
+  "Employ cryptographic mechanisms to protect the confidentiality of CUI during remote access.": {
+    "de": "Setzen Sie kryptografische Verfahren ein, um die Vertraulichkeit von CUI beim Fernzugriff zu schützen.",
+    "fr": "Employez des mécanismes cryptographiques pour protéger la confidentialité des CUI lors de l'accès distant.",
+    "nl": "Gebruik cryptografische mechanismen om de vertrouwelijkheid van CUI bij toegang op afstand te beschermen.",
+    "es": "Emplee mecanismos criptográficos para proteger la confidencialidad de la CUI en el acceso remoto.",
+    "it": "Impieghi meccanismi crittografici per proteggere la riservatezza delle CUI nell'accesso remoto.",
+    "pl": "Proszę stosować mechanizmy kryptograficzne w celu ochrony poufności CUI podczas dostępu zdalnego.",
+    "sv": "Använd kryptografiska mekanismer för att skydda konfidentialiteten för CUI vid fjärråtkomst."
+  },
+  "Apply cryptographic key management per policy to protect the confidentiality of CUI at rest.": {
+    "de": "Wenden Sie die Schlüsselverwaltung gemäß der Richtlinie an, um ruhende CUI zu schützen.",
+    "fr": "Appliquez la gestion des clés prévue par la politique pour protéger les CUI au repos.",
+    "nl": "Pas sleutelbeheer toe volgens het beleid om opgeslagen CUI te beschermen.",
+    "es": "Aplique la gestión de claves prevista en la política para proteger la CUI en reposo.",
+    "it": "Applichi la gestione delle chiavi prevista dalla politica per proteggere le CUI a riposo.",
+    "pl": "Proszę stosować zarządzanie kluczami kryptograficznymi zgodnie z polityką, aby chronić poufność CUI w stanie spoczynku.",
+    "sv": "Tillämpa kryptografisk nyckelhantering enligt policy för att skydda konfidentialiteten för CUI i vila."
+  },
+  "Implement cryptographic mechanisms to protect the confidentiality of CUI stored on digital media during transport.": {
+    "de": "Schützen Sie auf digitalen Medien gespeicherte CUI während des Transports durch kryptografische Verfahren.",
+    "fr": "Protégez par des mécanismes cryptographiques les CUI stockées sur des supports numériques pendant le transport.",
+    "nl": "Bescherm CUI op digitale media tijdens transport met cryptografische mechanismen.",
+    "es": "Proteja con mecanismos criptográficos la CUI almacenada en soportes digitales durante el transporte.",
+    "it": "Protegga con meccanismi crittografici le CUI memorizzate su supporti digitali durante il trasporto.",
+    "pl": "Proszę wdrożyć mechanizmy kryptograficzne w celu ochrony poufności CUI na nośnikach cyfrowych podczas transportu.",
+    "sv": "Implementera kryptografiska mekanismer för att skydda konfidentialiteten för CUI som lagras på digitala medier under transport."
+  },
+  "Implement cryptographic mechanisms to detect and protect the integrity of CUI in transit.": {
+    "de": "Erkennen und schützen Sie die Integrität übertragener CUI mit kryptografischen Verfahren.",
+    "fr": "Détectez et protégez l'intégrité des CUI en transit au moyen de mécanismes cryptographiques.",
+    "nl": "Detecteer en bescherm de integriteit van CUI onderweg met cryptografische mechanismen.",
+    "es": "Detecte y proteja la integridad de la CUI en tránsito con mecanismos criptográficos.",
+    "it": "Rilevi e protegga l'integrità delle CUI in transito con meccanismi crittografici.",
+    "pl": "Proszę wdrożyć mechanizmy kryptograficzne służące do wykrywania naruszeń integralności CUI w trakcie przesyłania oraz do jej ochrony.",
+    "sv": "Implementera kryptografiska mekanismer för att upptäcka och skydda riktigheten hos CUI under överföring."
+  },
+  "Unauthorized users/processes/devices cannot access the system": {
+    "de": "Nicht berechtigte Personen, Prozesse und Geräte erhalten keinen Zugang zum System",
+    "fr": "Les personnes, processus et appareils non autorisés ne peuvent pas accéder au système",
+    "nl": "Onbevoegde personen, processen en apparaten krijgen geen toegang tot het systeem",
+    "es": "Las personas, procesos y dispositivos no autorizados no pueden acceder al sistema",
+    "it": "Persone, processi e dispositivi non autorizzati non possono accedere al sistema",
+    "pl": "Nieupoważnieni użytkownicy, procesy i urządzenia nie mogą uzyskać dostępu do systemu",
+    "sv": "Obehöriga användare/processer/enheter kan inte komma åt systemet"
+  },
+  "Mark media containing CUI with the applicable security markings.": {
+    "de": "Kennzeichnen Sie Medien mit CUI mit den vorgesehenen Sicherheitsmarkierungen.",
+    "fr": "Marquez les supports contenant des CUI avec les marquages de sécurité applicables.",
+    "nl": "Markeer media met CUI met de voorgeschreven beveiligingsmarkeringen.",
+    "es": "Marque los soportes que contengan CUI con las marcas de seguridad aplicables.",
+    "it": "Contrassegni i supporti che contengono CUI con le marcature di sicurezza previste.",
+    "pl": "Proszę oznaczać nośniki zawierające CUI właściwymi oznaczeniami bezpieczeństwa.",
+    "sv": "Märk medier som innehåller CUI med tillämpliga säkerhetsmarkeringar."
+  },
+  "Control and manage the connection and use of public-facing systems.": {
+    "de": "Steuern und verwalten Sie den Anschluss und die Nutzung öffentlich erreichbarer Systeme.",
+    "fr": "Contrôlez et gérez la connexion et l'usage des systèmes exposés au public.",
+    "nl": "Beheer en stuur de aansluiting en het gebruik van openbaar bereikbare systemen.",
+    "es": "Controle y gestione la conexión y el uso de los sistemas expuestos al público.",
+    "it": "Controlli e gestisca il collegamento e l'uso dei sistemi esposti al pubblico.",
+    "pl": "Proszę kontrolować połączenia i użytkowanie systemów dostępnych publicznie oraz nimi zarządzać.",
+    "sv": "Styr och hantera anslutning och användning av utåtriktade system."
+  },
+  "Protect and monitor the physical facility and support infrastructure.": {
+    "de": "Schützen und überwachen Sie die Anlage und die unterstützende Infrastruktur.",
+    "fr": "Protégez et surveillez le site physique et l'infrastructure de soutien.",
+    "nl": "Bescherm en bewaak de fysieke locatie en de ondersteunende infrastructuur.",
+    "es": "Proteja y vigile la instalación física y la infraestructura de apoyo.",
+    "it": "Protegga e sorvegli la sede fisica e l'infrastruttura di supporto.",
+    "pl": "Proszę chronić obiekt fizyczny i infrastrukturę wspierającą oraz je monitorować.",
+    "sv": "Skydda och övervaka den fysiska anläggningen och den stödjande infrastrukturen."
+  },
+  "Control the use of removable media on system components.": {
+    "de": "Steuern Sie die Nutzung wechselbarer Medien an Systemkomponenten.",
+    "fr": "Contrôlez l'usage des supports amovibles sur les composants du système.",
+    "nl": "Beheer het gebruik van verwisselbare media op systeemcomponenten.",
+    "es": "Controle el uso de soportes extraíbles en los componentes del sistema.",
+    "it": "Controlli l'uso di supporti rimovibili sui componenti del sistema.",
+    "pl": "Proszę kontrolować używanie nośników wymiennych na komponentach systemu.",
+    "sv": "Styr användningen av flyttbara medier på systemkomponenter."
+  },
+  "Authorize the processing of CUI on portable storage devices before permitting use.": {
+    "de": "Genehmigen Sie die Verarbeitung von CUI auf tragbaren Speichern, bevor die Nutzung erlaubt wird.",
+    "fr": "Autorisez le traitement des CUI sur des supports portables avant d'en permettre l'usage.",
+    "nl": "Machtig de verwerking van CUI op draagbare opslag voordat gebruik wordt toegestaan.",
+    "es": "Autorice el tratamiento de CUI en almacenamientos portátiles antes de permitir su uso.",
+    "it": "Autorizzi il trattamento delle CUI su memorie portatili prima di consentirne l'uso.",
+    "pl": "Proszę autoryzować przetwarzanie CUI na przenośnych urządzeniach pamięci masowej przed zezwoleniem na ich użycie.",
+    "sv": "Godkänn behandling av CUI på bärbara lagringsenheter innan användning tillåts."
+  },
+  "Determine the boundaries of your Information Security Management System.": {
+    "de": "Legen Sie die Grenzen Ihres Managementsystems für Informationssicherheit fest.",
+    "fr": "Définissez les limites de votre système de management de la sécurité de l'information.",
+    "nl": "Bepaal de grenzen van uw managementsysteem voor informatiebeveiliging.",
+    "es": "Defina los límites de su sistema de gestión de la seguridad de la información.",
+    "it": "Definisca i confini del Suo sistema di gestione della sicurezza delle informazioni.",
+    "pl": "Proszę określić granice systemu zarządzania bezpieczeństwem informacji.",
+    "sv": "Fastställ gränserna för ditt ledningssystem för informationssäkerhet."
+  },
+  "Which business units, subsidiaries, or departments are included in the ISMS?": {
+    "de": "Welche Geschäftsbereiche, Tochtergesellschaften oder Abteilungen gehören zum ISMS?",
+    "fr": "Quelles unités, filiales ou départements sont inclus dans le SMSI ?",
+    "nl": "Welke bedrijfsonderdelen, dochterondernemingen of afdelingen vallen onder het ISMS?",
+    "es": "¿Qué unidades, filiales o departamentos se incluyen en el SGSI?",
+    "it": "Quali unità, società controllate o reparti sono inclusi nel SGSI?",
+    "pl": "Które jednostki biznesowe, spółki zależne lub działy są objęte ISMS?",
+    "sv": "Vilka affärsenheter, dotterbolag eller avdelningar ingår i ISMS?"
+  },
+  "Key IT assets, cloud services, and networks within the ISMS boundary.": {
+    "de": "Wesentliche IT-Assets, Cloud-Dienste und Netze innerhalb der ISMS-Grenze.",
+    "fr": "Actifs informatiques, services cloud et réseaux essentiels dans le périmètre du SMSI.",
+    "nl": "Belangrijke IT-activa, clouddiensten en netwerken binnen de ISMS-grens.",
+    "es": "Activos de TI, servicios en la nube y redes esenciales dentro del límite del SGSI.",
+    "it": "Asset IT, servizi cloud e reti essenziali entro il confine del SGSI.",
+    "pl": "Kluczowe aktywa IT, usługi chmurowe i sieci w granicach ISMS.",
+    "sv": "Centrala IT-tillgångar, molntjänster och nätverk inom ISMS-gränsen."
+  },
+  "Prepare for the European Union's updated directive to achieve a high common level of cybersecurity across all member states.": {
+    "de": "Bereiten Sie sich auf die aktualisierte Richtlinie der Union vor, die ein hohes gemeinsames Cybersicherheitsniveau in den Mitgliedstaaten anstrebt.",
+    "fr": "Préparez-vous à la directive actualisée de l'Union, qui vise un niveau élevé commun de cybersécurité dans les États membres.",
+    "nl": "Bereid u voor op de bijgewerkte richtlijn van de Unie, die een hoog gemeenschappelijk niveau van cyberbeveiliging in de lidstaten nastreeft.",
+    "es": "Prepárese para la directiva actualizada de la Unión, que busca un nivel elevado común de ciberseguridad en los Estados miembros.",
+    "it": "Si prepari alla direttiva aggiornata dell'Unione, che mira a un livello comune elevato di cybersicurezza negli Stati membri.",
+    "pl": "Proszę przygotować się na zaktualizowaną dyrektywę Unii Europejskiej, która ma zapewnić wysoki wspólny poziom cyberbezpieczeństwa we wszystkich państwach członkowskich.",
+    "sv": "Förbered dig för Europeiska unionens uppdaterade direktiv om att uppnå en hög gemensam cybersäkerhetsnivå i alla medlemsstater."
+  },
+  "The official path to Department of Defense (DoD) certification for the Defense Industrial Base (DIB).": {
+    "de": "Der vorgesehene Weg zur Zertifizierung durch das Verteidigungsministerium für die industrielle Basis der Verteidigung.",
+    "fr": "Le parcours prévu vers la certification du ministère de la Défense pour la base industrielle de défense.",
+    "nl": "Het voorziene pad naar certificering door het ministerie van Defensie voor de defensie-industrie.",
+    "es": "La vía prevista hacia la certificación del Departamento de Defensa para la base industrial de defensa.",
+    "it": "Il percorso previsto verso la certificazione del Dipartimento della Difesa per la base industriale della difesa.",
+    "pl": "Oficjalna ścieżka do certyfikacji Department of Defense (DoD) dla Defense Industrial Base (DIB).",
+    "sv": "Den officiella vägen till certifiering hos Department of Defense (DoD) för Defense Industrial Base (DIB)."
+  },
+  "Manage your organization's data from first discovery to secure disposal.": {
+    "de": "Führen Sie die Daten Ihrer Organisation von der ersten Erfassung bis zur sicheren Löschung.",
+    "fr": "Gérez les données de votre organisation, de la première découverte jusqu'à l'effacement sécurisé.",
+    "nl": "Beheer de gegevens van uw organisatie van de eerste ontdekking tot veilige vernietiging.",
+    "es": "Gestione los datos de su organización desde el primer hallazgo hasta la eliminación segura.",
+    "it": "Gestisca i dati della Sua organizzazione dalla prima individuazione fino alla cancellazione sicura.",
+    "pl": "Proszę zarządzać danymi organizacji od pierwszego wykrycia do bezpiecznego zniszczenia.",
+    "sv": "Hantera din organisations data från första upptäckten till säker destruktion."
+  },
+  "Achieve the American Institute of Certified Public Accountants (AICPA) Trust Services Criteria for security, availability, and confidentiality.": {
+    "de": "Erreichen Sie die Vertrauenskriterien des AICPA für Sicherheit, Verfügbarkeit und Vertraulichkeit.",
+    "fr": "Atteignez les critères de services de confiance de l'AICPA pour la sécurité, la disponibilité et la confidentialité.",
+    "nl": "Behaal de vertrouwenscriteria van het AICPA voor beveiliging, beschikbaarheid en vertrouwelijkheid.",
+    "es": "Alcance los criterios de servicios de confianza del AICPA para seguridad, disponibilidad y confidencialidad.",
+    "it": "Raggiunga i criteri dei servizi fiduciari dell'AICPA per sicurezza, disponibilità e riservatezza.",
+    "pl": "Proszę osiągnąć Trust Services Criteria opracowane przez American Institute of Certified Public Accountants (AICPA) w zakresie bezpieczeństwa, dostępności i poufności.",
+    "sv": "Uppnå American Institute of Certified Public Accountants (AICPA) Trust Services Criteria för säkerhet, tillgänglighet och konfidentialitet."
+  },
+  "Automate your vendor risk assessments to secure your digital supply chain from start to finish.": {
+    "de": "Automatisieren Sie die Lieferantenbewertung, um die digitale Lieferkette durchgängig abzusichern.",
+    "fr": "Automatisez l'évaluation des fournisseurs pour sécuriser la chaîne numérique d'un bout à l'autre.",
+    "nl": "Automatiseer de leveranciersbeoordeling om de digitale keten van begin tot eind te beveiligen.",
+    "es": "Automatice la evaluación de proveedores para proteger la cadena digital de principio a fin.",
+    "it": "Automatizzi la valutazione dei fornitori per proteggere la catena digitale dall'inizio alla fine.",
+    "pl": "Proszę zautomatyzować oceny ryzyka dostawców, aby zabezpieczyć cyfrowy łańcuch dostaw od początku do końca.",
+    "sv": "Automatisera dina leverantörsriskbedömningar för att säkra din digitala leveranskedja från början till slut."
+  },
+  "A structured, 7-step process created by the National Institute of Standards and Technology (NIST) to manage security and privacy risk for federal information systems.": {
+    "de": "Ein strukturiertes Verfahren in sieben Schritten, das NIST für den Umgang mit Sicherheits- und Datenschutzrisiken föderaler Systeme beschreibt.",
+    "fr": "Une démarche structurée en sept étapes, élaborée par le NIST pour gérer les risques de sécurité et de confidentialité des systèmes fédéraux.",
+    "nl": "Een gestructureerd proces in zeven stappen, opgesteld door NIST voor beveiligings- en privacyrisico's van federale systemen.",
+    "es": "Un proceso estructurado de siete pasos, elaborado por el NIST para gestionar el riesgo de seguridad y privacidad de los sistemas federales.",
+    "it": "Un processo strutturato in sette passi, predisposto dal NIST per gestire il rischio di sicurezza e riservatezza dei sistemi federali.",
+    "pl": "Ustrukturyzowany, 7-etapowy proces opracowany przez National Institute of Standards and Technology (NIST) w celu zarządzania ryzykiem bezpieczeństwa i prywatności federalnych systemów informacyjnych.",
+    "sv": "En strukturerad process i 7 steg, framtagen av National Institute of Standards and Technology (NIST), för att hantera säkerhets- och integritetsrisk för federala informationssystem."
+  },
+  "Flooding network resources to disrupt the availability of essential services.": {
+    "de": "Überlastung von Netzressourcen, um die Verfügbarkeit wesentlicher Dienste zu stören.",
+    "fr": "Saturation des ressources réseau afin de perturber la disponibilité des services essentiels.",
+    "nl": "Overbelasting van netwerkbronnen om de beschikbaarheid van essentiële diensten te verstoren.",
+    "es": "Saturación de recursos de red para alterar la disponibilidad de servicios esenciales.",
+    "it": "Saturazione delle risorse di rete per disturbare la disponibilità dei servizi essenziali.",
+    "pl": "Przeciążanie zasobów sieciowych w celu zakłócenia dostępności usług kluczowych.",
+    "sv": "Översvämning av nätverksresurser för att störa tillgängligheten för väsentliga tjänster."
+  },
+  "Attacks targeting third-party software, hardware, or service providers to reach the final target.": {
+    "de": "Angriffe über Software, Hardware oder Dienstleister Dritter, um das eigentliche Ziel zu erreichen.",
+    "fr": "Attaques visant des logiciels, du matériel ou des prestataires tiers pour atteindre la cible finale.",
+    "nl": "Aanvallen via software, hardware of dienstverleners van derden om het eigenlijke doel te bereiken.",
+    "es": "Ataques dirigidos a software, hardware o proveedores externos para alcanzar el objetivo final.",
+    "it": "Attacchi rivolti a software, hardware o fornitori terzi per raggiungere l'obiettivo finale.",
+    "pl": "Ataki wymierzone w oprogramowanie, sprzęt lub dostawców usług stron trzecich, aby osiągnąć cel końcowy.",
+    "sv": "Angrepp som riktas mot tredje parts programvara, maskinvara eller tjänsteleverantörer för att nå det slutliga målet."
+  },
+  "Establish the 'Why' - Define business goals, compliance drivers, and current security posture.": {
+    "de": "Legen Sie das Warum fest: Geschäftsziele, Compliance-Anlässe und die aktuelle Sicherheitslage.",
+    "fr": "Posez le pourquoi : objectifs métiers, motifs de conformité et situation de sécurité actuelle.",
+    "nl": "Bepaal het waarom: bedrijfsdoelen, aanleidingen voor compliance en de huidige beveiligingsstand.",
+    "es": "Defina el porqué: objetivos de negocio, motivos de cumplimiento y la situación de seguridad actual.",
+    "it": "Definisca il perché: obiettivi di business, motivi di conformità e la situazione di sicurezza attuale.",
+    "pl": "Proszę ustalić „dlaczego” — określić cele biznesowe, czynniki zgodności i aktualny stan bezpieczeństwa.",
+    "sv": "Fastställ 'varför' – definiera verksamhetsmål, drivkrafter för efterlevnad och nuvarande säkerhetsställning."
+  },
+  "Alert in the event of an audit logging process failure.": {
+    "de": "Melden Sie einen Ausfall des Protokollierungsvorgangs.",
+    "fr": "Signalez une défaillance du processus de journalisation d'audit.",
+    "nl": "Meld een storing in het auditlogproces.",
+    "es": "Avise de un fallo del proceso de registro de auditoría.",
+    "it": "Segnali un guasto del processo di registrazione di audit.",
+    "pl": "Proszę generować alert w przypadku awarii procesu rejestrowania dziennika audytu.",
+    "sv": "Larmera vid fel i revisionsloggningsprocessen."
+  },
+  "Analyze the security impact of changes prior to implementation.": {
+    "de": "Prüfen Sie die Sicherheitswirkung einer Änderung, bevor sie umgesetzt wird.",
+    "fr": "Évaluez l'effet sur la sécurité d'un changement avant sa mise en œuvre.",
+    "nl": "Beoordeel het beveiligingseffect van een wijziging voordat die wordt doorgevoerd.",
+    "es": "Evalúe el efecto de seguridad de un cambio antes de aplicarlo.",
+    "it": "Valuti l'effetto sulla sicurezza di una modifica prima di applicarla.",
+    "pl": "Proszę przeanalizować wpływ zmian na bezpieczeństwo przed ich wdrożeniem.",
+    "sv": "Analysera säkerhetspåverkan av ändringar före implementering."
+  },
+  "Attendance logs, comprehension quiz scores, and signed acknowledgments maintained for the mandatory 6-year statutory retention period.": {
+    "de": "Anwesenheitslisten, Testergebnisse und unterzeichnete Bestätigungen werden für die vorgeschriebene Aufbewahrung von sechs Jahren geführt.",
+    "fr": "Les feuilles de présence, les résultats des contrôles et les accusés signés sont conservés pendant la durée légale de six ans.",
+    "nl": "Presentielijsten, toetsresultaten en ondertekende bevestigingen worden bewaard gedurende de verplichte termijn van zes jaar.",
+    "es": "Las listas de asistencia, los resultados de las pruebas y los acuses firmados se conservan durante el plazo legal de seis años.",
+    "it": "I registri di presenza, i risultati delle verifiche e le conferme firmate sono conservati per il periodo legale di sei anni.",
+    "pl": "Dzienniki obecności, wyniki testów zrozumienia i podpisane potwierdzenia przechowywane przez obowiązkowy 6-letni ustawowy okres przechowywania.",
+    "sv": "Närvarologgar, resultat från förståelseprov och undertecknade bekräftelser som bevaras under den obligatoriska lagstadgade bevarandetiden på 6 år."
+  },
+  "Authenticate (or verify) the identities of those users, processes, or devices, as a prerequisite to allowing access.": {
+    "de": "Prüfen Sie die Identität von Personen, Prozessen und Geräten, bevor der Zugang gewährt wird.",
+    "fr": "Vérifiez l'identité des personnes, des processus et des appareils avant d'accorder l'accès.",
+    "nl": "Controleer de identiteit van personen, processen en apparaten voordat toegang wordt verleend.",
+    "es": "Compruebe la identidad de las personas, los procesos y los dispositivos antes de conceder el acceso.",
+    "it": "Verifichi l'identità di persone, processi e dispositivi prima di concedere l'accesso.",
+    "pl": "Proszę uwierzytelniać (lub weryfikować) tożsamość tych użytkowników, procesów lub urządzeń jako warunek wstępny udzielenia dostępu.",
+    "sv": "Autentisera (eller verifiera) identiteten hos dessa användare, processer eller enheter som en förutsättning för att tillåta åtkomst."
+  },
+  "Basic self-assessment model per DFARS 252.204-7019/7020 with per-practice DoD Assessment Methodology deductions. Closing the associated POA&M items raises this score.": {
+    "de": "Einfaches Selbstbewertungsmodell nach DFARS 252.204-7019/7020 mit Abzügen je Praxis nach der DoD-Bewertungsmethode. Das Schließen der zugehörigen POA&M-Punkte hebt diese Punktzahl.",
+    "fr": "Modèle d'auto-évaluation simple selon DFARS 252.204-7019/7020, avec déductions par pratique selon la méthode d'évaluation du DoD. Clôturer les points POA&M associés relève ce score.",
+    "nl": "Eenvoudig zelfbeoordelingsmodel volgens DFARS 252.204-7019/7020, met aftrek per praktijk volgens de DoD-beoordelingsmethode. Het sluiten van de bijbehorende POA&M-punten verhoogt deze score.",
+    "es": "Modelo sencillo de autoevaluación según DFARS 252.204-7019/7020, con deducciones por práctica según el método de evaluación del DoD. Cerrar los puntos POA&M asociados sube esta puntuación.",
+    "it": "Modello semplice di autovalutazione secondo DFARS 252.204-7019/7020, con deduzioni per pratica secondo il metodo di valutazione del DoD. Chiudere i punti POA&M collegati alza questo punteggio.",
+    "pl": "Podstawowy model samooceny według DFARS 252.204-7019/7020 z potrąceniami za poszczególne praktyki według DoD Assessment Methodology. Zamknięcie powiązanych pozycji POA&M podnosi ten wynik.",
+    "sv": "Grundläggande självskattningsmodell enligt DFARS 252.204-7019/7020 med avdrag per praktik enligt DoD Assessment Methodology. Att stänga de tillhörande POA&M-posterna höjer den här poängen."
+  },
+  "Basic self-assessment model per DFARS 252.204-7019/7020. Closing the associated POA&M items raises this score.": {
+    "de": "Einfaches Selbstbewertungsmodell nach DFARS 252.204-7019/7020. Das Schließen der zugehörigen POA&M-Punkte hebt diese Punktzahl.",
+    "fr": "Modèle d'auto-évaluation simple selon DFARS 252.204-7019/7020. Clôturer les points POA&M associés relève ce score.",
+    "nl": "Eenvoudig zelfbeoordelingsmodel volgens DFARS 252.204-7019/7020. Het sluiten van de bijbehorende POA&M-punten verhoogt deze score.",
+    "es": "Modelo sencillo de autoevaluación según DFARS 252.204-7019/7020. Cerrar los puntos POA&M asociados sube esta puntuación.",
+    "it": "Modello semplice di autovalutazione secondo DFARS 252.204-7019/7020. Chiudere i punti POA&M collegati alza questo punteggio.",
+    "pl": "Podstawowy model samooceny według DFARS 252.204-7019/7020. Zamknięcie powiązanych pozycji POA&M podnosi ten wynik.",
+    "sv": "Grundläggande självskattningsmodell enligt DFARS 252.204-7019/7020. Att stänga de tillhörande POA&M-posterna höjer den här poängen."
+  },
+  "Calculated score (-203 to +110) based on the DoD Assessment Methodology, submitted to the Supplier Performance Risk System.": {
+    "de": "Berechnete Punktzahl (−203 bis +110) nach der DoD-Bewertungsmethode, übermittelt an das Supplier Performance Risk System.",
+    "fr": "Score calculé (−203 à +110) selon la méthode d'évaluation du DoD, transmis au Supplier Performance Risk System.",
+    "nl": "Berekende score (−203 tot +110) volgens de DoD-beoordelingsmethode, ingediend bij het Supplier Performance Risk System.",
+    "es": "Puntuación calculada (−203 a +110) según el método de evaluación del DoD, enviada al Supplier Performance Risk System.",
+    "it": "Punteggio calcolato (−203 a +110) secondo il metodo di valutazione del DoD, trasmesso al Supplier Performance Risk System.",
+    "pl": "Wynik obliczony (od -203 do +110) na podstawie DoD Assessment Methodology, przekazywany do Supplier Performance Risk System.",
+    "sv": "Beräknad poäng (-203 till +110) baserad på DoD Assessment Methodology, inlämnad till Supplier Performance Risk System."
+  },
+  "Continuous risk mitigation roadmap detailing security measures implemented to reduce risks identified in the SRA to reasonable and appropriate levels.": {
+    "de": "Fortlaufender Plan der Maßnahmen, mit denen die in der SRA festgestellten Risiken auf ein angemessenes Maß gesenkt werden.",
+    "fr": "Plan continu des mesures qui ramènent les risques relevés dans la SRA à un niveau raisonnable et adapté.",
+    "nl": "Doorlopend plan van de maatregelen waarmee de in de SRA vastgestelde risico's tot een passend niveau worden teruggebracht.",
+    "es": "Plan continuo de las medidas que reducen los riesgos identificados en la SRA a un nivel razonable y adecuado.",
+    "it": "Piano continuo delle misure che riportano i rischi rilevati nella SRA a un livello ragionevole e adeguato.",
+    "pl": "Ciągła mapa drogowa ograniczania ryzyka opisująca środki bezpieczeństwa wdrożone w celu sprowadzenia ryzyk zidentyfikowanych w SRA do rozsądnego i odpowiedniego poziomu.",
+    "sv": "Löpande färdplan för riskreducering som beskriver de säkerhetsåtgärder som införts för att minska de risker som identifierats i SRA till rimliga och lämpliga nivåer."
+  },
+  "Create and retain system audit logs and records to the extent needed to enable the monitoring, analysis, investigation, and reporting of unlawful or unauthorized system activity.": {
+    "de": "Erfassen und bewahren Sie Systemprotokolle in dem Umfang, der Überwachung, Auswertung, Untersuchung und Meldung unzulässiger Aktivität erlaubt.",
+    "fr": "Collectez et conservez les journaux système dans la mesure utile au suivi, à l'analyse, à l'enquête et au signalement d'une activité illicite.",
+    "nl": "Leg vast en bewaar systeemlogboeken in de omvang die nodig is voor bewaking, analyse, onderzoek en melding van ongeoorloofde activiteit.",
+    "es": "Recoja y conserve los registros del sistema en la medida necesaria para vigilar, analizar, investigar y comunicar una actividad no autorizada.",
+    "it": "Raccoglie e conservi i registri di sistema nella misura utile a monitoraggio, analisi, indagine e segnalazione di attività non autorizzata.",
+    "pl": "Proszę tworzyć i przechowywać systemowe dzienniki audytu oraz zapisy w zakresie niezbędnym do monitorowania, analizy, badania i zgłaszania bezprawnej lub nieautoryzowanej aktywności w systemie.",
+    "sv": "Skapa och bevara systemets revisionsloggar och register i den omfattning som krävs för övervakning, analys, utredning och rapportering av olaglig eller obehörig systemaktivitet."
+  },
+  "Cybersecurity risks to the organization, assets, and individuals are identified and assessed.": {
+    "de": "Cybersicherheitsrisiken für die Organisation, die Assets und die Personen werden erkannt und bewertet.",
+    "fr": "Les risques de cybersécurité pour l'organisation, les actifs et les personnes sont identifiés et évalués.",
+    "nl": "Cyberbeveiligingsrisico's voor de organisatie, de activa en de personen worden herkend en beoordeeld.",
+    "es": "Los riesgos de ciberseguridad para la organización, los activos y las personas se identifican y se evalúan.",
+    "it": "I rischi di cybersicurezza per l'organizzazione, gli asset e le persone sono individuati e valutati.",
+    "pl": "Ryzyka cyberbezpieczeństwa dotyczące organizacji, aktywów i osób są identyfikowane i oceniane.",
+    "sv": "Cybersäkerhetsrisker för organisationen, tillgångarna och individerna identifieras och bedöms."
+  },
+  "Data is managed consistent with the organization's risk strategy to protect the confidentiality, integrity, and availability of information.": {
+    "de": "Daten werden entsprechend der Risikostrategie geführt, damit Vertraulichkeit, Integrität und Verfügbarkeit gewahrt bleiben.",
+    "fr": "Les données sont gérées selon la stratégie de risque, afin de préserver confidentialité, intégrité et disponibilité.",
+    "nl": "Gegevens worden beheerd volgens de risicostrategie, zodat vertrouwelijkheid, integriteit en beschikbaarheid behouden blijven.",
+    "es": "Los datos se gestionan conforme a la estrategia de riesgo, para preservar confidencialidad, integridad y disponibilidad.",
+    "it": "I dati sono gestiti secondo la strategia di rischio, così da preservare riservatezza, integrità e disponibilità.",
+    "pl": "Danymi zarządza się zgodnie ze strategią ryzyka organizacji, aby chronić poufność, integralność i dostępność informacji.",
+    "sv": "Data hanteras i enlighet med organisationens riskstrategi för att skydda informationens konfidentialitet, riktighet och tillgänglighet."
+  },
+  "Document system interconnections and the conditions governing authorized connections, and monitor accordingly.": {
+    "de": "Dokumentieren Sie Systemverbindungen und die Bedingungen zugelassener Verbindungen, und überwachen Sie sie.",
+    "fr": "Documentez les liaisons entre systèmes et les conditions des connexions autorisées, puis surveillez-les.",
+    "nl": "Documenteer systeemkoppelingen en de voorwaarden van toegestane verbindingen, en bewaak ze.",
+    "es": "Documente las conexiones entre sistemas y las condiciones de las conexiones autorizadas, y vigílelas.",
+    "it": "Documenti i collegamenti tra sistemi e le condizioni delle connessioni autorizzate, e li sorvegli.",
+    "pl": "Proszę dokumentować połączenia międzysystemowe i warunki rządzące autoryzowanymi połączeniami oraz odpowiednio je monitorować.",
+    "sv": "Dokumentera systemsammankopplingar och de villkor som styr auktoriserade anslutningar, och övervaka i enlighet med detta."
+  },
+  "Employ the principle of least functionality by configuring organizational systems to provide only essential capabilities.": {
+    "de": "Beschränken Sie Systeme auf die Funktionen, die für den Betrieb wirklich nötig sind.",
+    "fr": "Limitez les systèmes aux fonctions réellement nécessaires à l'exploitation.",
+    "nl": "Beperk systemen tot de functies die voor de bedrijfsvoering echt nodig zijn.",
+    "es": "Limite los sistemas a las funciones realmente necesarias para la operación.",
+    "it": "Limiti i sistemi alle funzioni realmente necessarie all'esercizio.",
+    "pl": "Proszę stosować zasadę najmniejszej funkcjonalności, konfigurując systemy organizacji tak, aby udostępniały wyłącznie niezbędne funkcje.",
+    "sv": "Tillämpa principen om minsta funktionalitet genom att konfigurera organisationens system så att de endast tillhandahåller nödvändiga funktioner."
+  },
+  "Employ the principle of least privilege, including for specific security functions and privileged accounts.": {
+    "de": "Gewähren Sie nur die Rechte, die für die Aufgabe nötig sind, auch bei Sicherheitsfunktionen und privilegierten Konten.",
+    "fr": "N'accordez que les droits nécessaires à la tâche, y compris pour les fonctions de sécurité et les comptes privilégiés.",
+    "nl": "Ken alleen de rechten toe die voor de taak nodig zijn, ook bij beveiligingsfuncties en bevoorrechte accounts.",
+    "es": "Conceda solo los derechos necesarios para la tarea, también en las funciones de seguridad y las cuentas privilegiadas.",
+    "it": "Conceda solo i diritti necessari al compito, anche per le funzioni di sicurezza e gli account privilegiati.",
+    "pl": "Proszę stosować zasadę najmniejszych uprawnień, także wobec określonych funkcji bezpieczeństwa i kont uprzywilejowanych.",
+    "sv": "Tillämpa principen om minsta behörighet, även för särskilda säkerhetsfunktioner och privilegierade konton."
+  },
+  "Ensure that the actions of individual system users can be uniquely traced to those users so they can be held accountable.": {
+    "de": "Sorgen Sie dafür, dass Handlungen einzelner Nutzer eindeutig diesen Personen zugeordnet werden können.",
+    "fr": "Faites en sorte que les actes de chaque utilisateur puissent lui être attribués sans ambiguïté.",
+    "nl": "Zorg dat handelingen van individuele gebruikers eenduidig aan die personen kunnen worden toegeschreven.",
+    "es": "Haga que las acciones de cada usuario puedan atribuirse sin ambigüedad a esa persona.",
+    "it": "Faccia in modo che le azioni di ciascun utente possano essere attribuite senza ambiguità a quella persona.",
+    "pl": "Proszę zapewnić możliwość jednoznacznego przypisania działań poszczególnych użytkowników systemu do tych użytkowników, tak aby ponosili odpowiedzialność.",
+    "sv": "Säkerställ att enskilda systemanvändares åtgärder kan spåras unikt till dessa användare, så att de kan ställas till svars."
+  },
+  "Executive tone-at-the-top mandate outlining organizational security expectations, role definitions, and mandatory annual review cadence.": {
+    "de": "Vorgabe der Leitung zu den Sicherheitserwartungen, den Rollen und der jährlichen Überprüfung.",
+    "fr": "Consigne de la direction sur les attentes de sécurité, les rôles et la revue annuelle.",
+    "nl": "Opdracht van de leiding over de beveiligingsverwachtingen, de rollen en de jaarlijkse beoordeling.",
+    "es": "Directriz de la dirección sobre las expectativas de seguridad, los roles y la revisión anual.",
+    "it": "Indirizzo della direzione sulle attese di sicurezza, i ruoli e la revisione annuale.",
+    "pl": "Mandat kierownictwa najwyższego szczebla określający oczekiwania organizacji w zakresie bezpieczeństwa, definicje ról oraz obowiązkowy roczny cykl przeglądu.",
+    "sv": "Ledningsmandat om tonen från toppen som anger organisationens säkerhetsförväntningar, rolldefinitioner och obligatorisk årlig granskningsfrekvens."
+  },
+  "Limit physical access to organizational systems, equipment, and the respective operating environments to authorized individuals.": {
+    "de": "Beschränken Sie den physischen Zugang zu Systemen, Geräten und Betriebsräumen auf berechtigte Personen.",
+    "fr": "Limitez l'accès physique aux systèmes, aux équipements et aux locaux d'exploitation aux personnes autorisées.",
+    "nl": "Beperk de fysieke toegang tot systemen, apparatuur en bedrijfsruimten tot bevoegde personen.",
+    "es": "Limite el acceso físico a los sistemas, los equipos y los locales de operación a las personas autorizadas.",
+    "it": "Limiti l'accesso fisico a sistemi, apparecchiature e locali operativi alle persone autorizzate.",
+    "pl": "Proszę ograniczać fizyczny dostęp do systemów organizacji, sprzętu i odpowiednich środowisk operacyjnych wyłącznie do osób upoważnionych.",
+    "sv": "Begränsa fysisk åtkomst till organisationens system, utrustning och respektive driftmiljöer till behöriga personer."
+  },
+  "Limit system access to the types of transactions and functions that authorized users are permitted to execute.": {
+    "de": "Beschränken Sie den Systemzugang auf die Vorgänge, die berechtigte Personen ausführen dürfen.",
+    "fr": "Limitez l'accès au système aux opérations que les personnes autorisées ont le droit d'exécuter.",
+    "nl": "Beperk de systeemtoegang tot de handelingen die bevoegde personen mogen uitvoeren.",
+    "es": "Limite el acceso al sistema a las operaciones que las personas autorizadas pueden ejecutar.",
+    "it": "Limiti l'accesso al sistema alle operazioni che le persone autorizzate possono eseguire.",
+    "pl": "Proszę ograniczać dostęp do systemu do tych rodzajów transakcji i funkcji, które upoważnieni użytkownicy mogą wykonywać.",
+    "sv": "Begränsa systemåtkomsten till de typer av transaktioner och funktioner som behöriga användare får utföra."
+  },
+  "Manage identifiers by defining the types of and reuse of identifiers.": {
+    "de": "Legen Sie fest, welche Kennungen es gibt und wann sie wiederverwendet werden dürfen.",
+    "fr": "Définissez les types d'identifiants et les cas où ils peuvent être réutilisés.",
+    "nl": "Leg vast welke soorten identificatoren er zijn en wanneer ze opnieuw mogen worden gebruikt.",
+    "es": "Defina los tipos de identificadores y los casos en que pueden reutilizarse.",
+    "it": "Definisca i tipi di identificatori e i casi in cui possono essere riutilizzati.",
+    "pl": "Proszę zarządzać identyfikatorami przez określenie ich rodzajów oraz zasad ponownego użycia.",
+    "sv": "Hantera identifierare genom att definiera typer av identifierare och återanvändning av identifierare."
+  },
+  "Monitor the incident landscape and notify required parties.": {
+    "de": "Beobachten Sie das Vorfallgeschehen und benachrichtigen Sie die vorgesehenen Stellen.",
+    "fr": "Suivez le paysage des incidents et avertissez les parties prévues.",
+    "nl": "Volg het incidentenbeeld en waarschuw de aangewezen partijen.",
+    "es": "Siga el panorama de incidentes y avise a las partes previstas.",
+    "it": "Segua il quadro degli incidenti e avvisi le parti previste.",
+    "pl": "Proszę monitorować krajobraz incydentów i powiadamiać wymagane strony.",
+    "sv": "Övervaka incidentlandskapet och underrätta de parter som krävs."
+  },
+  "Organizations approaching AI compliance for the first time tend to make the same mistakes. Recognizing them early will save you time, money, and audit findings.": {
+    "de": "Organisationen, die sich zum ersten Mal mit KI-Compliance befassen, wiederholen oft dieselben Fehler. Wer sie früh erkennt, spart Zeit, Kosten und Prüfungsfeststellungen.",
+    "fr": "Les organisations qui abordent la conformité de l'IA pour la première fois répètent souvent les mêmes erreurs. Les reconnaître tôt évite du temps, des coûts et des constats d'audit.",
+    "nl": "Organisaties die voor het eerst met AI-compliance aan de slag gaan, herhalen vaak dezelfde fouten. Wie ze vroeg herkent, bespaart tijd, kosten en auditbevindingen.",
+    "es": "Las organizaciones que abordan por primera vez el cumplimiento de la IA repiten a menudo los mismos errores. Reconocerlos pronto ahorra tiempo, coste y hallazgos de auditoría.",
+    "it": "Le organizzazioni che affrontano per la prima volta la conformità dell'IA ripetono spesso gli stessi errori. Riconoscerli presto risparmia tempo, costi e rilievi di audit.",
+    "pl": "Organizacje, które po raz pierwszy zajmują się zgodnością AI, zwykle popełniają te same błędy. Wczesne ich rozpoznanie pozwoli Panu/Pani zaoszczędzić czas i pieniądze oraz uniknąć ustaleń audytu.",
+    "sv": "Organisationer som tar sig an AI-efterlevnad för första gången tenderar att göra samma misstag. Om du känner igen dem tidigt sparar du tid, pengar och revisionsfynd."
+  },
+  "Periodically assess the security controls in organizational systems to determine if controls are effective in their application.": {
+    "de": "Prüfen Sie regelmäßig, ob die Sicherheitsmaßnahmen in den Systemen wirken.",
+    "fr": "Vérifiez régulièrement que les mesures de sécurité produisent l'effet attendu dans les systèmes.",
+    "nl": "Beoordeel regelmatig of de beveiligingsmaatregelen in de systemen het beoogde effect hebben.",
+    "es": "Compruebe con regularidad si las medidas de seguridad producen el efecto previsto en los sistemas.",
+    "it": "Verifichi con regolarità se le misure di sicurezza producono l'effetto previsto nei sistemi.",
+    "pl": "Proszę okresowo oceniać kontrole bezpieczeństwa w systemach organizacji, aby ustalić, czy kontrole są skuteczne w zastosowaniu.",
+    "sv": "Bedöm regelbundet säkerhetskontrollerna i organisationens system för att avgöra om kontrollerna är effektiva i sin tillämpning."
+  },
+  "Policies and procedures for the use of cryptography and, where appropriate, encryption to protect data in transit and at rest, including key management.": {
+    "de": "Regeln für den Einsatz von Kryptografie und, wo angebracht, Verschlüsselung für Daten bei der Übertragung und in der Ablage, einschließlich der Schlüsselverwaltung.",
+    "fr": "Règles d'usage de la cryptographie et, lorsque c'est utile, du chiffrement pour les données en transit et au repos, y compris la gestion des clés.",
+    "nl": "Regels voor het gebruik van cryptografie en, waar passend, versleuteling van gegevens onderweg en in opslag, inclusief sleutelbeheer.",
+    "es": "Reglas para el uso de la criptografía y, cuando proceda, del cifrado de los datos en tránsito y en reposo, incluida la gestión de claves.",
+    "it": "Regole per l'uso della crittografia e, ove opportuno, della cifratura dei dati in transito e a riposo, inclusa la gestione delle chiavi.",
+    "pl": "Polityki i procedury stosowania kryptografii oraz, w stosownych przypadkach, szyfrowania w celu ochrony danych w trakcie przesyłania i w stanie spoczynku, w tym zarządzania kluczami.",
+    "sv": "Policyer och rutiner för användning av kryptografi och, där det är lämpligt, kryptering för att skydda data under överföring och i vila, inklusive nyckelhantering."
+  },
+  "Policies and procedures to assess the effectiveness of cybersecurity risk-management measures through monitoring, measurement, management review and continuous improvement.": {
+    "de": "Regeln, um die Wirkung der Risikomaßnahmen durch Überwachung, Messung, Leitungssicht und fortlaufende Verbesserung zu beurteilen.",
+    "fr": "Règles pour juger l'effet des mesures de risque par la surveillance, la mesure, la revue de direction et l'amélioration continue.",
+    "nl": "Regels om het effect van de risicomaatregelen te beoordelen via bewaking, meting, managementbeoordeling en voortdurende verbetering.",
+    "es": "Reglas para juzgar el efecto de las medidas de riesgo mediante vigilancia, medición, revisión de la dirección y mejora continua.",
+    "it": "Regole per giudicare l'effetto delle misure di rischio tramite monitoraggio, misurazione, riesame della direzione e miglioramento continuo.",
+    "pl": "Polityki i procedury oceny skuteczności środków zarządzania ryzykiem cyberbezpieczeństwa poprzez monitorowanie, pomiar, przegląd zarządzania i ciągłe doskonalenie.",
+    "sv": "Policyer och rutiner för att bedöma effektiviteten i åtgärderna för hantering av cybersäkerhetsrisker genom övervakning, mätning, ledningens genomgång och kontinuerlig förbättring."
+  },
+  "Policies regarding the use of cryptography and, where appropriate, encryption.": {
+    "de": "Regeln für den Einsatz von Kryptografie und, wo angebracht, Verschlüsselung.",
+    "fr": "Règles d'usage de la cryptographie et, lorsque c'est utile, du chiffrement.",
+    "nl": "Regels voor het gebruik van cryptografie en, waar passend, versleuteling.",
+    "es": "Reglas para el uso de la criptografía y, cuando proceda, del cifrado.",
+    "it": "Regole per l'uso della crittografia e, ove opportuno, della cifratura.",
+    "pl": "Polityki dotyczące stosowania kryptografii oraz, w stosownych przypadkach, szyfrowania.",
+    "sv": "Policyer för användning av kryptografi och, där det är lämpligt, kryptering."
+  },
+  "Protocols restricting routine and non-routine disclosures and access requests to the minimum ePHI necessary.": {
+    "de": "Regeln, die regelmäßige und außerordentliche Offenlegungen sowie Zugriffsanfragen auf das nötige Minimum an ePHI begrenzen.",
+    "fr": "Règles qui limitent les divulgations courantes et exceptionnelles, ainsi que les demandes d'accès, au minimum d'ePHI nécessaire.",
+    "nl": "Regels die gewone en bijzondere openbaarmakingen en toegangsverzoeken beperken tot het noodzakelijke minimum aan ePHI.",
+    "es": "Reglas que limitan las revelaciones habituales y extraordinarias, y las solicitudes de acceso, al mínimo de ePHI necesario.",
+    "it": "Regole che limitano le comunicazioni ordinarie e straordinarie, e le richieste di accesso, al minimo di ePHI necessario.",
+    "pl": "Protokoły ograniczające rutynowe i nierutynowe ujawnienia oraz wnioski o dostęp do niezbędnego minimum ePHI.",
+    "sv": "Rutiner som begränsar rutinmässiga och icke-rutinmässiga utlämnanden och åtkomstbegäranden till den minsta nödvändiga mängden ePHI."
+  },
+  "Restrict, disable, or prevent the use of nonessential programs, functions, ports, protocols, and services.": {
+    "de": "Schränken Sie Programme, Funktionen, Ports, Protokolle und Dienste ein, die nicht erforderlich sind, oder schalten Sie sie ab.",
+    "fr": "Restreignez ou désactivez les programmes, fonctions, ports, protocoles et services qui ne sont pas nécessaires.",
+    "nl": "Beperk of schakel programma's, functies, poorten, protocollen en diensten uit die niet nodig zijn.",
+    "es": "Restrinja o desactive los programas, funciones, puertos, protocolos y servicios que no sean necesarios.",
+    "it": "Limiti o disattivi i programmi, le funzioni, le porte, i protocolli e i servizi che non sono necessari.",
+    "pl": "Proszę ograniczać, wyłączać lub uniemożliwiać używanie zbędnych programów, funkcji, portów, protokołów i usług.",
+    "sv": "Begränsa, inaktivera eller förhindra användning av icke-nödvändiga program, funktioner, portar, protokoll och tjänster."
+  },
+  "Security incident case management with automated playbooks, IOC enrichment via Cortex analyzers (VirusTotal, AbuseIPDB, Shodan), and bi-directional sync with your risk register.": {
+    "de": "Fallführung für Sicherheitsvorfälle mit automatisierten Ablaufplänen, IOC-Anreicherung über Cortex (VirusTotal, AbuseIPDB, Shodan) und Abgleich in beide Richtungen mit dem Risikoregister.",
+    "fr": "Suivi des cas d'incident de sécurité avec des scénarios automatisés, enrichissement des IOC via Cortex (VirusTotal, AbuseIPDB, Shodan) et synchronisation dans les deux sens avec le registre des risques.",
+    "nl": "Zaakbeheer voor beveiligingsincidenten met geautomatiseerde draaiboeken, IOC-verrijking via Cortex (VirusTotal, AbuseIPDB, Shodan) en synchronisatie in beide richtingen met het risicoregister.",
+    "es": "Gestión de casos de incidentes de seguridad con guiones automatizados, enriquecimiento de IOC mediante Cortex (VirusTotal, AbuseIPDB, Shodan) y sincronización en ambos sentidos con el registro de riesgos.",
+    "it": "Gestione dei casi di incidente di sicurezza con procedure automatizzate, arricchimento degli IOC tramite Cortex (VirusTotal, AbuseIPDB, Shodan) e sincronizzazione nei due sensi con il registro dei rischi.",
+    "pl": "Zarządzanie sprawami incydentów bezpieczeństwa ze zautomatyzowanymi scenariuszami postępowania, wzbogacaniem IOC przez analizatory Cortex (VirusTotal, AbuseIPDB, Shodan) oraz dwukierunkową synchronizacją z rejestrem ryzyka.",
+    "sv": "Ärendehantering för säkerhetsincidenter med automatiserade spelböcker, IOC-berikning via Cortex-analysatorer (VirusTotal, AbuseIPDB, Shodan) och dubbelriktad synkronisering med ditt riskregister."
+  },
+  "Separate the duties of individuals to reduce the risk of malevolent activity without collusion.": {
+    "de": "Trennen Sie Aufgaben, damit missbräuchliches Handeln nicht von einer einzelnen Person allein ausgeführt werden kann.",
+    "fr": "Séparez les tâches afin qu'un acte abusif ne puisse pas être accompli par une seule personne.",
+    "nl": "Scheid taken, zodat misbruik niet door één persoon alleen kan worden uitgevoerd.",
+    "es": "Separe las tareas para que un acto abusivo no pueda realizarlo una sola persona.",
+    "it": "Separi i compiti affinché un atto abusivo non possa essere compiuto da una sola persona.",
+    "pl": "Proszę rozdzielić obowiązki osób, aby zmniejszyć ryzyko szkodliwego działania bez zmowy.",
+    "sv": "Separera personers arbetsuppgifter för att minska risken för illvillig aktivitet utan maskopi."
+  },
+  "Statutory documentation catalog required by the HHS Office for Civil Rights (OCR) for healthcare providers, clearinghouses, and business associates handling ePHI.": {
+    "de": "Dokumentenkatalog, den das HHS Office for Civil Rights (OCR) von Gesundheitsdienstleistern, Clearingstellen und Geschäftspartnern verlangt, die ePHI verarbeiten.",
+    "fr": "Catalogue documentaire demandé par le HHS Office for Civil Rights (OCR) aux prestataires de soins, chambres de compensation et associés qui traitent des ePHI.",
+    "nl": "Documentencatalogus die het HHS Office for Civil Rights (OCR) verlangt van zorgaanbieders, clearinghouses en zakenpartners die ePHI verwerken.",
+    "es": "Catálogo documental que el HHS Office for Civil Rights (OCR) exige a proveedores sanitarios, cámaras de compensación y socios que tratan ePHI.",
+    "it": "Catalogo documentale richiesto dall'HHS Office for Civil Rights (OCR) a fornitori sanitari, clearinghouse e soci che trattano ePHI.",
+    "pl": "Ustawowy katalog dokumentacji wymagany przez HHS Office for Civil Rights (OCR) od świadczeniodawców, izb rozliczeniowych i współpracowników biznesowych przetwarzających ePHI.",
+    "sv": "Lagstadgad dokumentkatalog som krävs av HHS Office for Civil Rights (OCR) för vårdgivare, clearinghus och business associates som hanterar ePHI."
+  },
+  "Statutory risk analysis identifying all threats and vulnerabilities to the confidentiality, integrity, and availability of held ePHI per NIST SP 800-30.": {
+    "de": "Risikoanalyse, die Bedrohungen und Schwachstellen für Vertraulichkeit, Integrität und Verfügbarkeit der gespeicherten ePHI nach dem Vorgehen in NIST SP 800-30 benennt.",
+    "fr": "Analyse de risque qui nomme les menaces et les vulnérabilités pesant sur la confidentialité, l'intégrité et la disponibilité des ePHI détenues, selon la démarche de NIST SP 800-30.",
+    "nl": "Risicoanalyse die dreigingen en kwetsbaarheden voor vertrouwelijkheid, integriteit en beschikbaarheid van bewaarde ePHI benoemt volgens de aanpak van NIST SP 800-30.",
+    "es": "Análisis de riesgo que señala las amenazas y vulnerabilidades para la confidencialidad, la integridad y la disponibilidad de la ePHI conservada, según el enfoque de NIST SP 800-30.",
+    "it": "Analisi del rischio che indica minacce e vulnerabilità per riservatezza, integrità e disponibilità delle ePHI conservate, secondo l'impostazione di NIST SP 800-30.",
+    "pl": "Ustawowa analiza ryzyka identyfikująca wszystkie zagrożenia i podatności dla poufności, integralności i dostępności przechowywanych ePHI zgodnie z NIST SP 800-30.",
+    "sv": "Lagstadgad riskanalys som identifierar alla hot och sårbarheter mot konfidentialitet, riktighet och tillgänglighet för den ePHI som innehas, enligt NIST SP 800-30."
+  },
+  "Supervise the maintenance activities of personnel without required access authorization.": {
+    "de": "Beaufsichtigen Sie Wartungsarbeiten von Personen ohne die nötige Zugangsberechtigung.",
+    "fr": "Supervisez les travaux de maintenance des personnes qui n'ont pas l'autorisation d'accès requise.",
+    "nl": "Houd toezicht op onderhoudswerk van personen zonder de vereiste toegangsbevoegdheid.",
+    "es": "Supervise los trabajos de mantenimiento de las personas que no tienen la autorización de acceso necesaria.",
+    "it": "Sorvegli i lavori di manutenzione delle persone che non hanno l'autorizzazione di accesso necessaria.",
+    "pl": "Proszę nadzorować czynności utrzymaniowe personelu bez wymaganej autoryzacji dostępu.",
+    "sv": "Övervaka underhållsaktiviteter som utförs av personal utan erforderlig åtkomstbehörighet."
+  },
+  "Test the organizational incident-response capability.": {
+    "de": "Testen Sie die Fähigkeit der Organisation, auf Vorfälle zu reagieren.",
+    "fr": "Testez la capacité de l'organisation à répondre aux incidents.",
+    "nl": "Test het vermogen van de organisatie om op incidenten te reageren.",
+    "es": "Pruebe la capacidad de la organización para responder a los incidentes.",
+    "it": "Verifichi la capacità dell'organizzazione di rispondere agli incidenti.",
+    "pl": "Proszę testować zdolność organizacji do reagowania na incydenty.",
+    "sv": "Testa organisationens förmåga till incidenthantering."
+  },
+  "The AI Compliance Landscape": {
+    "de": "Die Lage der KI-Compliance",
+    "fr": "Le paysage de la conformité de l'IA",
+    "nl": "Het landschap van AI-compliance",
+    "es": "El panorama del cumplimiento de la IA",
+    "it": "Il panorama della conformità dell'IA",
+    "pl": "Krajobraz zgodności AI",
+    "sv": "Landskapet för AI-efterlevnad"
+  },
+  "The Four Frameworks That Define AI Compliance": {
+    "de": "Vier Rahmenwerke, die KI-Compliance prägen",
+    "fr": "Quatre référentiels qui structurent la conformité de l'IA",
+    "nl": "Vier raamwerken die AI-compliance vormgeven",
+    "es": "Cuatro marcos que dan forma al cumplimiento de la IA",
+    "it": "Quattro quadri che definiscono la conformità dell'IA",
+    "pl": "Cztery ramy, które definiują zgodność AI",
+    "sv": "De fyra ramverken som definierar AI-efterlevnad"
+  },
+  "The Scale of AI Adoption": {
+    "de": "Das Ausmaß der KI-Einführung",
+    "fr": "L'ampleur de l'adoption de l'IA",
+    "nl": "De omvang van de invoering van AI",
+    "es": "El alcance de la adopción de la IA",
+    "it": "La portata dell'adozione dell'IA",
+    "pl": "Skala adopcji AI",
+    "sv": "Omfattningen av AI-införandet"
+  },
+  "The information system and assets are monitored to identify cybersecurity events and verify the effectiveness of protective measures.": {
+    "de": "Systeme und Assets werden überwacht, um Cybersicherheitsereignisse zu erkennen und die Wirkung der Schutzmaßnahmen zu prüfen.",
+    "fr": "Les systèmes et les actifs sont surveillés afin de repérer les événements de cybersécurité et de vérifier l'effet des mesures de protection.",
+    "nl": "Systemen en activa worden bewaakt om cyberbeveiligingsgebeurtenissen te herkennen en het effect van de beschermende maatregelen te toetsen.",
+    "es": "Los sistemas y los activos se vigilan para identificar eventos de ciberseguridad y comprobar el efecto de las medidas de protección.",
+    "it": "I sistemi e gli asset sono sorvegliati per individuare eventi di cybersicurezza e verificare l'effetto delle misure di protezione.",
+    "pl": "System informacyjny i aktywa są monitorowane w celu identyfikacji zdarzeń cyberbezpieczeństwa oraz weryfikacji skuteczności środków ochronnych.",
+    "sv": "Informationssystemet och tillgångarna övervakas för att identifiera cybersäkerhetshändelser och verifiera skyddsåtgärdernas effektivitet."
+  },
+  "The organizational mission, objectives, stakeholders, and legal, regulatory, and contractual requirements are understood and prioritized.": {
+    "de": "Auftrag, Ziele, Beteiligte und rechtliche, regulatorische und vertragliche Anforderungen sind verstanden und geordnet.",
+    "fr": "La mission, les objectifs, les parties prenantes et les exigences légales, réglementaires et contractuelles sont compris et ordonnés.",
+    "nl": "Opdracht, doelen, belanghebbenden en wettelijke, regelgevende en contractuele eisen zijn begrepen en geordend.",
+    "es": "La misión, los objetivos, las partes interesadas y los requisitos legales, regulatorios y contractuales están comprendidos y ordenados.",
+    "it": "La missione, gli obiettivi, le parti interessate e i requisiti legali, regolamentari e contrattuali sono compresi e ordinati.",
+    "pl": "Misja organizacji, jej cele, interesariusze oraz wymagania prawne, regulacyjne i umowne są zrozumiane i uporządkowane według priorytetu.",
+    "sv": "Organisationens uppdrag, mål, intressenter samt rättsliga, regulatoriska och avtalsmässiga krav förstås och prioriteras."
+  },
+  "Track, document, and report incidents to designated officials and/or authorities both internal and external to the organization.": {
+    "de": "Verfolgen, dokumentieren und melden Sie Vorfälle an die vorgesehenen internen und externen Stellen.",
+    "fr": "Suivez, documentez et signalez les incidents aux responsables internes et externes prévus.",
+    "nl": "Volg, documenteer en meld incidenten aan de aangewezen interne en externe instanties.",
+    "es": "Siga, documente y comunique los incidentes a los responsables internos y externos previstos.",
+    "it": "Segua, documenti e segnali gli incidenti ai responsabili interni ed esterni previsti.",
+    "pl": "Proszę śledzić, dokumentować i zgłaszać incydenty wyznaczonym osobom i/lub organom, zarówno wewnętrznym, jak i zewnętrznym wobec organizacji.",
+    "sv": "Spåra, dokumentera och rapportera incidenter till utsedda befattningshavare och/eller myndigheter, både inom och utanför organisationen."
+  },
+  "Validate the authenticity of communications channels via cryptographic mechanisms.": {
+    "de": "Prüfen Sie die Echtheit von Kommunikationskanälen mit kryptografischen Verfahren.",
+    "fr": "Vérifiez l'authenticité des canaux de communication au moyen de procédés cryptographiques.",
+    "nl": "Controleer de echtheid van communicatiekanalen met cryptografische methoden.",
+    "es": "Compruebe la autenticidad de los canales de comunicación mediante procedimientos criptográficos.",
+    "it": "Verifichi l'autenticità dei canali di comunicazione con procedimenti crittografici.",
+    "pl": "Proszę weryfikować autentyczność kanałów komunikacji za pomocą mechanizmów kryptograficznych.",
+    "sv": "Validera kommunikationskanalernas autenticitet med kryptografiska mekanismer."
+  },
+  "12-week operational schedule covering the Master Answer Profile, inbound questionnaire turnaround, outbound vendor assessments, and findings-driven follow-up.": {
+    "de": "Zwölfwochenplan für das Antwortprofil, die Bearbeitung eingehender Fragebögen, ausgehende Lieferantenbewertungen und die Nachverfolgung von Feststellungen.",
+    "fr": "Calendrier de douze semaines pour le profil de réponses, le traitement des questionnaires reçus, les évaluations de fournisseurs sortantes et le suivi des constats.",
+    "nl": "Twaalfwekenplan voor het antwoordprofiel, de afhandeling van inkomende vragenlijsten, uitgaande leveranciersbeoordelingen en de opvolging van bevindingen.",
+    "es": "Calendario de doce semanas para el perfil de respuestas, la tramitación de cuestionarios recibidos, las evaluaciones salientes de proveedores y el seguimiento de los hallazgos.",
+    "it": "Calendario di dodici settimane per il profilo di risposte, la gestione dei questionari in arrivo, le valutazioni in uscita dei fornitori e il seguito dei rilievi.",
+    "pl": "12-tygodniowy harmonogram operacyjny obejmujący Master Answer Profile, czas obsługi kwestionariuszy przychodzących, wychodzące oceny dostawców oraz działania następcze wynikające z ustaleń.",
+    "sv": "Operativt 12-veckorsschema som omfattar Master Answer Profile, handläggningstid för inkommande frågeformulär, utgående leverantörsbedömningar och fynddriven uppföljning."
+  },
+  "This chapter is working guidance for the compliance program. It summarizes the topic without reproducing a standard.": {
+    "de": "Dieses Kapitel ist Arbeitsleitfaden für das Compliance-Programm. Es fasst das Thema zusammen, ohne einen Standard wiederzugeben.",
+    "fr": "Ce chapitre est un guide de travail pour le programme de conformité. Il résume le sujet sans reproduire une norme.",
+    "nl": "Dit hoofdstuk is werkbegeleiding voor het complianceprogramma. Het vat het onderwerp samen zonder een norm over te nemen.",
+    "es": "Este capítulo es una guía de trabajo para el programa de cumplimiento. Resume el tema sin reproducir una norma.",
+    "it": "Questo capitolo è una guida di lavoro per il programma di conformità. Riassume il tema senza riprodurre uno standard.",
+    "pl": "Ten rozdział stanowi robocze wytyczne programu zgodności. Podsumowuje temat bez odtwarzania standardu.",
+    "sv": "Det här kapitlet är arbetsvägledning för efterlevnadsprogrammet. Det sammanfattar ämnet utan att återge en standard."
+  },
+  "How AI Agents Work": {
+    "de": "Wie KI-Agenten arbeiten",
+    "fr": "Comment fonctionnent les agents d'IA",
+    "nl": "Hoe AI-agenten werken",
+    "es": "Cómo funcionan los agentes de IA",
+    "it": "Come funzionano gli agenti di IA",
+    "pl": "Jak działają agenci AI",
+    "sv": "Så fungerar AI-agenter"
+  },
+  "Building Your Compliance Program": {
+    "de": "Aufbau Ihres Compliance-Programms",
+    "fr": "Construire votre programme de conformité",
+    "nl": "Uw complianceprogramma opbouwen",
+    "es": "Cómo construir su programa de cumplimiento",
+    "it": "Come costruire il Suo programma di conformità",
+    "pl": "Budowanie programu zgodności",
+    "sv": "Att bygga ditt efterlevnadsprogram"
+  },
+  "Prompt Injection — The Number One Risk": {
+    "de": "Prompt-Injection — das vorrangige Risiko",
+    "fr": "Injection de prompt — le risque prioritaire",
+    "nl": "Promptinjectie — het voornaamste risico",
+    "es": "Inyección de prompts — el riesgo prioritario",
+    "it": "Prompt injection — il rischio prioritario",
+    "pl": "Prompt Injection — najważniejsze ryzyko",
+    "sv": "Promptinjektion – den främsta risken"
+  },
+  "Output Handling and Data Poisoning": {
+    "de": "Ausgabesteuerung und Datenvergiftung",
+    "fr": "Traitement des sorties et empoisonnement des données",
+    "nl": "Uitvoerverwerking en gegevensvergiftiging",
+    "es": "Tratamiento de salidas y envenenamiento de datos",
+    "it": "Gestione degli output e avvelenamento dei dati",
+    "pl": "Obsługa danych wyjściowych i zatruwanie danych",
+    "sv": "Hantering av utdata och dataförgiftning"
+  },
+  "Denial of Service and Supply Chain Security": {
+    "de": "Dienstblockade und Sicherheit der Lieferkette",
+    "fr": "Déni de service et sécurité de la chaîne d'approvisionnement",
+    "nl": "Dienstweigering en veiligheid van de toeleveringsketen",
+    "es": "Denegación de servicio y seguridad de la cadena de suministro",
+    "it": "Negazione del servizio e sicurezza della catena di fornitura",
+    "pl": "Odmowa usługi i bezpieczeństwo łańcucha dostaw",
+    "sv": "Denial of Service och säkerhet i leveranskedjan"
+  },
+  "Sensitive Information and Plugin Security": {
+    "de": "Sensible Informationen und Sicherheit von Erweiterungen",
+    "fr": "Informations sensibles et sécurité des extensions",
+    "nl": "Gevoelige informatie en beveiliging van uitbreidingen",
+    "es": "Información sensible y seguridad de las extensiones",
+    "it": "Informazioni sensibili e sicurezza delle estensioni",
+    "pl": "Informacje wrażliwe i bezpieczeństwo wtyczek",
+    "sv": "Känslig information och pluginsäkerhet"
+  },
+  "Agency, Overreliance, and Model Theft": {
+    "de": "Handlungsraum, übermäßiges Vertrauen und Modelldiebstahl",
+    "fr": "Autonomie, confiance excessive et vol de modèle",
+    "nl": "Handelingsruimte, overmatig vertrouwen en modeldiefstal",
+    "es": "Autonomía, confianza excesiva y robo de modelos",
+    "it": "Autonomia, eccessiva fiducia e furto del modello",
+    "pl": "Autonomia, nadmierne poleganie i kradzież modelu",
+    "sv": "Agens, överdriven tillit och modellstöld"
+  },
+  "OWASP LLM Audit Preparation": {
+    "de": "Vorbereitung auf eine OWASP-LLM-Prüfung",
+    "fr": "Préparation d'un audit OWASP LLM",
+    "nl": "Voorbereiding op een OWASP-LLM-audit",
+    "es": "Preparación de una auditoría OWASP LLM",
+    "it": "Preparazione di un audit OWASP LLM",
+    "pl": "Przygotowanie do audytu OWASP LLM",
+    "sv": "Förberedelse inför OWASP LLM-revision"
+  },
+  "Agent-to-Agent Communication and Tool Access": {
+    "de": "Kommunikation zwischen Agenten und Zugriff auf Werkzeuge",
+    "fr": "Communication entre agents et accès aux outils",
+    "nl": "Communicatie tussen agenten en toegang tot hulpmiddelen",
+    "es": "Comunicación entre agentes y acceso a las herramientas",
+    "it": "Comunicazione tra agenti e accesso agli strumenti",
+    "pl": "Komunikacja między agentami i dostęp do narzędzi",
+    "sv": "Kommunikation mellan agenter och verktygsåtkomst"
+  },
+  "Memory, Authorization, and Audit Logging": {
+    "de": "Speicher, Berechtigung und Prüfprotokoll",
+    "fr": "Mémoire, autorisation et journal d'audit",
+    "nl": "Geheugen, autorisatie en auditlogboek",
+    "es": "Memoria, autorización y registro de auditoría",
+    "it": "Memoria, autorizzazione e registro di audit",
+    "pl": "Pamięć, autoryzacja i rejestrowanie audytu",
+    "sv": "Minne, behörighet och revisionsloggning"
+  },
+  "Sandboxing, Data Governance, and Fail-Safe": {
+    "de": "Abgrenzung, Datenführung und sicheres Abschalten",
+    "fr": "Isolation, gouvernance des données et arrêt de sécurité",
+    "nl": "Afscherming, gegevensbeheer en veilige stop",
+    "es": "Aislamiento, gobierno de los datos y parada segura",
+    "it": "Isolamento, governo dei dati e arresto sicuro",
+    "pl": "Piaskownica, nadzór nad danymi i bezpieczne zatrzymanie",
+    "sv": "Sandlåda, datastyrning och felsäkerhet"
+  },
+  "Human Oversight and ASI Audit Preparation": {
+    "de": "Menschliche Aufsicht und Vorbereitung der ASI-Prüfung",
+    "fr": "Supervision humaine et préparation de l'audit ASI",
+    "nl": "Menselijk toezicht en voorbereiding van de ASI-audit",
+    "es": "Supervisión humana y preparación de la auditoría ASI",
+    "it": "Supervisione umana e preparazione dell'audit ASI",
+    "pl": "Nadzór ze strony człowieka i przygotowanie do audytu ASI",
+    "sv": "Mänsklig tillsyn och förberedelse inför ASI-revision"
+  },
+  "GOVERN — Building the Governance Structure": {
+    "de": "GOVERN — die Leitungsstruktur aufbauen",
+    "fr": "GOVERN — construire la structure de gouvernance",
+    "nl": "GOVERN — de bestuursstructuur opbouwen",
+    "es": "GOVERN — construir la estructura de gobierno",
+    "it": "GOVERN — costruire la struttura di governo",
+    "pl": "GOVERN — budowanie struktury nadzoru",
+    "sv": "GOVERN – att bygga styrningsstrukturen"
+  },
+  "MAP — Understanding Your AI Systems": {
+    "de": "MAP — Ihre KI-Systeme verstehen",
+    "fr": "MAP — comprendre vos systèmes d'IA",
+    "nl": "MAP — uw AI-systemen begrijpen",
+    "es": "MAP — comprender sus sistemas de IA",
+    "it": "MAP — comprendere i Suoi sistemi di IA",
+    "pl": "MAP — zrozumienie własnych systemów AI",
+    "sv": "MAP – att förstå dina AI-system"
+  },
+  "MEASURE — Testing and Metrics": {
+    "de": "MEASURE — Prüfung und Kennzahlen",
+    "fr": "MEASURE — essais et indicateurs",
+    "nl": "MEASURE — toetsing en kengetallen",
+    "es": "MEASURE — pruebas e indicadores",
+    "it": "MEASURE — verifiche e indicatori",
+    "pl": "MEASURE — testowanie i metryki",
+    "sv": "MEASURE – testning och mätetal"
+  },
+  "MANAGE — Risk Treatment and Incident Response": {
+    "de": "MANAGE — Risikobehandlung und Vorfallreaktion",
+    "fr": "MANAGE — traitement du risque et réponse aux incidents",
+    "nl": "MANAGE — risicobehandeling en incidentrespons",
+    "es": "MANAGE — tratamiento del riesgo y respuesta a incidentes",
+    "it": "MANAGE — trattamento del rischio e risposta agli incidenti",
+    "pl": "MANAGE — postępowanie z ryzykiem i reagowanie na incydenty",
+    "sv": "MANAGE – riskbehandling och incidenthantering"
+  },
+  "The Regulation — Overview": {
+    "de": "Die Verordnung — Überblick",
+    "fr": "Le règlement — vue d'ensemble",
+    "nl": "De verordening — overzicht",
+    "es": "El reglamento — visión general",
+    "it": "Il regolamento — quadro generale",
+    "pl": "Rozporządzenie — przegląd",
+    "sv": "Förordningen – översikt"
+  },
+  "Article 9 — Risk Management System": {
+    "de": "Artikel 9 — Risikomanagementsystem",
+    "fr": "Article 9 — système de gestion des risques",
+    "nl": "Artikel 9 — risicobeheersysteem",
+    "es": "Artículo 9 — sistema de gestión de riesgos",
+    "it": "Articolo 9 — sistema di gestione del rischio",
+    "pl": "Artykuł 9 — system zarządzania ryzykiem",
+    "sv": "Artikel 9 – System för riskhantering"
+  },
+  "Articles 10-12 — Data, Documentation, Logging": {
+    "de": "Artikel 10–12 — Daten, Dokumentation, Protokollierung",
+    "fr": "Articles 10-12 — données, documentation, journalisation",
+    "nl": "Artikelen 10-12 — gegevens, documentatie, logging",
+    "es": "Artículos 10-12 — datos, documentación, registro",
+    "it": "Articoli 10-12 — dati, documentazione, registrazione",
+    "pl": "Artykuły 10–12 — dane, dokumentacja, rejestrowanie",
+    "sv": "Artiklarna 10–12 – Data, dokumentation, loggning"
+  },
+  "Articles 13-15 — Transparency, Oversight, Security": {
+    "de": "Artikel 13–15 — Transparenz, Aufsicht, Sicherheit",
+    "fr": "Articles 13-15 — transparence, supervision, sécurité",
+    "nl": "Artikelen 13-15 — transparantie, toezicht, beveiliging",
+    "es": "Artículos 13-15 — transparencia, supervisión, seguridad",
+    "it": "Articoli 13-15 — trasparenza, supervisione, sicurezza",
+    "pl": "Artykuły 13–15 — przejrzystość, nadzór, bezpieczeństwo",
+    "sv": "Artiklarna 13–15 – Transparens, tillsyn, säkerhet"
+  },
+  "Articles 43, 27, 72 — Conformity, FRIA, Monitoring": {
+    "de": "Artikel 43, 27, 72 — Konformität, FRIA, Überwachung",
+    "fr": "Articles 43, 27, 72 — conformité, FRIA, surveillance",
+    "nl": "Artikelen 43, 27, 72 — conformiteit, FRIA, bewaking",
+    "es": "Artículos 43, 27, 72 — conformidad, FRIA, vigilancia",
+    "it": "Articoli 43, 27, 72 — conformità, FRIA, monitoraggio",
+    "pl": "Artykuły 43, 27, 72 — zgodność, FRIA, monitorowanie",
+    "sv": "Artiklarna 43, 27, 72 – Överensstämmelse, FRIA, övervakning"
+  },
+  "EU AI Act Audit Preparation": {
+    "de": "Vorbereitung auf eine Prüfung zum EU-KI-Gesetz",
+    "fr": "Préparation d'un audit sur le règlement européen sur l'IA",
+    "nl": "Voorbereiding op een audit van de EU-AI-verordening",
+    "es": "Preparación de una auditoría del Reglamento europeo de IA",
+    "it": "Preparazione di un audit sul regolamento europeo sull'IA",
+    "pl": "Przygotowanie do audytu EU AI Act",
+    "sv": "Förberedelse inför EU AI Act-revision"
+  },
+  "Unified Control Library": {
+    "de": "Einheitliche Maßnahmenbibliothek",
+    "fr": "Bibliothèque unique de mesures",
+    "nl": "Gezamenlijke maatregelenbibliotheek",
+    "es": "Biblioteca unificada de medidas",
+    "it": "Libreria unica delle misure",
+    "pl": "Ujednolicona biblioteka kontroli",
+    "sv": "Enhetligt kontrollbibliotek"
+  },
+  "Enterprise Agent Compliance": {
+    "de": "Compliance für Unternehmensagenten",
+    "fr": "Conformité des agents d'entreprise",
+    "nl": "Compliance voor bedrijfsagenten",
+    "es": "Cumplimiento de los agentes de empresa",
+    "it": "Conformità degli agenti aziendali",
+    "pl": "Zgodność agentów korporacyjnych",
+    "sv": "Efterlevnad för företagsagenter"
+  },
+  "Coding Agent Compliance": {
+    "de": "Compliance für Coding-Agenten",
+    "fr": "Conformité des agents de codage",
+    "nl": "Compliance voor codeeragenten",
+    "es": "Cumplimiento de los agentes de programación",
+    "it": "Conformità degli agenti di codifica",
+    "pl": "Zgodność agentów programistycznych",
+    "sv": "Efterlevnad för kodningsagenter"
+  },
+  "Self-Hosted Agent Compliance": {
+    "de": "Compliance für selbst betriebene Agenten",
+    "fr": "Conformité des agents auto-hébergés",
+    "nl": "Compliance voor zelf gehoste agenten",
+    "es": "Cumplimiento de los agentes alojados por la propia organización",
+    "it": "Conformità degli agenti gestiti in proprio",
+    "pl": "Zgodność agentów utrzymywanych samodzielnie",
+    "sv": "Efterlevnad för självhostade agenter"
+  },
+  "GRC Platform Selection": {
+    "de": "Auswahl der GRC-Plattform",
+    "fr": "Choix de la plateforme GRC",
+    "nl": "Keuze van het GRC-platform",
+    "es": "Selección de la plataforma GRC",
+    "it": "Scelta della piattaforma GRC",
+    "pl": "Wybór platformy GRC",
+    "sv": "Val av GRC-plattform"
+  },
+  "Risk Register Template": {
+    "de": "Vorlage für das Risikoregister",
+    "fr": "Modèle de registre des risques",
+    "nl": "Sjabloon voor het risicoregister",
+    "es": "Plantilla del registro de riesgos",
+    "it": "Modello di registro dei rischi",
+    "pl": "Szablon rejestru ryzyka",
+    "sv": "Mall för riskregister"
+  },
+  "Evidence Collection Template": {
+    "de": "Vorlage für die Nachweiserfassung",
+    "fr": "Modèle de collecte des preuves",
+    "nl": "Sjabloon voor het verzamelen van bewijs",
+    "es": "Plantilla de recogida de evidencias",
+    "it": "Modello di raccolta delle evidenze",
+    "pl": "Szablon gromadzenia dowodów",
+    "sv": "Mall för bevisinsamling"
+  },
+  "Incident Response Plan Template": {
+    "de": "Vorlage für den Vorfallreaktionsplan",
+    "fr": "Modèle de plan de réponse aux incidents",
+    "nl": "Sjabloon voor het incidentresponsplan",
+    "es": "Plantilla del plan de respuesta a incidentes",
+    "it": "Modello di piano di risposta agli incidenti",
+    "pl": "Szablon planu reagowania na incydenty",
+    "sv": "Mall för plan för incidenthantering"
+  },
+  "Auditor Questions": {
+    "de": "Fragen der Prüfung",
+    "fr": "Questions de l'auditeur",
+    "nl": "Vragen van de auditor",
+    "es": "Preguntas de la auditoría",
+    "it": "Domande dell'audit",
+    "pl": "Pytania audytora",
+    "sv": "Revisorsfrågor"
+  },
+  "Glossary and Resources": {
+    "de": "Glossar und Quellen",
+    "fr": "Glossaire et sources",
+    "nl": "Woordenlijst en bronnen",
+    "es": "Glosario y fuentes",
+    "it": "Glossario e fonti",
+    "pl": "Glosariusz i źródła",
+    "sv": "Ordlista och resurser"
+  },
+  "Risk Analysis and Information System Security Policies": {
+    "de": "Konzepte in Bezug auf die Risikoanalyse und auf die Sicherheit in der Informationstechnik",
+    "fr": "Politiques relatives à l'analyse des risques et à la sécurité des systèmes d'information",
+    "nl": "Beleid inzake risicoanalyse en beveiliging van informatiesystemen"
+  },
+  "Incident Handling and Emergency Escalation": {
+    "de": "Bewältigung von Sicherheitsvorfällen und Notfalleskalation",
+    "fr": "Gestion des incidents et escalade d'urgence",
+    "nl": "Incidentenbehandeling en escalatie in noodsituaties"
+  },
+  "Business Continuity and Crisis Management": {
+    "de": "Aufrechterhaltung des Betriebs und Krisenmanagement",
+    "fr": "Continuité des activités et gestion des crises",
+    "nl": "Bedrijfscontinuïteit en crisisbeheer"
+  },
+  "Supply Chain Security and Vendor Due Diligence": {
+    "de": "Sicherheit der Lieferkette und Sorgfalt gegenüber Anbietern",
+    "fr": "Sécurité de la chaîne d'approvisionnement et diligence envers les fournisseurs",
+    "nl": "Beveiliging van de toeleveringsketen en zorgvuldigheid bij leveranciers"
+  },
+  "Security in Network and Information Systems Acquisition": {
+    "de": "Sicherheitsmaßnahmen beim Erwerb informationstechnischer Systeme",
+    "fr": "Sécurité de l'acquisition des réseaux et des systèmes d'information",
+    "nl": "Beveiliging bij het verwerven van netwerk- en informatiesystemen"
+  },
+  "Cybersecurity Risk Management Effectiveness Testing": {
+    "de": "Bewertung der Wirksamkeit von Risikomanagementmaßnahmen in der Informationstechnik",
+    "fr": "Évaluation de l'efficacité des mesures de gestion des risques en matière de cybersécurité",
+    "nl": "Beoordeling van de effectiviteit van maatregelen voor cyberbeveiligingsrisico's"
+  },
+  "Cyber Hygiene and Training": {
+    "de": "Schulungen und Sensibilisierungsmaßnahmen in der Informationstechnik",
+    "fr": "Cyberhygiène et formation à la cybersécurité",
+    "nl": "Cyberhygiëne en opleiding op het gebied van cyberbeveiliging"
+  },
+  "Use of Cryptography and Encryption": {
+    "de": "Einsatz kryptographischer Verfahren",
+    "fr": "Utilisation de la cryptographie et du chiffrement",
+    "nl": "Gebruik van cryptografie en encryptie"
+  },
+  "Human Resources Security and Access Control": {
+    "de": "Sicherheit des Personals und Zugriffskontrolle",
+    "fr": "Sécurité des ressources humaines et politiques de contrôle d'accès",
+    "nl": "Beveiligingsaspecten ten aanzien van personeel en toegangsbeleid"
+  },
+  "Multi-Factor Authentication and Secured Communications": {
+    "de": "Multi-Faktor-Authentifizierung und gesicherte Kommunikation",
+    "fr": "Authentification à plusieurs facteurs et communications sécurisées",
+    "nl": "Multifactor-authenticatie en beveiligde communicatie"
+  },
+  "Policies on risk analysis and information system security shall be established, documented, and reviewed regularly.": {
+    "de": "Konzepte in Bezug auf die Risikoanalyse und auf die Sicherheit in der Informationstechnik werden festgelegt, dokumentiert und regelmäßig überprüft.",
+    "fr": "Les politiques relatives à l'analyse des risques et à la sécurité des systèmes d'information sont établies, documentées et revues régulièrement.",
+    "nl": "Beleid inzake risicoanalyse en beveiliging van informatiesystemen wordt vastgesteld, gedocumenteerd en regelmatig herzien."
+  },
+  "Incident handling processes for prevention, detection, and response to security incidents shall be established.": {
+    "de": "Es werden Verfahren zur Bewältigung von Sicherheitsvorfällen eingerichtet, die der Verhütung, der Erkennung und der Reaktion auf Sicherheitsvorfälle dienen.",
+    "fr": "Des processus de gestion des incidents sont établis afin de prévenir et de détecter les incidents et d'y répondre.",
+    "nl": "Er worden processen voor incidentenbehandeling vastgesteld voor het voorkomen en opsporen van incidenten en voor het reageren daarop."
+  },
+  "Business continuity processes such as backup management, disaster recovery, and crisis management shall be maintained.": {
+    "de": "Prozesse zur Aufrechterhaltung des Betriebs, wie Backup-Management, Wiederherstellung nach einem Notfall und Krisenmanagement, werden aufrechterhalten.",
+    "fr": "Des processus de continuité des activités, tels que la gestion des sauvegardes, la reprise des activités et la gestion des crises, sont maintenus.",
+    "nl": "Processen voor bedrijfscontinuïteit, zoals back-upbeheer, herstelplannen en crisisbeheer, worden in stand gehouden."
+  },
+  "Supply chain security including security-related aspects concerning relationships with direct suppliers and service providers.": {
+    "de": "Sicherheit der Lieferkette einschließlich sicherheitsbezogener Aspekte der Beziehungen zu unmittelbaren Anbietern oder Diensteanbietern.",
+    "fr": "Sécurité de la chaîne d'approvisionnement, y compris les aspects liés à la sécurité concernant les relations avec les fournisseurs ou prestataires de services directs.",
+    "nl": "Beveiliging van de toeleveringsketen, met inbegrip van beveiligingsgerelateerde aspecten met betrekking tot de relaties met rechtstreekse leveranciers of dienstverleners."
+  },
+  "Security in network and information systems acquisition, development and maintenance, including vulnerability handling and disclosure.": {
+    "de": "Sicherheitsmaßnahmen bei Erwerb, Entwicklung und Wartung von informationstechnischen Systemen, Komponenten und Prozessen, einschließlich Management und Offenlegung von Schwachstellen.",
+    "fr": "Sécurité de l'acquisition, du développement et de la maintenance des réseaux et des systèmes d'information, y compris le traitement et la divulgation des vulnérabilités.",
+    "nl": "Beveiliging bij het verwerven, ontwikkelen en onderhouden van netwerk- en informatiesystemen, met inbegrip van de respons op en bekendmaking van kwetsbaarheden."
+  },
+  "Human resources security, access control policies and asset management.": {
+    "de": "Erstellung von Konzepten für die Sicherheit des Personals, die Zugriffskontrolle und für die Verwaltung von IKT-Systemen, -Produkten und -Prozessen.",
+    "fr": "Sécurité des ressources humaines, politiques de contrôle d'accès et gestion des actifs.",
+    "nl": "Beveiligingsaspecten ten aanzien van personeel, toegangsbeleid en beheer van assets."
+  },
+  "Perform formal risk assessments annually and maintain approved cybersecurity policies.": {
+    "de": "Führen Sie jährlich eine formale Risikoanalyse durch und halten Sie genehmigte Konzepte zur Sicherheit in der Informationstechnik vor.",
+    "fr": "Réalisez chaque année une analyse formelle des risques et maintenez des politiques de cybersécurité approuvées.",
+    "nl": "Voer jaarlijks een formele risicoanalyse uit en houd goedgekeurd beleid voor cyberbeveiliging bij."
+  },
+  "Establish 24-hour mandatory initial incident notification mechanisms to national CSIRTs.": {
+    "de": "Richten Sie ein Verfahren für die verpflichtende Frühwarnung an das nationale CSIRT innerhalb von 24 Stunden ein.",
+    "fr": "Mettez en place un dispositif d'alerte précoce obligatoire au CSIRT national, dans un délai de 24 heures.",
+    "nl": "Richt een mechanisme in voor de verplichte vroegtijdige waarschuwing aan het nationale CSIRT, uiterlijk binnen 24 uur."
+  },
+  "Maintain immutable backups and conduct annual business continuity DR simulations.": {
+    "de": "Halten Sie unveränderliche Backups vor und üben Sie jährlich die Aufrechterhaltung des Betriebs und die Wiederherstellung nach einem Notfall.",
+    "fr": "Conservez des sauvegardes immuables et exercez chaque année la continuité des activités et la reprise des activités.",
+    "nl": "Houd onwijzigbare back-ups aan en oefen jaarlijks de bedrijfscontinuïteit en de herstelplannen."
+  },
+  "Assess vendor security posture and enforce contractual security requirements on key ICT suppliers.": {
+    "de": "Bewerten Sie die Sicherheit der Anbieter und setzen Sie vertragliche Sicherheitsanforderungen bei wichtigen IKT-Anbietern durch.",
+    "fr": "Évaluez la sécurité des fournisseurs et imposez des exigences contractuelles de sécurité aux principaux fournisseurs TIC.",
+    "nl": "Beoordeel de beveiliging van leveranciers en leg contractuele beveiligingseisen vast voor belangrijke ICT-leveranciers."
+  },
+  "Implement Coordinated Vulnerability Disclosure (CVD) and secure SDLC practices.": {
+    "de": "Setzen Sie die koordinierte Offenlegung von Schwachstellen um und wenden Sie sichere Entwicklungsprozesse an.",
+    "fr": "Mettez en œuvre la divulgation coordonnée des vulnérabilités et des procédures de développement sécurisé.",
+    "nl": "Richt de gecoördineerde bekendmaking van kwetsbaarheden in en pas veilige ontwikkelingsprocedures toe."
+  },
+  "Perform periodic penetration testing, vulnerability scanning, and internal compliance audits.": {
+    "de": "Führen Sie regelmäßig Penetrationstests, Schwachstellenscans und interne Prüfungen der Einhaltung durch.",
+    "fr": "Réalisez périodiquement des tests d'intrusion, des scans de vulnérabilités et des audits internes de conformité.",
+    "nl": "Voer periodiek penetratietesten, scans op kwetsbaarheden en interne nalevingsaudits uit."
+  },
+  "Mandate annual cybersecurity training for all employees and specialized training for executive management.": {
+    "de": "Machen Sie eine jährliche Schulung im Bereich der Cybersicherheit für alle Mitarbeiter und eine spezialisierte Schulung für das Leitungsorgan zur Pflicht.",
+    "fr": "Rendez obligatoire une formation annuelle à la cybersécurité pour tout le personnel et une formation spécialisée pour les organes de direction.",
+    "nl": "Verplicht een jaarlijkse opleiding op het gebied van cyberbeveiliging voor alle werknemers en een gespecialiseerde opleiding voor het bestuursorgaan."
+  },
+  "Enforce end-to-end encryption for data in transit and strong cryptography for stored data.": {
+    "de": "Setzen Sie Ende-zu-Ende-Verschlüsselung für übertragene Daten und starke kryptographische Verfahren für gespeicherte Daten durch.",
+    "fr": "Imposez le chiffrement de bout en bout pour les données en transit et une cryptographie forte pour les données stockées.",
+    "nl": "Pas end-to-endencryptie toe op gegevens onderweg en sterke cryptografie op opgeslagen gegevens."
+  },
+  "Perform background checks, enforce offboarding access revocation, and maintain an asset inventory.": {
+    "de": "Prüfen Sie Personen vor der Einstellung, entziehen Sie den Zugang beim Ausscheiden und führen Sie ein Inventar der IKT-Systeme, -Produkte und -Prozesse.",
+    "fr": "Vérifiez les antécédents, retirez les accès au départ et tenez un inventaire des actifs.",
+    "nl": "Voer een antecedentenonderzoek uit, trek de toegang in bij uitdiensttreding en houd een inventaris van assets bij."
+  },
+  "Enforce MFA for all user logins and encrypt voice/text communication channels.": {
+    "de": "Verlangen Sie die Multi-Faktor-Authentifizierung für alle Benutzeranmeldungen und verschlüsseln Sie Sprach- und Textkanäle.",
+    "fr": "Imposez l'authentification à plusieurs facteurs pour toutes les connexions des utilisateurs et chiffrez les canaux vocaux et textuels.",
+    "nl": "Verplicht multifactor-authenticatie voor alle aanmeldingen van gebruikers en pas encryptie toe op spraak- en tekstkanalen."
+  }
+}

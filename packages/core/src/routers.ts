@@ -111,6 +111,7 @@ import { createGlobalVendorsRouter } from "./server/routers/globalVendors";
 import { integrationsRouter } from "./server/routers/integrations";
 import { createKnowledgeBaseRouter } from "./server/routers/knowledgeBase";
 import { createQuestionnaireRouter } from "./server/routers/questionnaire";
+import { createQuestionnaireExchangeRouter } from "./server/routers/questionnaireExchange";
 import { createLearningRouter } from "./server/routers/learning";
 import { createTaskAssignmentsRouter } from "./server/routers/taskAssignments";
 import { createPolicyTemplatesRouter } from "./server/routers/policyTemplates";
@@ -235,6 +236,7 @@ export const appRouter = router({
   training: createTrainingRouter(t, clientProcedure, clientEditorProcedure),
   knowledgeBase: createKnowledgeBaseRouter(t, clientProcedure, recordProcedure),
   questionnaire: createQuestionnaireRouter(t, clientProcedure, premiumClientProcedure, publicProcedure, recordProcedure),
+  questionnaireExchange: createQuestionnaireExchangeRouter(t, clientProcedure, publicProcedure),
   taskAssignments: createTaskAssignmentsRouter(t, clientProcedure),
   subprocessors: createSubprocessorsRouter(t, premiumClientProcedure, publicProcedure), // Premium: VRM subprocessor tracking
   policyTemplates: createPolicyTemplatesRouter(t, publicProcedure, isAuthed),

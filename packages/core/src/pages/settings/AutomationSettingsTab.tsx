@@ -333,7 +333,7 @@ export function AutomationSettingsTab({ clientId }: { clientId: number }) {
                     : "bg-amber-50 text-amber-800 border-amber-200 text-[10px]"
                 }
               >
-                {health?.mcp?.v2Enabled ? "MCP v2 Active (/mcp/v2)" : "MCP v1 Active · Set MCP_V2_ENABLED=true for Streamable HTTP"}
+                {"Premium Feature · Upgrade for External AI Agent Access"}
               </Badge>
             </CardTitle>
             <CardDescription className="text-xs">

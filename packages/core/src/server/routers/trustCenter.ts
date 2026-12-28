@@ -9,7 +9,7 @@ import path from "node:path";
 import { authorizeWorkspace, canEditWorkspace } from "../workspaceAccess";
 import { createWatermarkedAssurancePdf, watermarkPdfBuffer } from "../services/pdfWatermark";
 
-import { uiText, chromeLocale } from "@/i18n/chromeLocale";
+import { uiText, chromeLocale } from "../../i18n/chromeLocale";
 import { computeComplianceScore, computePassRateByFramework } from "../../lib/dashboardStats";
 import { renderStaticTrustCenterHtml, slugifyCompanyName } from "../../lib/trustCenterStaticExport";
 /** Locked documents are NDA-gated and are not explicitly published. */

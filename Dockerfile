@@ -9,7 +9,9 @@ COPY packages/ui/package.json packages/ui/package.json
 COPY packages/plugin-sdk/package.json packages/plugin-sdk/package.json
 COPY packages/landing/package.json packages/landing/package.json
 
-RUN npm ci
+ENV PUPPETEER_SKIP_DOWNLOAD=true
+ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
+RUN npm ci --maxsockets=5 --fetch-retries=5
 
 FROM docker.io/library/node:20-bookworm-slim AS builder
 

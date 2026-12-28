@@ -14855,3 +14855,8 @@ export const learningSections = pgTable("learning_sections", {
     uniqueSection: uniqueIndex("idx_learning_sections_unique").on(table.frameworkId, table.sectionId),
   };
 });
+
+export * from './schema/i18n';
+
+export * from './schema/licenses';
+

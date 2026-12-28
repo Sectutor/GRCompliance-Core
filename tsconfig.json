@@ -25,7 +25,7 @@
         "baseUrl": ".",
         "paths": {
             "@/*": [
-                "./*"
+                "./packages/core/src/*"
             ],
             "@shared/*": [
                 "./shared/*"

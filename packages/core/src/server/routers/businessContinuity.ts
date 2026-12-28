@@ -6,7 +6,7 @@ import { TRPCError } from "@trpc/server";
 
 import { router, publicProcedure, premiumClientProcedure as clientProcedure, checkClientEditor } from "../trpc";
 
-import { uiText, chromeLocale } from "@/i18n/chromeLocale";
+import { uiText, chromeLocale } from "../../i18n/chromeLocale";
 import { logActivity } from "../../lib/audit";
 import { getMatrixScoreLevel } from "../../lib/riskCalculations";
 

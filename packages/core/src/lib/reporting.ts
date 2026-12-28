@@ -5,8 +5,8 @@ import { getDb } from '../db';
 import * as schema from '../schema';
 import { clients, controls, clientControls, clientPolicies, evidence, reportLogs } from '../schema';
 import { eq, and, desc, or, like, inArray, aliasedTable, sql } from 'drizzle-orm';
-import { uiText, chromeLocale } from "@/i18n/chromeLocale";
-import { localeMeta } from "@/i18n/languages";
+import { uiText, chromeLocale } from "../i18n/chromeLocale";
+import { localeMeta } from "../i18n/languages";
 
 /** PDF and DOCX dates follow the account language, not a fixed en-US calendar. */
 export function formatChromeDate(value: Date | string | number | null | undefined, style: "long" | "medium" = "medium"): string {

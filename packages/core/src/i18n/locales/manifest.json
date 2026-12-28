@@ -1,0 +1,146 @@
+{
+    "en": {
+        "name": "English",
+        "nativeName": "English",
+        "flag": "🇺🇸",
+        "dateLocale": "en-GB"
+    },
+    "de": {
+        "name": "German",
+        "nativeName": "Deutsch",
+        "flag": "🇩🇪",
+        "dateLocale": "de-DE"
+    },
+    "fr": {
+        "name": "French",
+        "nativeName": "Français",
+        "flag": "🇫🇷",
+        "dateLocale": "fr-FR"
+    },
+    "nl": {
+        "name": "Dutch",
+        "nativeName": "Nederlands",
+        "flag": "🇳🇱",
+        "dateLocale": "nl-NL"
+    },
+    "es": {
+        "name": "Spanish",
+        "nativeName": "Español",
+        "flag": "🇪🇸",
+        "dateLocale": "es-ES"
+    },
+    "it": {
+        "name": "Italian",
+        "nativeName": "Italiano",
+        "flag": "🇮🇹",
+        "dateLocale": "it-IT"
+    },
+    "pl": {
+        "name": "Polish",
+        "nativeName": "Polski",
+        "flag": "🇵🇱",
+        "dateLocale": "pl-PL"
+    },
+    "sv": {
+        "name": "Swedish",
+        "nativeName": "Svenska",
+        "flag": "🇸🇪",
+        "dateLocale": "sv-SE"
+    },
+    "pt": {
+        "name": "Portuguese",
+        "nativeName": "Português",
+        "flag": "🇵🇹",
+        "dateLocale": "pt-PT"
+    },
+    "da": {
+        "name": "Danish",
+        "nativeName": "Dansk",
+        "flag": "🇩🇰",
+        "dateLocale": "da-DK"
+    },
+    "fi": {
+        "name": "Finnish",
+        "nativeName": "Suomi",
+        "flag": "🇫🇮",
+        "dateLocale": "fi-FI"
+    },
+    "cs": {
+        "name": "Czech",
+        "nativeName": "Čeština",
+        "flag": "🇨🇿",
+        "dateLocale": "cs-CZ"
+    },
+    "el": {
+        "name": "Greek",
+        "nativeName": "Ελληνικά",
+        "flag": "🇬🇷",
+        "dateLocale": "el-GR"
+    },
+    "ro": {
+        "name": "Romanian",
+        "nativeName": "Română",
+        "flag": "🇷🇴",
+        "dateLocale": "ro-RO"
+    },
+    "hu": {
+        "name": "Hungarian",
+        "nativeName": "Magyar",
+        "flag": "🇭🇺",
+        "dateLocale": "hu-HU"
+    },
+    "sk": {
+        "name": "Slovak",
+        "nativeName": "Slovenčina",
+        "flag": "🇸🇰",
+        "dateLocale": "sk-SK"
+    },
+    "bg": {
+        "name": "Bulgarian",
+        "nativeName": "Български",
+        "flag": "🇧🇬",
+        "dateLocale": "bg-BG"
+    },
+    "hr": {
+        "name": "Croatian",
+        "nativeName": "Hrvatski",
+        "flag": "🇭🇷",
+        "dateLocale": "hr-HR"
+    },
+    "sl": {
+        "name": "Slovenian",
+        "nativeName": "Slovenščina",
+        "flag": "🇸🇮",
+        "dateLocale": "sl-SI"
+    },
+    "et": {
+        "name": "Estonian",
+        "nativeName": "Eesti",
+        "flag": "🇪🇪",
+        "dateLocale": "et-EE"
+    },
+    "lv": {
+        "name": "Latvian",
+        "nativeName": "Latviešu",
+        "flag": "🇱🇻",
+        "dateLocale": "lv-LV"
+    },
+    "lt": {
+        "name": "Lithuanian",
+        "nativeName": "Lietuvių",
+        "flag": "🇱🇹",
+        "dateLocale": "lt-LT"
+    },
+    "ga": {
+        "name": "Irish",
+        "nativeName": "Gaeilge",
+        "flag": "🇮🇪",
+        "dateLocale": "ga-IE"
+    },
+    "mt": {
+        "name": "Maltese",
+        "nativeName": "Malti",
+        "flag": "🇲🇹",
+        "dateLocale": "mt-MT"
+    }
+}

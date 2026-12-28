@@ -1,4 +1,4 @@
-import { uiText, chromeLocale } from "@/i18n/chromeLocale";
+import { uiText, chromeLocale } from "../../i18n/chromeLocale";
 /**
  * Sentinel runtime API — extends the existing autopilot router with the
  * active-sentinel surface: sentinel run-now, action inbox, escalation status,
@@ -1080,8 +1080,7 @@ export function createSentinelRouter(t: any, clientProcedure: any, adminProcedur
           }
         }
 
-        const mcpV2Flag = (process.env.MCP_V2_ENABLED ?? "").trim().toLowerCase();
-        const mcpV2Enabled = ["1", "true", "yes", "on"].includes(mcpV2Flag);
+        const mcpV2Enabled = false;
 
         const schedulers = [
           {

@@ -1,4 +1,4 @@
-import { uiText, chromeLocale } from "@/i18n/chromeLocale";
+import { uiText, chromeLocale } from "../../i18n/chromeLocale";
 
 import { z } from "zod";
 import {

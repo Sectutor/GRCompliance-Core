@@ -1,4 +1,4 @@
-import { uiText, chromeLocale } from "@/i18n/chromeLocale";
+import { uiText, chromeLocale } from "../../i18n/chromeLocale";
 import { presentAuthoredAnnex } from "../catalogRead";
 import { overlayShownCopy } from "../../lib/i18n/shownProse";
 

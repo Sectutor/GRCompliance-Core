@@ -13,8 +13,6 @@ import { GlobalCommandPalette } from "./components/common/GlobalCommandPalette";
 import { Route, Switch, Redirect, useLocation, useParams, useSearch } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider, useTheme } from "./contexts/ThemeContext";
-import { ThemeProvider as MUIThemeProvider } from "@mui/material/styles";
-import { getTheme } from "./theme/mui-theme";
 import { ClientContextProvider, useClientContext } from "./contexts/ClientContext";
 import { AuthProvider } from "./contexts/AuthContext";
 import { AdvisorProvider } from "./contexts/AdvisorContext";
@@ -32,6 +30,7 @@ import { PreAuthGate } from "@/components/PreAuthGate";
 import { trpc } from "@/lib/trpc";
 
 const NotFound = lazyLoad(() => import("@/pages/NotFound"));
+const QuestionnaireExchangePage = lazyLoad(() => import("@/pages/QuestionnaireExchangePage"));
 
 // Lazy Imports
 const Home = lazyLoad(() => import("./pages/Home"));
@@ -45,22 +44,22 @@ const PolicyTemplates = lazyLoad(() => import("./pages/PolicyTemplates"));
 const PolicyEditor = lazyLoad(() => import("./pages/PolicyEditor"));
 const Mappings = lazyLoad(() => import("./pages/Mappings"));
 const Evidence = lazyLoad(() => import("./pages/Evidence"));
-const EntraSettingsPage = lazyLoad(() => import("./pages/entra/EntraSettingsPage"));
-const EntraResultsPage = lazyLoad(() => import("./pages/entra/EntraResultsPage"));
-const GoogleWorkspaceSettingsPage = lazyLoad(() => import("./pages/googleWorkspace/GoogleWorkspaceSettingsPage"));
-const GoogleWorkspaceResultsPage = lazyLoad(() => import("./pages/googleWorkspace/GoogleWorkspaceResultsPage"));
-const OktaSettingsPage = lazyLoad(() => import("./pages/okta/OktaSettingsPage"));
-const OktaResultsPage = lazyLoad(() => import("./pages/okta/OktaResultsPage"));
-const GithubSettingsPage = lazyLoad(() => import("./pages/github/GithubSettingsPage"));
-const GithubResultsPage = lazyLoad(() => import("./pages/github/GithubResultsPage"));
+const EntraSettingsPage = (_props: any) => null; // Premium-only in GRCompliance Enterprise
+const EntraResultsPage = (_props: any) => null; // Premium-only in GRCompliance Enterprise
+const GoogleWorkspaceSettingsPage = (_props: any) => null; // Premium-only in GRCompliance Enterprise
+const GoogleWorkspaceResultsPage = (_props: any) => null; // Premium-only in GRCompliance Enterprise
+const OktaSettingsPage = (_props: any) => null; // Premium-only in GRCompliance Enterprise
+const OktaResultsPage = (_props: any) => null; // Premium-only in GRCompliance Enterprise
+const GithubSettingsPage = (_props: any) => null; // Premium-only in GRCompliance Enterprise
+const GithubResultsPage = (_props: any) => null; // Premium-only in GRCompliance Enterprise
 const EvidenceIntakeBox = lazyLoad(() => import("@/pages/EvidenceIntakeBox"));
-const AccessReviews = lazyLoad(() => import("./pages/AccessReviews"));
-const StaffListPage = lazyLoad(() => import("./pages/peopleAccess/StaffListPage"));
-const ApplicationAccountsPage = lazyLoad(() => import("./pages/peopleAccess/ApplicationAccountsPage"));
-const AccessFindingsPage = lazyLoad(() => import("./pages/peopleAccess/FindingsPage"));
-const Webhooks = lazyLoad(() => import("./pages/Webhooks"));
+const AccessReviews = (_props: any) => null; // Premium-only in GRCompliance Enterprise
+const StaffListPage = (_props: any) => null; // Premium-only in GRCompliance Enterprise
+const ApplicationAccountsPage = (_props: any) => null; // Premium-only in GRCompliance Enterprise
+const AccessFindingsPage = (_props: any) => null; // Premium-only in GRCompliance Enterprise
+const Webhooks = (_props: any) => null; // Premium-only in GRCompliance Enterprise
 const AdvisorWorkbench = lazyLoad(() => import("@/pages/AdvisorWorkbench"));
-const PublicTeardownPage = lazyLoad(() => import("@/pages/PublicTeardownPage"));
+const PublicTeardownPage = (_props: any) => null; // Premium-only in GRCompliance Enterprise
 const ClientWorkspace = lazyLoad(() => import("@/pages/ClientWorkspace"));
 const Reports = lazyLoad(() => import("./pages/Reports"));
 const ReportEditor = lazyLoad(() => import("./pages/reports/ReportEditor"));
@@ -79,51 +78,51 @@ const OrganizationManagement = lazyLoad(() => import("./pages/admin/Organization
 const UserInvitations = lazyLoad(() => import("./pages/admin/UserInvitations"));
 const AuditLogs = lazyLoad(() => import("./pages/admin/AuditLogs"));
 // Premium components moved to @complianceos/premium
-// const CloudIntegrations = lazyLoad(() => import("./pages/admin/CloudIntegrations"));
+// const CloudIntegrations = (_props: any) => null; // Premium-only in GRCompliance Enterprise
 const AddonManager = lazyLoad(() => import("./pages/admin/AddonManager"));
 const AdminBilling = lazyLoad(() => import("./pages/admin/AdminBilling"));
 const LicenseManagement = lazyLoad(() => import("./pages/LicenseManagement"));
 const SystemFeedbackPage = lazyLoad(() => import("./pages/admin/SystemFeedbackPage"));
-const SystemUpdatePage = lazyLoad(() => import("./pages/admin/SystemUpdatePage"));
-const TranslationManagerPage = lazyLoad(() => import("./pages/admin/TranslationManagerPage"));
-const ActionCenterPage = lazyLoad(() => import("./pages/ActionCenterPage"));
-const AgentPage = lazyLoad(() => import("./pages/agent/AgentPage").then(m => ({ default: m.AgentPage })));
-const AgentReports = lazyLoad(() => import("./pages/agent/AgentPage").then(m => ({ default: m.AgentReportsPage })));
-const AgentsHubPage = lazyLoad(() => import("./pages/agents/AgentsHubPage"));
-const Nis2ClockPage = lazyLoad(() => import("./pages/agents/Nis2ClockPage"));
-const StaticAgentPage = lazyLoad(() => import("./pages/agents/StaticAgentPage"));
+const SystemUpdatePage = (_props: any) => null; // Premium-only in GRCompliance Enterprise
+const TranslationManagerPage = (_props: any) => null; // Premium-only in GRCompliance Enterprise
+const ActionCenterPage = (_props: any) => null; // Premium-only in GRCompliance Enterprise
+const AgentPage = (_props: any) => null; // Premium-only in GRCompliance Enterprise
+const AgentReports = (_props: any) => null; // Premium-only in GRCompliance Enterprise
+const AgentsHubPage = (_props: any) => null; // Premium-only in GRCompliance Enterprise
+const Nis2ClockPage = (_props: any) => null; // Premium-only in GRCompliance Enterprise
+const StaticAgentPage = (_props: any) => null; // Premium-only in GRCompliance Enterprise
 const ClientSettings = lazyLoad(() => import("./pages/ClientSettings"));
 const OnboardingSettings = lazyLoad(() => import("./pages/settings/OnboardingSettings"));
 const SecuritySettings = lazyLoad(() => import("./pages/settings/SecuritySettings"));
-const DemoWorkspaceSettings = lazyLoad(() => import("./pages/settings/DemoWorkspaceSettings"));
-const PluginSettings = lazyLoad(() => import("./pages/settings/PluginSettings"));
-const PluginPage = lazyLoad(() => import("./pages/plugins/PluginPage"));
+const DemoWorkspaceSettings = (_props: any) => null; // Premium-only in GRCompliance Enterprise
+const PluginSettings = (_props: any) => null; // Premium-only in GRCompliance Enterprise
+const PluginPage = (_props: any) => null; // Premium-only in GRCompliance Enterprise
 const IntegrationsPage = lazyLoad(() => import("./pages/settings/IntegrationsPage"));
-const InteropTrustHub = lazyLoad(() => import("./pages/InteropTrustHub"));
+const InteropTrustHub = (_props: any) => null; // Premium-only in GRCompliance Enterprise
 const PersonnelComplianceHub = lazyLoad(() => import("./pages/PersonnelComplianceHub"));
 const ClientActivity = lazyLoad(() => import("./pages/ClientActivity"));
-const Guides = lazyLoad(() => import("./pages/Guides"));
-const AutopilotDashboard = lazyLoad(() => import("./components/autopilot/AutopilotDashboard").then(m => ({ default: m.AutopilotDashboard })));
+const Guides = (_props: any) => null; // Premium-only in GRCompliance Enterprise
+const AutopilotDashboard = (_props: any) => null; // Premium-only in GRCompliance Enterprise
 
 // Addon pages
-const AddonMarketplace = lazyLoad(() => import("./pages/addons/AddonMarketplace"));
-const AddonDetail = lazyLoad(() => import("./pages/addons/AddonDetail"));
-const AddonSettings = lazyLoad(() => import("./pages/addons/AddonSettings"));
-const AddonDashboard = lazyLoad(() => import("./pages/addons/AddonDashboard"));
+const AddonMarketplace = (_props: any) => null; // Premium-only in GRCompliance Enterprise
+const AddonDetail = (_props: any) => null; // Premium-only in GRCompliance Enterprise
+const AddonSettings = (_props: any) => null; // Premium-only in GRCompliance Enterprise
+const AddonDashboard = (_props: any) => null; // Premium-only in GRCompliance Enterprise
 
 const ClientPoliciesPage = lazyLoad(() => import("./pages/ClientPoliciesPage"));
 const ManagementSignOffPage = lazyLoad(() => import("./pages/ManagementSignOffPage"));
-const PolicyAcknowledgmentPortal = lazyLoad(() => import("./pages/PolicyAcknowledgmentPortal"));
+const PolicyAcknowledgmentPortal = (_props: any) => null; // Premium-only in GRCompliance Enterprise
 
 const NIS2EntityClassificationWizard = lazyLoad(() => import("./pages/NIS2EntityClassificationWizard"));
-const NIS2CyberResilienceHub = lazyLoad(() => import("./pages/nis2/NIS2CyberResilienceHub"));
-const DORAHub = lazyLoad(() => import("./pages/dora/DORAHub"));
-const DORAIncidentReporting = lazyLoad(() => import("./pages/dora/DORAIncidentReporting"));
-const DoraInformationRegister = lazyLoad(() => import("./pages/dora/DoraInformationRegister"));
-const DoraYearlyRegisterReport = lazyLoad(() => import("./pages/dora/DoraYearlyRegisterReport"));
-const NIS2ManagementLiability = lazyLoad(() => import("./pages/nis2/NIS2ManagementLiability"));
-const NIS2CrossBorderCompliance = lazyLoad(() => import("./pages/nis2/NIS2CrossBorderCompliance"));
-const NIS2AuditBundle = lazyLoad(() => import("./pages/nis2/NIS2AuditBundle"));
+const NIS2CyberResilienceHub = (_props: any) => null; // Premium-only in GRCompliance Enterprise
+const DORAHub = (_props: any) => null; // Premium-only in GRCompliance Enterprise
+const DORAIncidentReporting = (_props: any) => null; // Premium-only in GRCompliance Enterprise
+const DoraInformationRegister = (_props: any) => null; // Premium-only in GRCompliance Enterprise
+const DoraYearlyRegisterReport = (_props: any) => null; // Premium-only in GRCompliance Enterprise
+const NIS2ManagementLiability = (_props: any) => null; // Premium-only in GRCompliance Enterprise
+const NIS2CrossBorderCompliance = (_props: any) => null; // Premium-only in GRCompliance Enterprise
+const NIS2AuditBundle = (_props: any) => null; // Premium-only in GRCompliance Enterprise
 
 const HarmonizationViewLazy = lazyLoad(() => import("@/components/controls/HarmonizationView").then(m => ({ default: m.HarmonizationView })));
 const HarmonizationStudio = () => (
@@ -131,36 +130,36 @@ const HarmonizationStudio = () => (
     <HarmonizationViewLazy />
   </DashboardLayout>
 );
-const NIS2SecurityMeasures = lazyLoad(() => import("./pages/nis2/NIS2SecurityMeasures"));
-const NIS2NlFramework = lazyLoad(() => import("./pages/nis2/NIS2NlFramework"));
-const NIS2IncidentReporting = lazyLoad(() => import("./pages/nis2/NIS2IncidentReporting"));
-const NIS2EntityRegistry = lazyLoad(() => import("./pages/nis2/NIS2EntityRegistry"));
-const NIS2SupplyChainSecurity = lazyLoad(() => import("./pages/nis2/NIS2SupplyChainSecurity"));
+const NIS2SecurityMeasures = (_props: any) => null; // Premium-only in GRCompliance Enterprise
+const NIS2NlFramework = (_props: any) => null; // Premium-only in GRCompliance Enterprise
+const NIS2IncidentReporting = (_props: any) => null; // Premium-only in GRCompliance Enterprise
+const NIS2EntityRegistry = (_props: any) => null; // Premium-only in GRCompliance Enterprise
+const NIS2SupplyChainSecurity = (_props: any) => null; // Premium-only in GRCompliance Enterprise
 const ClientControlsPage = lazyLoad(() => import("./pages/ClientControlsPage"));
 const AuditorChecklistPage = lazyLoad(() => import("./pages/auditors/AuditorChecklistPage"));
 const ClientEmail = lazyLoad(() => import("./pages/ClientEmail").then(module => ({ default: module.ClientEmail })));
 const ClientTasksPage = lazyLoad(() => import("./pages/ClientTasksPage"));
-const ChecklistsPage = lazyLoad(() => import("./pages/ChecklistsPage"));
-const HandbookPage = lazyLoad(() => import("./pages/HandbookPage"));
-const HandbookTemplateCatalogue = lazyLoad(() => import("@complianceos/handbook-templates/ui/Catalogue"));
-const HandbookTemplateDetail = lazyLoad(() => import("@complianceos/handbook-templates/ui/Detail"));
-const AuditorQuestionsPage = lazyLoad(() => import("./pages/AuditorQuestionsPage"));
+const ChecklistsPage = (_props: any) => null; // Premium-only in GRCompliance Enterprise
+const HandbookPage = (_props: any) => null; // Premium-only in GRCompliance Enterprise
+const HandbookTemplateCatalogue = (_props: any) => null;
+const HandbookTemplateDetail = (_props: any) => null;
+const AuditorQuestionsPage = (_props: any) => null; // Premium-only in GRCompliance Enterprise
 const AuditReadinessPage = lazyLoad(() => import("./pages/compliance/AuditReadinessPage"));
 const ClientCompliancePage = lazyLoad(() => import("./pages/ClientCompliancePage"));
 
 
 const LoginPage = lazyLoad(() => import("./pages/auth/LoginPage"));
 const SignUpPage = lazyLoad(() => import("./pages/auth/SignUpPage"));
-const DemoSetPassword = lazyLoad(() => import("./pages/auth/DemoSetPassword"));
+const DemoSetPassword = (_props: any) => null; // Premium-only in GRCompliance Enterprise
 const CompleteSubscription = lazyLoad(() => import("./pages/auth/CompleteSubscription"));
 const ForgotPassword = lazyLoad(() => import("./pages/auth/ForgotPassword"));
 const UpdatePassword = lazyLoad(() => import("./pages/auth/UpdatePassword"));
-const LocalResetPassword = lazyLoad(() => import("./pages/auth/LocalResetPassword"));
+const LocalResetPassword = (_props: any) => null; // Premium-only in GRCompliance Enterprise
 const RedeemLink = lazyLoad(() => import("./pages/auth/RedeemLink"));
 const AcceptInvite = lazyLoad(() => import("./pages/auth/AcceptInvite"));
-const SsoCallback = lazyLoad(() => import("./pages/auth/SsoCallback"));
-const SocialCallback = lazyLoad(() => import("./pages/auth/SocialCallback"));
-const SamlComplete = lazyLoad(() => import("./pages/auth/SamlComplete"));
+const SsoCallback = (_props: any) => null; // Premium-only in GRCompliance Enterprise
+const SocialCallback = (_props: any) => null; // Premium-only in GRCompliance Enterprise
+const SamlComplete = (_props: any) => null; // Premium-only in GRCompliance Enterprise
 const UpgradeRequired = lazyLoad(() => import("./pages/UpgradeRequired"));
 
 const LearningPage = lazyLoad(() => import("./pages/LearningPage"));
@@ -186,7 +185,7 @@ const Nist800171AssessmentPage = lazyLoad(() => import("./pages/federal/Nist8001
 const FedRAMPPackageDetailPage = lazyLoad(() => import("./pages/federal/FedRAMPPackageDetailPage"));
 const Nist80053AssessmentPage = lazyLoad(() => import("./pages/federal/Nist80053AssessmentPage"));
 const NonComplianceReport = lazyLoad(() => import("./pages/federal/NonComplianceReport"));
-const CuiApplicabilityQuiz = lazyLoad(() => import("./pages/federal/CuiApplicabilityQuiz"));
+const CuiApplicabilityQuiz = (_props: any) => null; // Premium-only in GRCompliance Enterprise
 const FISMAPlaceholder = lazyLoad(() => import("./pages/federal/FederalModulePlaceholder").then(m => ({ default: m.FISMAPlaceholder })));
 const RMFPlaceholder = lazyLoad(() => import("./pages/federal/FederalModulePlaceholder").then(m => ({ default: m.RMFPlaceholder })));
 const DFARSPlaceholder = lazyLoad(() => import("./pages/federal/FederalModulePlaceholder").then(m => ({ default: m.DFARSPlaceholder })));
@@ -204,7 +203,7 @@ const RiskProgramGuide = lazyLoad(() => import("./pages/risk/RiskProgramGuide"))
 const VendorProgramGuide = lazyLoad(() => import("./pages/tprm/VendorProgramGuide"));
 const PrivacyProgramGuide = lazyLoad(() => import("./pages/privacy/PrivacyProgramGuide"));
 const BCPProgramGuide = lazyLoad(() => import("./pages/business-continuity/BCPProgramGuide"));
-const CyberProgramGuide = lazyLoad(() => import("./pages/cyber/CyberProgramGuide"));
+const CyberProgramGuide = (_props: any) => null; // Premium-only in GRCompliance Enterprise
 const ComplianceOverview = lazyLoad(() => import("./pages/compliance/ComplianceOverview"));
 const AssuranceOverview = lazyLoad(() => import("./pages/assurance/AssuranceOverview"));
 const SAMMView = lazyLoad(() => import("@/pages/assurance/SAMMView"));
@@ -221,7 +220,7 @@ const RoadmapDashboard = lazyLoad(() => import("@/components/roadmap/RoadmapDash
 const MsspPartnerPortal = lazyLoad(() => import("./pages/MsspPartnerPortal"));
 const FrameworkMarketplacePage = lazyLoad(() => import("./pages/FrameworkMarketplacePage"));
 const FrameworkStudio = lazyLoad(() => import("./pages/studio/FrameworkStudio"));
-const RoadmapOverview = lazyLoad(() => import("./pages/roadmap/RoadmapOverview"));
+const RoadmapOverview = (_props: any) => null; // Premium-only in GRCompliance Enterprise
 const RoadmapCreatePage = lazyLoad(() => import("@/components/roadmap/RoadmapCreatePage"));
 const RoadmapTemplates = lazyLoad(() => import("@/components/roadmap/RoadmapTemplates"));
 const StrategicReportsPage = lazyLoad(() => import("./pages/roadmap/StrategicReportsPage"));
@@ -256,7 +255,7 @@ const GuidedRiskValidation = lazyLoad(() => import("./pages/risk/GuidedRiskValid
 const RiskReportEditor = lazyLoad(() => import("./pages/risk/RiskReportEditor"));
 const RiskReportList = lazyLoad(() => import("./pages/risk/RiskReportList"));
 const RiskTreatmentPlanPage = lazyLoad(() => import("./pages/risk/RiskTreatmentPlanPage"));
-const RiskHeatmapPage = lazyLoad(() => import("./pages/risk/RiskHeatmapPage"));
+const RiskHeatmapPage = (_props: any) => null; // Premium-only in GRCompliance Enterprise
 const RiskAlignmentPage = lazyLoad(() => import("./pages/risk/RiskAlignmentPage"));
 const AdversaryIntelPage = lazyLoad(() => import("./pages/risk/AdversaryIntelPage"));
 const VulnerabilityWorkbench = lazyLoad(() => import("./pages/risk/VulnerabilityWorkbench"));
@@ -276,7 +275,7 @@ const SecurityReviews = lazyLoad(() => import("./pages/tprm/SecurityReviews"));
 const GlobalVendorCatalog = lazyLoad(() => import("./pages/tprm/GlobalVendorCatalog"));
 const WorkflowsHub = lazyLoad(() => import("./pages/workflows/WorkflowsHub"));
 const WorkflowPlayer = lazyLoad(() => import("./pages/workflows/WorkflowPlayer"));
-const FrameworkWorkspacePage = lazyLoad(() => import("./pages/FrameworkWorkspacePage"));
+const FrameworkWorkspacePage = (_props: any) => null; // Premium-only in GRCompliance Enterprise
 const AssessmentTemplates = lazyLoad(() => import("./pages/tprm/AssessmentTemplates"));
 
 const OnboardVendor = lazyLoad(() => import("./pages/tprm/OnboardVendor"));
@@ -285,7 +284,7 @@ const TemplateEditor = lazyLoad(() => import("./pages/tprm/TemplateEditor"));
 const SubprocessorRegister = lazyLoad(() => import("./pages/tprm/SubprocessorRegister"));
 const DPAEditor = lazyLoad(() => import("./pages/tprm/DPAEditor"));
 const VendorContractTemplates = lazyLoad(() => import("./pages/tprm/VendorContractTemplates"));
-const VendorConcentration = lazyLoad(() => import("./pages/tprm/VendorConcentration"));
+const VendorConcentration = (_props: any) => null; // Premium-only in GRCompliance Enterprise
 
 const BusinessContinuityDashboard = lazyLoad(() => import("./pages/business-continuity/BusinessContinuityDashboard"));
 
@@ -330,7 +329,7 @@ const ProjectDetail = lazyLoad(() => import("./pages/dev/ProjectDetail").then(mo
 const ThreatModelWizard = lazyLoad(() => import("@/components/threat-modeling/ThreatModelWizard").then(module => ({ default: module.ThreatModelWizard })));
 
 // Federal Compliance
-const FederalContractsPage = lazyLoad(() => import("./pages/federal/FederalContractsPage"));
+const FederalContractsPage = (_props: any) => null; // Premium-only in GRCompliance Enterprise
 const FederalHub = lazyLoad(() => import("./pages/federal/FederalHub"));
 const FederalComplianceDashboard = lazyLoad(() => import("./pages/federal/FederalComplianceDashboard"));
 const FipsCategorizationPage = lazyLoad(() => import("./pages/federal/FipsCategorizationPage"));
@@ -361,7 +360,7 @@ const PrivacyLayout = lazyLoad(() => import("./pages/privacy/PrivacyLayout").the
 const KnowledgeBase = lazyLoad(() => import("./pages/KnowledgeBase"));
 const QuestionnaireWorkspace = lazyLoad(() => import("./pages/QuestionnaireWorkspace"));
 const QuestionnairesDashboard = lazyLoad(() => import("./pages/QuestionnairesDashboard"));
-const AnswerLibraryPage = lazyLoad(() => import("./pages/AnswerLibraryPage"));
+const AnswerLibraryPage = (_props: any) => null; // Premium-only in GRCompliance Enterprise
 
 const CyberDashboard = lazyLoad(() => import("./pages/cyber/CyberDashboard"));
 const CyberAssessment = lazyLoad(() => import("./pages/cyber/CyberAssessment"));
@@ -370,13 +369,13 @@ const CyberIncidentReporting = lazyLoad(() => import("./pages/cyber/CyberInciden
 const CyberDocumentation = lazyLoad(() => import("./pages/cyber/CyberDocumentation"));
 const CyberIncidentDetail = lazyLoad(() => import("./pages/cyber/CyberIncidentDetail"));
 const CyberLayout = lazyLoad(() => import("./pages/cyber/CyberLayout"));
-const NIS2MappingHub = lazyLoad(() => import("./pages/cyber/NIS2MappingHub"));
-const NIS2Workbook = lazyLoad(() => import("./pages/cyber/NIS2Workbook"));
-const ThreatIntelligence = lazyLoad(() => import("./pages/cyber/ThreatIntelligence"));
-const SupplyChainRisk = lazyLoad(() => import("./pages/cyber/SupplyChainRisk"));
-const CyberMonitoring = lazyLoad(() => import("./pages/cyber/CyberMonitoring"));
-const VulnerabilityManagement = lazyLoad(() => import("./pages/cyber/VulnerabilityManagement"));
-const AssetCriticalityMatrix = lazyLoad(() => import("./pages/cyber/AssetCriticalityMatrix"));
+const NIS2MappingHub = (_props: any) => null; // Premium-only in GRCompliance Enterprise
+const NIS2Workbook = (_props: any) => null; // Premium-only in GRCompliance Enterprise
+const ThreatIntelligence = (_props: any) => null; // Premium-only in GRCompliance Enterprise
+const SupplyChainRisk = (_props: any) => null; // Premium-only in GRCompliance Enterprise
+const CyberMonitoring = (_props: any) => null; // Premium-only in GRCompliance Enterprise
+const VulnerabilityManagement = (_props: any) => null; // Premium-only in GRCompliance Enterprise
+const AssetCriticalityMatrix = (_props: any) => null; // Premium-only in GRCompliance Enterprise
 const ISODashboard = lazyLoad(() => import("./pages/iso27001/ISODashboard"));
 const StatementOfApplicability = lazyLoad(() => import("./pages/iso27001/StatementOfApplicability"));
 const ISOPlaceholder = lazyLoad(() => import("./pages/iso27001/ISOPlaceholder"));
@@ -387,52 +386,52 @@ const ISODocumentTracker = lazyLoad(() => import("./pages/iso27001/ISODocumentTr
 const ISOAuditManager = lazyLoad(() => import("./pages/iso27001/ISOAuditManager"));
 const AuditManager = lazyLoad(() => import("./pages/AuditManager"));
 const ISOManagementReview = lazyLoad(() => import("./pages/iso27001/ISOManagementReview"));
-const ISOProgramGuide = lazyLoad(() => import("./pages/iso27001/ISOProgramGuide"));
-const SOC2ProgramGuide = lazyLoad(() => import("./pages/soc2/SOC2ProgramGuide"));
-const HIPAAProgramGuide = lazyLoad(() => import("./pages/hipaa/HIPAAProgramGuide"));
+const ISOProgramGuide = (_props: any) => null; // Premium-only in GRCompliance Enterprise
+const SOC2ProgramGuide = (_props: any) => null; // Premium-only in GRCompliance Enterprise
+const HIPAAProgramGuide = (_props: any) => null; // Premium-only in GRCompliance Enterprise
 import { ISOLayout } from "./pages/iso27001/ISOLayout";
 
 
 
 const AIGovernance = lazyLoad(() => import("./pages/ai-governance/AIGovernance"));
-const AIGovernanceProgramGuide = lazyLoad(() => import("./pages/ai-governance/AIGovernanceProgramGuide"));
-const ISO42001Page = lazyLoad(() => import("./pages/ai-governance/ISO42001Page"));
-const ISO42001ContextPage = lazyLoad(() => import("./pages/ai-governance/ISO42001ContextPage"));
-const ISO42001SoAPage = lazyLoad(() => import("./pages/ai-governance/ISO42001SoAPage"));
-const ISO42001ImpactRiskPage = lazyLoad(() => import("./pages/ai-governance/ISO42001ImpactRiskPage"));
-const ISO42001AuditReviewPage = lazyLoad(() => import("./pages/ai-governance/ISO42001AuditReviewPage"));
-const EuAiActDashboardPage = lazyLoad(() => import("./pages/ai-governance/EuAiActDashboardPage"));
-const EuAiActProhibitedLiteracyPage = lazyLoad(() => import("./pages/ai-governance/EuAiActProhibitedLiteracyPage"));
-const EuAiActClassifierPage = lazyLoad(() => import("./pages/ai-governance/EuAiActClassifierPage"));
-const EuAiActObligationsPage = lazyLoad(() => import("./pages/ai-governance/EuAiActObligationsPage"));
-const EuAiActPostMarketPage = lazyLoad(() => import("./pages/ai-governance/EuAiActPostMarketPage"));
-const NistAiRmfDashboardPage = lazyLoad(() => import("./pages/ai-governance/NistAiRmfDashboardPage"));
-const NistAiRmfFunctionPage = lazyLoad(() => import("./pages/ai-governance/NistAiRmfFunctionPage"));
-const OwaspDashboardPage = lazyLoad(() => import("./pages/ai-governance/OwaspDashboardPage"));
-const OwaspAttackSurfacePage = lazyLoad(() => import("./pages/ai-governance/OwaspAttackSurfacePage"));
-const OwaspLlmPage = lazyLoad(() => import("./pages/ai-governance/OwaspLlmPage"));
-const OwaspAgentSafetyPage = lazyLoad(() => import("./pages/ai-governance/OwaspAgentSafetyPage"));
-const OwaspRedTeamPage = lazyLoad(() => import("./pages/ai-governance/OwaspRedTeamPage"));
+const AIGovernanceProgramGuide = (_props: any) => null; // Premium-only in GRCompliance Enterprise
+const ISO42001Page = (_props: any) => null; // Premium-only in GRCompliance Enterprise
+const ISO42001ContextPage = (_props: any) => null; // Premium-only in GRCompliance Enterprise
+const ISO42001SoAPage = (_props: any) => null; // Premium-only in GRCompliance Enterprise
+const ISO42001ImpactRiskPage = (_props: any) => null; // Premium-only in GRCompliance Enterprise
+const ISO42001AuditReviewPage = (_props: any) => null; // Premium-only in GRCompliance Enterprise
+const EuAiActDashboardPage = (_props: any) => null; // Premium-only in GRCompliance Enterprise
+const EuAiActProhibitedLiteracyPage = (_props: any) => null; // Premium-only in GRCompliance Enterprise
+const EuAiActClassifierPage = (_props: any) => null; // Premium-only in GRCompliance Enterprise
+const EuAiActObligationsPage = (_props: any) => null; // Premium-only in GRCompliance Enterprise
+const EuAiActPostMarketPage = (_props: any) => null; // Premium-only in GRCompliance Enterprise
+const NistAiRmfDashboardPage = (_props: any) => null; // Premium-only in GRCompliance Enterprise
+const NistAiRmfFunctionPage = (_props: any) => null; // Premium-only in GRCompliance Enterprise
+const OwaspDashboardPage = (_props: any) => null; // Premium-only in GRCompliance Enterprise
+const OwaspAttackSurfacePage = (_props: any) => null; // Premium-only in GRCompliance Enterprise
+const OwaspLlmPage = (_props: any) => null; // Premium-only in GRCompliance Enterprise
+const OwaspAgentSafetyPage = (_props: any) => null; // Premium-only in GRCompliance Enterprise
+const OwaspRedTeamPage = (_props: any) => null; // Premium-only in GRCompliance Enterprise
 
 
 const StartHere = lazyLoad(() => import("./pages/StartHere"));
 const FirstHourSetup = lazyLoad(() => import("./pages/firstHour/FirstHourSetup"));
-const FeaturesPage = lazyLoad(() => import("./pages/FeaturesPage"));
+const FeaturesPage = (_props: any) => null; // Premium-only in GRCompliance Enterprise
 const EmployeeOnboarding = lazyLoad(() => import("./pages/EmployeeOnboarding"));
 const TrainingManagement = lazyLoad(() => import("./pages/TrainingManagement"));
 
 const UIPatternShowcase = lazyLoad(() => import("./pages/UIPatternShowcase"));
-const Demo = lazyLoad(() => import("./pages/Demo"));
-const FreeYearUpgradePage = lazyLoad(() => import("./pages/freeYear/FreeYearUpgradePage"));
-const FreeYearSupportPage = lazyLoad(() => import("./pages/freeYear/FreeYearSupportPage"));
+const Demo = (_props: any) => null; // Premium-only in GRCompliance Enterprise
+const FreeYearUpgradePage = (_props: any) => null; // Premium-only in GRCompliance Enterprise
+const FreeYearSupportPage = (_props: any) => null; // Premium-only in GRCompliance Enterprise
 const ConsolidatedRequestPortal = lazyLoad(() => import("./pages/portal/ConsolidatedRequestPortal"));
 const VendorAssessmentPortal = lazyLoad(() => import("./pages/portal/VendorAssessmentPortal"));
 const VendorQuestionnairePortal = lazyLoad(() => import("./pages/VendorQuestionnairePortal"));
-const QuestionnaireResponsePortal = lazyLoad(() => import("./pages/QuestionnaireResponsePortal"));
+const QuestionnaireResponsePortal = (_props: any) => null; // Premium-only in GRCompliance Enterprise
 
-// const Integrations = lazyLoad(() => import("./pages/admin/Integrations"));
+// const Integrations = (_props: any) => null; // Premium-only in GRCompliance Enterprise
 const OAuthCallback = lazyLoad(() => import("./pages/oauth/Callback"));
-const GitHubOAuthCallback = lazyLoad(() => import("./pages/api/oauth/github/callback"));
+const GitHubOAuthCallback = (_props: any) => null; // Premium-only in GRCompliance Enterprise
 const SlackOAuthCallback = lazyLoad(() => import("./pages/api/oauth/slack/callback").then(module => ({ default: module.SlackOAuthCallback })));
 const GoogleDriveOAuthCallback = lazyLoad(() => import("./pages/api/oauth/google-drive/callback"));
 
@@ -1578,6 +1577,9 @@ function Router() {
         <Route path="/clients/:id/risks/vulnerability-workbench">
           {(_params) => <PremiumGuard><ProtectedRoute component={VulnerabilityWorkbench} /></PremiumGuard>}
         </Route>
+        <Route path="/clients/:id/questionnaire-exchange">
+          {(params) => <ProtectedRoute component={QuestionnaireExchangePage} {...params} />}
+        </Route>
         <Route path="/clients/:id/vendors">
           {(_params) => <Redirect to={`/clients/${_params.id}/vendors/overview`} />}
         </Route>
@@ -2692,21 +2694,6 @@ function Router() {
   );
 }
 
-/**
- * MUI Theme Bridge
- * Reads the current theme mode from ThemeContext and provides the matching MUI theme.
- * This allows MUI components to coexist with the existing Tailwind-based theme system.
- */
-function MUIThemeBridge({ children }: { children: React.ReactNode }) {
-    const { theme } = useTheme();
-    const muiTheme = getTheme(theme === "dark" ? "dark" : "light");
-    return (
-        <MUIThemeProvider theme={muiTheme}>
-            {children}
-        </MUIThemeProvider>
-    );
-}
-
 function App() {
   return (
     <ErrorBoundary>
@@ -2716,7 +2703,6 @@ function App() {
             <GlobalBrandingSync />
             <AdvisorProvider>
               <ThemeProvider defaultTheme="light">
-              <MUIThemeBridge>
                 <TooltipProvider>
                   <Toaster />
                   <SystemFeedbackModal />
@@ -2724,7 +2710,6 @@ function App() {
                   <Router />
                   <ChatWidget />
                 </TooltipProvider>
-              </MUIThemeBridge>
               </ThemeProvider>
             </AdvisorProvider>
           </BrandingProvider>

@@ -151,7 +151,13 @@ export default function FirstHourSetup() {
         },
     });
     const loadPack = trpc.firstHour.load.useMutation();
-    const connect = trpc.evidenceCollectors.save.useMutation();
+    const connect = {
+        isPending: false,
+        mutate: (_args?: any, opts?: any) => {
+            toast.info("Automatic cloud collectors are available in Official Business Premium (Free Forever).");
+            opts?.onError?.(new Error("Premium feature"));
+        },
+    };
     const runFirstScan = trpc.automatedMonitors.runChecks.useMutation({
         onSuccess: (res) => {
             setFirstScanResult(res);

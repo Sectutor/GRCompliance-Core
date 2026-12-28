@@ -1243,6 +1243,7 @@ function DashboardLayoutContent({
             submenu: [
               { label: t("vendorDashboard"), path: "/vendors/overview" },
               { label: t("allVendors"), path: "/vendors/all" },
+              { label: "Questionnaire Exchange", path: `/clients/${persistentClientId}/questionnaire-exchange` },
               { label: "Vendor Catalog", path: "/vendors/catalog" },
               { label: t("discovery"), path: "/vendors/discovery" },
               { label: "Vendor Onboarding", path: "/vendors/onboard" },
